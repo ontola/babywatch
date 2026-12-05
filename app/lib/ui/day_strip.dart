@@ -5,8 +5,8 @@ import 'baby_icons.dart';
 import 'need_meter.dart';
 import 'theme.dart';
 
-/// Eén kaart per onderwerp (voeding, slaap, luier) met de afgelopen 24 uur
-/// als rij stipjes, één per half uur. Na het laatste moment kleuren de
+/// Eén kaart per onderwerp (voeding, slaap, luier) met de afgelopen 12 uur
+/// als rij stipjes, één per kwartier. Na het laatste moment kleuren de
 /// stipjes zacht op naarmate het weer tijd wordt; het moment zelf is een
 /// grote, volle stip.
 class TrackCard extends StatelessWidget {
@@ -46,7 +46,7 @@ class TrackCard extends StatelessWidget {
   final double score;
 
   static const slots = 48;
-  static const slotMs = 30 * 60 * 1000;
+  static const slotMs = 15 * 60 * 1000;
 
   /// Waarde per slot: 0 niets, 1 bezig (slaap), -1 moment (voeding, luier),
   /// daartussen de urgentie.
