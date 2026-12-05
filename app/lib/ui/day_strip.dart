@@ -387,11 +387,12 @@ class _RingPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, 0, 6.2832, false, ring..color = const Color(0x40FFFFFF));
+    // Vol: de gekleurde knop zegt genoeg, geen ring. Anders een zachte ring
+    // in de eigen kleur die met de behoefte volloopt.
+    if (full) return;
+    canvas.drawArc(rect, 0, 6.2832, false, ring..color = color.withValues(alpha: 0.25));
     final sweep = score.clamp(0.0, 1.0) * 6.2832;
-    if (sweep > 0) {
-      canvas.drawArc(rect, -1.5708, sweep, false, ring..color = full ? Colors.white : color);
-    }
+    if (sweep > 0) canvas.drawArc(rect, -1.5708, sweep, false, ring..color = color);
   }
 
   @override

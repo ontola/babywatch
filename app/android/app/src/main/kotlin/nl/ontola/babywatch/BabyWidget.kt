@@ -93,9 +93,13 @@ class BabyWidget : AppWidgetProvider() {
                 strokeWidth = stroke
                 strokeCap = Paint.Cap.ROUND
             }
-            c.drawArc(rect, 0f, 360f, false, ring.apply { this.color = 0x40FFFFFF })
-            val sweep = (score.coerceIn(0.0, 1.0) * 360).toFloat()
-            if (sweep > 0) c.drawArc(rect, -90f, sweep, false, ring.apply { this.color = if (full) Color.WHITE else color })
+            // Vol: de gekleurde knop zegt genoeg, geen ring. Anders een zachte
+            // ring in de eigen kleur die met de behoefte volloopt.
+            if (!full) {
+                c.drawArc(rect, 0f, 360f, false, ring.apply { this.color = (color and 0x00FFFFFF) or 0x40000000 })
+                val sweep = (score.coerceIn(0.0, 1.0) * 360).toFloat()
+                if (sweep > 0) c.drawArc(rect, -90f, sweep, false, ring.apply { this.color = color })
+            }
             val res = when (icon) {
                 "moon" -> R.drawable.ic_moon
                 "sun" -> R.drawable.ic_sun

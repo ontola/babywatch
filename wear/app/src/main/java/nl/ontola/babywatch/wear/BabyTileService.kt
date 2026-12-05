@@ -193,8 +193,12 @@ class BabyTileService : TileService() {
                             .build(),
                     ).build(),
             )
-            .addContent(arc(360f, 0x40FFFFFF))
-        if (score > 0) box.addContent(arc((score * 360).toFloat(), if (full) Color.WHITE else color))
+        // Vol: de gekleurde knop zegt genoeg, geen ring. Anders een zachte ring
+        // in de eigen kleur die met de behoefte volloopt.
+        if (!full) {
+            box.addContent(arc(360f, (color and 0x00FFFFFF) or 0x40000000))
+            if (score > 0) box.addContent(arc((score * 360).toFloat(), color))
+        }
         val icon = when (face?.icon) {
             "sun" -> "sun"
             null -> when (button) {
