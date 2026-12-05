@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'home_widget.dart';
 import 'settings/join_screen.dart';
 import 'settings/settings.dart';
+import 'atomic/family_store.dart';
 import 'src/rust/api/babywatch.dart' show Button, isInviteLink;
 import 'src/rust/frb_generated.dart';
 import 'state.dart';
@@ -38,6 +39,7 @@ Future<void> main() async {
   final BabyState state;
   try {
     await RustLib.init();
+    await FamilyStore.init();
     state = BabyState(await Settings.load());
   } catch (e) {
     runApp(MaterialApp(

@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:atomic_store/atomic_store.dart' show Value;
 import 'package:path_provider/path_provider.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'atomic/family_store.dart';
 import 'camera/ha_connect.dart';
 import 'home_widget.dart';
 import 'settings/settings.dart';
@@ -13,16 +15,20 @@ import 'src/rust/api/babywatch.dart';
 
 int nowMs() => DateTime.now().millisecondsSinceEpoch;
 
-/// Houdt de Rust-kern vast en tikt elke 20 seconden, zodat de tellers ("2:10")
-/// meelopen. De data staat in een lokale Atomic-store en synct peer-to-peer met
-/// de andere apparaten; elke minuut lezen we hem opnieuw.
+/// Houdt het babymodel (Rust) en de Atomic-store (atomic_store_flutter) vast en
+/// tikt elke 20 seconden, zodat de tellers ("2:10") meelopen. De data staat in
+/// een lokale Atomic-store en synct peer-to-peer met de andere apparaten; elke
+/// minuut lezen we hem opnieuw.
 enum StartPhase { starting, ready, failed }
 
 class BabyState extends ChangeNotifier {
   BabyState(this.settings);
 
   final Settings settings;
-  BabyClient? _client;
+  BabyModel? _model;
+
+  /// De Atomic-node van dit gezin; `null` in demo of tijdens het opstarten.
+  FamilyStore? family;
   Dashboard? dashboard;
   String? error;
   bool busy = false;
@@ -67,7 +73,7 @@ class BabyState extends ChangeNotifier {
     notifyListeners();
     try {
       await _acceptPending();
-      if (_client == null) await connect();
+      if (_model == null) await connect();
       phase = StartPhase.ready;
       if (!_ready.isCompleted) _ready.complete();
     } catch (e) {
@@ -120,24 +126,22 @@ class BabyState extends ChangeNotifier {
 
   /// Een `open` die nog loopt. Na een time-out wacht "Opnieuw proberen" op
   /// dezelfde poging: een tweede open zou botsen op de al geopende store.
-  Future<BabyClient>? _opening;
+  Future<FamilyStore>? _opening;
 
   Future<void> connect() async {
     error = null;
     if (!settings.hasAtomic) {
-      _client = BabyClient.demo(nowMs: nowMs());
+      _model = BabyModel.demo(nowMs: nowMs());
       _redraw();
       return;
     }
-    final opening = _opening ??= dataDir().then((dir) => BabyClient.open(
-          dataDir: dir,
-          configJson: settings.atomicConfigJson!,
-          agentSecret: settings.agentSecret!,
-          birthMs: settings.birthMs,
-        ));
-    final BabyClient c;
+    final model = BabyModel.open(
+        configJson: settings.atomicConfigJson!, birthMs: settings.birthMs);
+    final opening = _opening ??= dataDir().then((dir) => FamilyStore.open(
+        dir: dir, secret: settings.agentSecret!, drive: model.drive()!));
+    final FamilyStore f;
     try {
-      c = await opening.timeout(const Duration(seconds: 20));
+      f = await opening.timeout(const Duration(seconds: 20));
     } on TimeoutException {
       rethrow;
     } catch (e) {
@@ -145,22 +149,23 @@ class BabyState extends ChangeNotifier {
       throw 'Lokale opslag niet te openen: $e';
     }
     _opening = null;
-    _client = c;
-    unawaited(WearSync.keepSyncing().catchError((_) {}));
-    unawaited(loadBaby());
-    unawaited(_watchChanges(c));
+    _model = model;
+    family = f;
     _redraw();
+    await refresh();
+    unawaited(WearSync.keepSyncing().catchError((_) {}));
+    unawaited(_watchChanges(f));
   }
 
   /// Eerste telefoon van het gezin.
   Future<void> createFamily(String parentName, String babyName) async {
-    final c = await BabyClient.createFamily(
-      dataDir: await _newDataDir(),
+    final (f, config) = await FamilyStore.createFamily(
+      dir: await _newDataDir(),
       parentName: parentName,
       babyName: babyName,
       birthMs: settings.birthMs,
     );
-    await _adopt(c);
+    await _adopt(f, config);
   }
 
   /// Zit deze telefoon al in een echt gezin? Dan kan meedoen met een ander
@@ -179,48 +184,39 @@ class BabyState extends ChangeNotifier {
       await settings.save();
       throw const RestartNeeded();
     }
-    final c = await BabyClient.acceptInvite(
-      dataDir: await _newDataDir(),
+    final (f, config) = await FamilyStore.acceptInvite(
+      dir: await _newDataDir(),
       parentName: parentName,
-      inviteLink: link,
-      birthMs: settings.birthMs,
+      link: link,
     );
-    await _adopt(c);
+    await _adopt(f, config);
   }
 
-  Future<void> _adopt(BabyClient c) async {
-    _client = c;
+  Future<void> _adopt(FamilyStore f, String config) async {
+    _model = BabyModel.open(configJson: config, birthMs: settings.birthMs);
+    family = f;
     settings
-      ..agentSecret = c.takeNewSecret() ?? settings.agentSecret
-      ..atomicConfigJson = c.configJson();
+      ..agentSecret = f.secret ?? settings.agentSecret
+      ..atomicConfigJson = config;
     await settings.save();
+    await refresh();
     await sendToWatch();
     unawaited(WearSync.keepSyncing());
-    unawaited(loadBaby());
-    unawaited(_watchChanges(c));
-    _redraw();
+    unawaited(_watchChanges(f));
   }
 
   /// Uitnodigingslink voor de andere ouder (voor delen en in een QR-code).
   String? inviteLink() {
+    final drive = _model?.drive();
+    if (drive == null) return null;
     try {
-      return _client?.inviteLink();
+      return family?.inviteLink(drive);
     } catch (_) {
       return null;
     }
   }
 
-  String? get nodeId => _client?.nodeId();
-
-  /// Voor de gedeelde Atomic-instellingen.
-  String? agentName() => _client?.agentName();
-  String deviceName() => _client?.deviceName() ?? '';
-  void setDeviceName(String name) => _client?.setDeviceName(name: name);
-  void removePeer(String nodeId) => _client?.removePeer(nodeId: nodeId);
-  List<String> livePeerIds() => _client?.livePeerIds() ?? const [];
-
-  /// Agent, drive en apparaten voor het Atomic-scherm; null in demo.
-  AtomicInfo? atomicInfo() => _client?.atomicInfo();
+  String? get nodeId => family?.nodeId;
 
   /// Kijkt welke horloges er zijn en of Babywatch erop staat. Koppelt
   /// vanzelf als de app net op een horloge is gezet.
@@ -252,10 +248,10 @@ class BabyState extends ChangeNotifier {
   }
 
   void _redraw() {
-    final c = _client;
-    if (c == null) return;
+    final m = _model;
+    if (m == null) return;
     try {
-      final d = dashboard = c.dashboard(nowMs: nowMs());
+      final d = dashboard = m.dashboard(nowMs: nowMs());
       unawaited(HomeWidget.update(d).catchError((_) {}));
     } catch (e) {
       error = '$e';
@@ -263,24 +259,19 @@ class BabyState extends ChangeNotifier {
     notifyListeners();
   }
 
-  ChangeWatcher? _watcher;
-
   /// Ververst zodra de lokale store verandert, ook door een commit die live
   /// van de andere telefoon of het horloge binnenkomt. Zo staat een tik op
   /// het andere apparaat binnen een seconde hier.
-  Future<void> _watchChanges(BabyClient c) async {
-    final w = c.watchChanges();
-    if (w == null) return;
-    _watcher = w;
-    while (identical(_watcher, w) && identical(_client, c)) {
+  Future<void> _watchChanges(FamilyStore f) async {
+    while (identical(family, f)) {
       final bool changed;
       try {
-        changed = await w.next(timeoutMs: 30000);
+        changed = await f.nextChange(const Duration(seconds: 30));
       } catch (_) {
         await Future<void>.delayed(const Duration(seconds: 5));
         continue;
       }
-      if (!changed || !identical(_client, c)) continue;
+      if (!changed || !identical(family, f)) continue;
       // Een commit raakt vaak meerdere resources; even laten landen.
       await Future<void>.delayed(const Duration(milliseconds: 250));
       await refresh();
@@ -293,18 +284,21 @@ class BabyState extends ChangeNotifier {
   /// Leest de baby uit de drive. Een geboortedatum die de andere ouder heeft
   /// ingevuld komt zo ook hier, en wordt lokaal bewaard voor het horloge.
   Future<void> loadBaby() async {
-    final c = _client;
-    if (c == null) return;
+    final m = _model;
+    final f = family;
+    final subject = m?.baby();
+    if (m == null || f == null || subject == null) return;
     final BabyInfo? info;
     try {
-      info = await c.babyInfo();
+      final json = await f.resourceJson(subject);
+      info = json == null ? null : m.babyInfo(babyJson: json);
     } catch (_) {
       return;
     }
     if (info == null) return;
     baby = info;
     final b = info.birthMs;
-    if (b != null) c.setBirthMs(birthMs: b);
+    if (b != null) m.setBirthMs(birthMs: b);
     if (b != null && b != settings.birthMs) {
       settings.birthMs = b;
       await settings.save();
@@ -314,35 +308,71 @@ class BabyState extends ChangeNotifier {
 
   /// Nieuwe naam en/of geboortedatum; synct naar de andere ouder.
   Future<void> setBaby({String? name, int? birthMs}) async {
-    await _client?.setBaby(name: name, birthMs: birthMs);
+    final m = _model;
+    if (m == null) return;
+    if (birthMs != null) m.setBirthMs(birthMs: birthMs);
+    final subject = m.baby();
+    final f = family;
+    if (subject != null && f != null) {
+      await f
+          .update(subject, m.babyProps(name: name, birthMs: birthMs))
+          .timeout(const Duration(seconds: 5));
+    }
     await loadBaby();
   }
 
+  /// Leest de events opnieuw uit de lokale store.
   Future<void> refresh() async {
-    try {
-      await _client?.refresh();
-      unawaited(loadBaby());
-      error = null;
-    } catch (e) {
-      error = '$e';
+    final m = _model;
+    final f = family;
+    final subject = m?.baby();
+    if (m != null && f != null && subject != null) {
+      try {
+        m.setResources(
+            resources: await f
+                .childrenJson(subject)
+                .timeout(const Duration(seconds: 10)));
+        unawaited(loadBaby());
+        error = null;
+      } catch (e) {
+        error = '$e';
+      }
     }
     _redraw();
   }
 
   Future<void> press(Button button) async {
     // Een tik op de widget bij een koude start: wacht tot de kern er is.
-    if (_client == null && phase != StartPhase.failed) {
+    if (_model == null && phase != StartPhase.failed) {
       await _ready.future.timeout(const Duration(seconds: 30), onTimeout: () {});
     }
-    final c = _client;
-    if (c == null || busy) return;
+    final m = _model;
+    if (m == null || busy) return;
     busy = true;
     notifyListeners();
+    String? localId;
     try {
-      await c.press(button: button, nowMs: nowMs());
+      // Het scherm ziet de tik meteen; daarna de lokale store, en de
+      // live-sync brengt hem naar de andere apparaten.
+      final plan = m.press(button: button, nowMs: nowMs(), author: family?.agent);
+      localId = plan.localId;
+      _redraw();
+      final f = family;
+      if (f != null) {
+        if (plan.create case final props?) {
+          final subject =
+              await f.create(props).timeout(const Duration(seconds: 10));
+          m.created(localId: plan.localId, subject: subject);
+        }
+        if (plan.updateId case final id?) {
+          await f.update(id, plan.update).timeout(const Duration(seconds: 10));
+        }
+      }
       error = null;
     } catch (e) {
       error = 'Niet opgeslagen: $e';
+      if (localId != null) m.forget(localId: localId);
+      unawaited(refresh());
     } finally {
       busy = false;
       _redraw();
@@ -351,12 +381,20 @@ class BabyState extends ChangeNotifier {
 
   /// Nieuwe tijden voor een entry. `endMs` alleen bij slaap.
   Future<bool> setTimes(String id, int startMs, int? endMs) async {
+    final m = _model;
+    if (m == null) return false;
     try {
-      await _client?.setTimes(id: id, startMs: startMs, endMs: endMs);
+      final props = m.setTimes(id: id, startMs: startMs, endMs: endMs);
+      _redraw();
+      final f = family;
+      if (f != null && props.isNotEmpty) {
+        await f.update(id, props).timeout(const Duration(seconds: 10));
+      }
       error = null;
       return true;
     } catch (e) {
       error = 'Niet opgeslagen: $e';
+      unawaited(refresh());
       return false;
     } finally {
       _redraw();
@@ -366,16 +404,24 @@ class BabyState extends ChangeNotifier {
   /// Net weggeswipet: meteen uit de lijst, nog voor de kern klaar is.
   final Set<String> hidden = {};
 
+  /// Wat er nodig is om een verwijderd event terug te zetten.
+  final Map<String, Map<String, Value>> _deleted = {};
+
   /// Eén swipe: weg. Geeft false als het niet lukte.
   Future<bool> delete(String id) async {
-    final c = _client;
-    if (c == null) return false;
+    final m = _model;
+    if (m == null) return false;
     hidden.add(id);
+    m.removeLocal(id: id);
     try {
-      await c.delete(id: id);
+      final f = family;
+      if (f != null) {
+        _deleted[id] = await f.delete(id).timeout(const Duration(seconds: 10));
+      }
       error = null;
       return true;
     } catch (e) {
+      m.restoreLocal(id: id);
       error = 'Niet verwijderd: $e';
       return false;
     } finally {
@@ -385,13 +431,20 @@ class BabyState extends ChangeNotifier {
   }
 
   Future<void> restore(String id) async {
+    final m = _model;
+    if (m == null) return;
+    m.restoreLocal(id: id);
+    _redraw();
+    final props = _deleted.remove(id);
+    final f = family;
+    if (props == null || f == null) return;
     try {
-      await _client?.restore(id: id);
+      await f.restore(props).timeout(const Duration(seconds: 10));
       error = null;
     } catch (e) {
       error = 'Niet teruggezet: $e';
     }
-    _redraw();
+    await refresh();
   }
 
   @override

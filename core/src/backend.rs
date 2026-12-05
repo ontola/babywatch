@@ -15,7 +15,6 @@ use atomic_lib::commit::{Commit, CommitBuilder, CommitOpts};
 use atomic_lib::storelike::Query;
 use atomic_lib::values::SubResource;
 use atomic_lib::{Db, Storelike, Value};
-use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 const URL_SHORTNAME: &str = "https://atomicdata.dev/properties/shortname";
@@ -31,64 +30,7 @@ const CLASS_PROPERTY: &str = "https://atomicdata.dev/classes/Property";
 const CLASS_CLASS: &str = "https://atomicdata.dev/classes/Class";
 const CLASS_ONTOLOGY: &str = "https://atomicdata.dev/class/ontology";
 
-/// Wat elk apparaat van het gezin deelt. Geen geheimen: de agent-secret gaat
-/// apart, naar de veilige opslag.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-pub struct Config {
-    /// De drive met alle babydata.
-    pub drive: String,
-    /// Subject van de Baby-resource.
-    pub baby: String,
-    pub ontology: OntologyUrls,
-    /// Iroh node-ID's van andere apparaten om mee te syncen.
-    #[serde(default)]
-    pub peers: Vec<String>,
-}
-
-/// Een uitnodiging voor de andere ouder. Bewust klein (ongeveer 1 kB), zodat hij
-/// in een link en een QR-code past: alleen het getekende invite-token, het
-/// apparaat dat hem kan inwisselen en de drive. De rest (baby, ontologie) staat
-/// in de drive zelf en komt na het syncen mee.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct Invite {
-    #[serde(rename = "t")]
-    pub token: String,
-    /// Het apparaat dat de uitnodiging kan inwisselen.
-    #[serde(rename = "n")]
-    pub node_id: String,
-    #[serde(rename = "d")]
-    pub drive: String,
-}
-
-/// Linkvorm van een uitnodiging: `babywatch://join/<ticket>`.
-pub const INVITE_LINK_PREFIX: &str = "babywatch://join/";
-
-impl Invite {
-    /// Het ticket: base64url van de JSON, zonder opvulling.
-    pub fn to_ticket(&self) -> String {
-        use base64::Engine;
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(serde_json::to_vec(self).unwrap_or_default())
-    }
-
-    pub fn to_link(&self) -> String {
-        format!("{INVITE_LINK_PREFIX}{}", self.to_ticket())
-    }
-
-    /// Leest een ticket, een volledige link (ook een https-link met het
-    /// ticket na de laatste `/` of `#`), of de oude JSON-vorm.
-    pub fn parse(input: &str) -> Result<Invite> {
-        use base64::Engine;
-        let s = input.trim();
-        if s.starts_with('{') {
-            return serde_json::from_str(s).map_err(|e| BackendError::Other(e.to_string()));
-        }
-        let ticket = s.rsplit(['/', '#', '=']).next().unwrap_or(s);
-        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .decode(ticket.trim_end_matches('='))
-            .map_err(|_| BackendError::Other("Dit is geen geldige uitnodiging.".into()))?;
-        serde_json::from_slice(&bytes).map_err(|_| BackendError::Other("Dit is geen geldige uitnodiging.".into()))
-    }
-}
+pub use crate::family::{Config, Invite, INVITE_LINK_PREFIX};
 
 #[derive(Debug, thiserror::Error)]
 pub enum BackendError {

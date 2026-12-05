@@ -7,12 +7,12 @@ edition = "2021"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
-flutter_rust_bridge = "=2.11.1"
-babywatch_core = { path = "../../core" }
+flutter_rust_bridge = "=2.12.0"
+# Puur: de opslag en sync doet atomic_store_flutter (in Dart), zodat de app
+# één atomic_lib heeft.
+babywatch_core = { path = "../../core", default-features = false }
 serde_json = "1"
 log = "0.4"
-atomic_lib = { git = "https://github.com/ontola/atomic-server", rev = "e8eb65adb2db868745baa5bb56d20ee0202df6aa", features = ["db-redb", "iroh"] }
-tokio = { version = "1", features = ["sync", "time"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

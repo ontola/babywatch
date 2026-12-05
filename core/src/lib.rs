@@ -5,8 +5,10 @@
 //! - [`model`]: events, status en de slimme knoppen. Puur en getest.
 //! - [`ontology`]: de `babytracking`-ontologie voor Atomic Data.
 //! - [`mapping`]: events naar en van JSON-AD.
+//! - [`family`]: gezinsconfig en uitnodiging, en de config terugvinden in een drive.
 //! - [`backend`]: lokale Atomic-store per apparaat, peer-to-peer sync via Iroh.
 
+pub mod family;
 pub mod mapping;
 pub mod model;
 pub mod needs;

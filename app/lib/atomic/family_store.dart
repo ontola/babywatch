@@ -1,0 +1,316 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:atomic_store/atomic_store.dart';
+import 'package:atomic_store_flutter/atomic_store_flutter.dart';
+
+import '../src/rust/api/babywatch.dart';
+
+/// De Atomic-kant van Babywatch op deze telefoon: één [AtomicNode] uit
+/// atomic_store_flutter (lokale store, agent, peer-to-peer sync via Iroh,
+/// uitnodigingen). De babylogica zit in [BabyModel]; deze klasse slaat op wat
+/// die zegt en leest terug wat de store heeft.
+class FamilyStore {
+  FamilyStore._(this.node);
+
+  final AtomicNode node;
+  StoreBackend get _backend => node.store.backend;
+
+  static const _deviceName = 'Telefoon';
+
+  /// Eén keer per proces, voor [open].
+  static Future<void> init() => AtomicFlutter.init();
+
+  /// Een gezin dat al op deze telefoon staat. Iroh start op de achtergrond:
+  /// zonder netwerk opent de app gewoon met wat er lokaal staat.
+  static Future<FamilyStore> open(
+      {required String dir,
+      required String secret,
+      required String drive}) async {
+    final node =
+        await AtomicFlutter.open(path: dir, agentSecret: secret, drive: drive);
+    return FamilyStore._(node).._named();
+  }
+
+  void _named() {
+    if (node.peers.deviceName.isEmpty) node.peers.deviceName = _deviceName;
+  }
+
+  /// Eerste telefoon van het gezin: een nieuwe agent, een eigen drive die
+  /// alleen het gezin kan lezen, de ontologie en de baby. Geeft de store en
+  /// de gezinsconfig (JSON) terug; de secret staat in [secret].
+  static Future<(FamilyStore, String)> createFamily(
+      {required String dir,
+      required String parentName,
+      required String babyName,
+      int? birthMs}) async {
+    final node = await AtomicFlutter.open(path: dir, agentName: parentName);
+    final store = FamilyStore._(node).._named();
+    final config = await store._setUp(babyName, birthMs);
+    return (store, config);
+  }
+
+  /// De andere ouder: een eigen agent, de uitnodiging inwisselen bij de
+  /// telefoon die hem maakte en de drive binnenhalen. Geeft de store en de
+  /// gezinsconfig (JSON) terug.
+  static Future<(FamilyStore, String)> acceptInvite(
+      {required String dir,
+      required String parentName,
+      required String link}) async {
+    final invite = parseInvite(link: link);
+    final node = await AtomicFlutter.open(path: dir, agentName: parentName);
+    final store = FamilyStore._(node).._named();
+    await node.sharing.acceptInvite(
+        Sharing.inviteUrl(null, invite.token, nodes: [invite.nodeId]));
+    node.store.drive = invite.drive;
+    return (store, await store.discoverConfig(invite.drive));
+  }
+
+  /// De agent-secret van deze ouder, voor de veilige opslag en het horloge.
+  String? get secret => node.identity.secret;
+
+  /// Subject van de agent van deze ouder.
+  String? get agent => node.identity.subject;
+
+  /// Het Iroh node-ID van deze telefoon, voor het horloge en uitnodigingen.
+  String? get nodeId => node.peers.nodeId;
+
+  int get livePeerCount => node.peers.liveIds.length;
+
+  /// Uitnodigingslink voor de andere ouder: schrijfrechten op de drive, een
+  /// week geldig, en het node-ID van deze telefoon om hem in te wisselen.
+  String? inviteLink(String drive) {
+    final id = nodeId;
+    if (id == null) return null;
+    final token = node.sharing.inviteToken(drive,
+        role: ShareRole.write,
+        expiresAt: DateTime.now().add(const Duration(days: 7)));
+    return babywatchInviteLink(token: token, nodeId: id, drive: drive);
+  }
+
+  // ── Lezen en schrijven ──
+
+  /// De kinderen van [parent] als JSON-AD met `@id`, voor [BabyModel].
+  Future<List<String>> childrenJson(String parent, {int limit = 1000}) async {
+    final subjects = await _backend.childSubjects(parent, limit: limit);
+    final out = <String>[];
+    for (final s in subjects) {
+      final json = await resourceJson(s);
+      if (json != null) out.add(json);
+    }
+    return out;
+  }
+
+  /// Eén resource als JSON-AD met `@id`, of `null` als hij er (nog) niet is.
+  Future<String?> resourceJson(String subject) async {
+    try {
+      final snap = await _backend.getResource(subject);
+      return jsonEncode(toJsonAd(snap.subject, snap.props));
+    } on StoreException catch (e) {
+      if (e.kind == StoreErrorKind.notFound) return null;
+      rethrow;
+    }
+  }
+
+  /// Maakt een resource en geeft het subject terug.
+  Future<String> create(List<PropDto> props) =>
+      _backend.createResource(toValues(props));
+
+  Future<void> update(String subject, List<PropDto> props) =>
+      _backend.saveChanges(subject, toValues(props), const []);
+
+  /// Verwijdert een event en geeft terug wat nodig is om het terug te zetten.
+  Future<Map<String, Value>> delete(String subject) async {
+    final snap = await _backend.getResource(subject);
+    await _backend.destroyResource(subject);
+    return snap.props;
+  }
+
+  /// Zet een verwijderd event terug (onder een nieuw subject).
+  Future<String> restore(Map<String, Value> props) =>
+      _backend.createResource(props);
+
+  /// Wacht op de volgende wijziging in de store: eigen tikken, maar ook
+  /// commits die live van de andere telefoon of het horloge binnenkomen.
+  /// `false` na [timeout] zonder wijziging.
+  Future<bool> nextChange(Duration timeout) async {
+    final e = await _backend.waitForStoreEvent(timeout);
+    return e.kind != ResourceEventKind.timeout;
+  }
+
+  /// Synct nu met alle bekende en verbonden apparaten.
+  Future<void> syncNow() async {
+    try {
+      await node.peers.syncNow();
+    } catch (_) {}
+  }
+
+  // ── Gezin ──
+
+  /// Leest de config (ontologie en baby) uit een gesynchroniseerde drive.
+  Future<String> discoverConfig(String drive) async {
+    final top = await childrenJson(drive);
+    final all = [...top];
+    for (final r in top) {
+      final o = jsonDecode(r) as Map<String, dynamic>;
+      if (_links(o[Props.isA]).contains(_ontologyClass)) {
+        all.addAll(await childrenJson(o['@id'] as String));
+      }
+    }
+    return discoverConfig_(drive, all);
+  }
+
+  static const _ontologyClass = 'https://atomicdata.dev/class/ontology';
+  static const _property = 'https://atomicdata.dev/classes/Property';
+  static const _class = 'https://atomicdata.dev/classes/Class';
+  static const _shortname = 'https://atomicdata.dev/properties/shortname';
+  static const _description = 'https://atomicdata.dev/properties/description';
+  static const _datatype = 'https://atomicdata.dev/properties/datatype';
+  static const _requires = 'https://atomicdata.dev/properties/requires';
+  static const _recommends = 'https://atomicdata.dev/properties/recommends';
+  static const _properties = 'https://atomicdata.dev/properties/properties';
+  static const _classes = 'https://atomicdata.dev/properties/classes';
+  static const _read = 'https://atomicdata.dev/properties/read';
+
+  Future<String> _setUp(String babyName, int? birthMs) async {
+    final me = agent;
+    if (me == null) throw StateError('Geen agent op deze telefoon.');
+    final drive = (await node.store.createDrive('Babywatch $babyName')).subject;
+    // Alleen deze ouder mag lezen, niet iedereen (de standaard).
+    await _backend.saveChanges(
+        drive,
+        {
+          _read: ArrayValue([LinkValue(me)])
+        },
+        const []);
+    await node.drives.switchTo(drive);
+    node.store.drive = drive;
+
+    final plan = ontologyPlan();
+    final ontology = await _backend.createResource({
+      Props.isA: ArrayValue([LinkValue(_ontologyClass)]),
+      Props.parent: LinkValue(drive),
+      _shortname: StringValue(plan.shortname),
+      _description: MarkdownValue(plan.description),
+    });
+    final properties = <String, String>{};
+    for (final p in plan.properties) {
+      properties[p.shortname] = await _backend.createResource({
+        Props.isA: ArrayValue([LinkValue(_property)]),
+        Props.parent: LinkValue(ontology),
+        _shortname: StringValue(p.shortname),
+        _datatype: LinkValue(p.datatype),
+        _description: MarkdownValue(p.description),
+      });
+    }
+    ArrayValue resolve(List<String> names) => ArrayValue([
+          for (final n in names)
+            if ((properties[n] ?? builtinProperty(shortname: n)) case final s?)
+              LinkValue(s)
+        ]);
+    final classes = <String, String>{};
+    for (final c in plan.classes) {
+      classes[c.shortname] = await _backend.createResource({
+        Props.isA: ArrayValue([LinkValue(_class)]),
+        Props.parent: LinkValue(ontology),
+        _shortname: StringValue(c.shortname),
+        _description: MarkdownValue(c.description),
+        _requires: resolve(c.requires),
+        _recommends: resolve(c.recommends),
+      });
+    }
+    // Koppel alles aan de ontologie, zodat hij in de Atomic-browser leesbaar is.
+    await _backend.saveChanges(
+        ontology,
+        {
+          _properties:
+              ArrayValue([for (final s in properties.values) LinkValue(s)]),
+          _classes: ArrayValue([for (final s in classes.values) LinkValue(s)]),
+        },
+        const []);
+
+    final baby = await _backend.createResource({
+      Props.isA: ArrayValue([LinkValue(classes['baby']!)]),
+      Props.parent: LinkValue(drive),
+      Props.name: StringValue(babyName),
+      if (birthMs != null && properties['birth-date'] != null)
+        properties['birth-date']!: TimestampValue(birthMs),
+    });
+    return jsonEncode({
+      'drive': drive,
+      'baby': baby,
+      'ontology': {
+        'ontology': ontology,
+        'properties': properties,
+        'classes': classes,
+      },
+      'peers': <String>[],
+    });
+  }
+}
+
+// De Rust-functies onder een naam die niet botst met de methodes hierboven.
+String discoverConfig_(String drive, List<String> resources) =>
+    discoverConfig(drive: drive, resources: resources);
+String babywatchInviteLink(
+        {required String token,
+        required String nodeId,
+        required String drive}) =>
+    inviteLink(token: token, nodeId: nodeId, drive: drive);
+
+List<String> _links(Object? v) => switch (v) {
+      List<dynamic> l => [for (final e in l) if (e is String) e],
+      String s => [s],
+      _ => const [],
+    };
+
+/// Een resource als JSON-AD-object: getallen, booleans, strings, en links
+/// als subjects.
+Map<String, Object?> toJsonAd(String subject, Map<String, Value> props) => {
+      '@id': subject,
+      for (final e in props.entries) e.key: ?_json(e.value),
+    };
+
+Object? _json(Value v) => switch (v) {
+      StringValue(:final value) => value,
+      MarkdownValue(:final value) => value,
+      SlugValue(:final value) => value,
+      DateValue(:final value) => value,
+      UriValue(:final value) => value,
+      LinkValue(:final subject) => subject,
+      IntegerValue(:final value) => value,
+      FloatValue(:final value) => value,
+      TimestampValue(:final millis) => millis,
+      BooleanValue(:final value) => value,
+      ArrayValue(:final links) => links,
+      JsonValue(:final json) => _decode(json),
+      _ => null,
+    };
+
+Object? _decode(String json) {
+  try {
+    return jsonDecode(json);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Wat [BabyModel] wil opslaan, als waarden voor de store.
+Map<String, Value> toValues(List<PropDto> props) => {
+      for (final p in props) p.property: _value(p),
+    };
+
+Value _value(PropDto p) {
+  final v = jsonDecode(p.json);
+  return switch (p.kind) {
+    ValueKind.timestamp => TimestampValue((v as num).toInt()),
+    ValueKind.integer => IntegerValue((v as num).toInt()),
+    ValueKind.float => FloatValue((v as num).toDouble()),
+    ValueKind.boolean => BooleanValue(v as bool),
+    ValueKind.str => StringValue(v as String),
+    ValueKind.markdown => MarkdownValue(v as String),
+    ValueKind.url => LinkValue(v as String),
+    ValueKind.urlArray =>
+      ArrayValue([for (final s in v as List<dynamic>) LinkValue(s as String)]),
+  };
+}

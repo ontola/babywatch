@@ -1,16 +1,20 @@
-//! De API die de Flutter-app ziet. Dunne laag over `babywatch_core`:
-//! alle logica (slimme knoppen, behoefte-score, Atomic-sync) zit in de kern.
+//! De API die de Flutter-app ziet. Dunne laag over `babywatch_core`: alle
+//! logica (slimme knoppen, behoefte-score, ontologie, uitnodiging) zit in de
+//! kern. Puur: opslag en sync doet atomic_store_flutter in Dart. Deze laag
+//! zegt wat er opgeslagen moet worden (als properties) en rekent met wat de
+//! store teruggeeft (als JSON-AD).
 
-use babywatch_core::backend::{p2p, BabyNode, Config, Invite};
-use std::path::Path;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use babywatch_core::family::{self, Config, Invite};
+use babywatch_core::mapping::{event_from_json_ad, event_to_props, PropValue};
 use babywatch_core::needs::{Basis, Need, NeedLevel};
+use babywatch_core::ontology::{self, CLASSES, PROPERTIES};
 use babywatch_core::{
     apply, button_faces, derive_status, insights, press, BabyEvent, ButtonAction, EventKind,
     SmartButton,
 };
 use flutter_rust_bridge::frb;
+use serde_json::{Map, Value as Json};
+use std::sync::Mutex;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Button {
@@ -82,6 +86,96 @@ pub struct Dashboard {
     pub source: String,
 }
 
+/// Het datatype van een waarde om op te slaan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueKind {
+    Timestamp,
+    Integer,
+    Float,
+    Boolean,
+    Str,
+    Markdown,
+    /// Een link naar één resource.
+    Url,
+    /// Links naar resources.
+    UrlArray,
+}
+
+/// Eén property om op te slaan. `json` is de waarde als JSON: een getal,
+/// boolean, string, of een lijst strings bij [`ValueKind::UrlArray`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct PropDto {
+    pub property: String,
+    pub kind: ValueKind,
+    pub json: String,
+}
+
+impl PropDto {
+    fn new(property: impl Into<String>, kind: ValueKind, value: Json) -> Self {
+        PropDto { property: property.into(), kind, json: value.to_string() }
+    }
+}
+
+fn prop_dto((property, v): (String, PropValue)) -> PropDto {
+    let (kind, value) = match v {
+        PropValue::Timestamp(t) => (ValueKind::Timestamp, Json::from(t)),
+        PropValue::Integer(i) => (ValueKind::Integer, Json::from(i)),
+        PropValue::Boolean(b) => (ValueKind::Boolean, Json::from(b)),
+        PropValue::String(s) => (ValueKind::Str, Json::from(s)),
+        PropValue::Markdown(s) => (ValueKind::Markdown, Json::from(s)),
+        PropValue::Url(u) => (ValueKind::Url, Json::from(u)),
+        PropValue::UrlArray(us) => (ValueKind::UrlArray, Json::from(us)),
+    };
+    PropDto::new(property, kind, value)
+}
+
+/// Wat de store moet doen na een tik: een nieuw event maken (`create`), of
+/// een bestaand event (`update_id`) bijwerken met `update`.
+#[derive(Debug, Clone)]
+pub struct PressPlan {
+    /// Tijdelijk id van het nieuwe event op het scherm; geef het subject
+    /// terug met [`BabyModel::created`].
+    pub local_id: String,
+    pub create: Option<Vec<PropDto>>,
+    pub update_id: Option<String>,
+    pub update: Vec<PropDto>,
+}
+
+/// Naam en geboortedatum van de baby, gedeeld via de drive.
+pub struct BabyInfo {
+    pub name: String,
+    pub birth_ms: Option<i64>,
+}
+
+pub struct InviteDto {
+    pub token: String,
+    pub node_id: String,
+    pub drive: String,
+}
+
+pub struct PropertyPlan {
+    pub shortname: String,
+    pub datatype: String,
+    pub description: String,
+}
+
+pub struct ClassPlan {
+    pub shortname: String,
+    pub description: String,
+    /// Shortnames; zoek ze op in de net gemaakte properties, of met
+    /// [`builtin_property`].
+    pub requires: Vec<String>,
+    pub recommends: Vec<String>,
+}
+
+/// De `babytracking`-ontologie, om in een nieuwe drive aan te maken.
+pub struct OntologyPlan {
+    pub shortname: String,
+    pub description: String,
+    pub properties: Vec<PropertyPlan>,
+    pub classes: Vec<ClassPlan>,
+}
+
 fn level(l: NeedLevel) -> Level {
     match l {
         NeedLevel::Calm => Level::Calm,
@@ -119,247 +213,74 @@ fn kind(k: EventKind) -> String {
     .into()
 }
 
-/// Zie [`BabyClient::atomic_info`].
-pub struct AtomicInfo {
-    pub agent: String,
-    pub drive: String,
-    pub baby: String,
-    pub node_id: Option<String>,
-    pub peers: Vec<PeerDto>,
-}
-
-pub struct PeerDto {
-    pub node_id: String,
-    pub name: String,
-    pub live: bool,
-    pub last_synced_ms: Option<i64>,
-}
-
-/// Wacht op de volgende wijziging in de store, los van [`BabyClient`] zodat
-/// wachten nooit een tik blokkeert.
-#[frb(opaque)]
-pub struct ChangeWatcher {
-    rx: tokio::sync::Mutex<tokio::sync::broadcast::Receiver<atomic_lib::db::DbEvent>>,
-}
-
-impl ChangeWatcher {
-    /// `true` zodra er iets veranderde, `false` na `timeout_ms` zonder wijziging.
-    pub async fn next(&self, timeout_ms: u32) -> bool {
-        use tokio::sync::broadcast::error::RecvError;
-        let mut rx = self.rx.lock().await;
-        let wait = async {
-            loop {
-                match rx.recv().await {
-                    Ok(_) | Err(RecvError::Lagged(_)) => return true,
-                    Err(RecvError::Closed) => return false,
-                }
-            }
-        };
-        tokio::time::timeout(std::time::Duration::from_millis(timeout_ms as u64), wait)
-            .await
-            .unwrap_or(false)
+fn json_object(s: &str) -> Option<Map<String, Json>> {
+    match serde_json::from_str(s) {
+        Ok(Json::Object(o)) => Some(o),
+        _ => None,
     }
-}
-
-/// Naam en geboortedatum van de baby, gedeeld via de drive.
-pub struct BabyInfo {
-    pub name: String,
-    pub birth_ms: Option<i64>,
-}
-
-/// Wat de app op het scherm zet. Staat los van de opslag en wordt nooit
-/// vastgehouden over netwerk- of schijfwerk heen: het scherm wacht nooit.
-struct Local {
-    events: Vec<BabyEvent>,
-    birth_ms: Option<i64>,
-    /// Alleen direct na aanmaken of uitnodiging aannemen: de nieuwe agent-secret,
-    /// zodat de app hem in de veilige opslag kan zetten.
-    new_secret: Option<String>,
-    /// Weggeswipete events, zodat "Ongedaan maken" ook in demo-modus werkt.
-    removed: Vec<BabyEvent>,
-}
-
-/// Houdt de events van één baby bij. De data staat in een lokale Atomic-store
-/// op dit apparaat en synct peer-to-peer met de andere apparaten van het gezin.
-///
-/// Alle methodes nemen `&self`: de brug houdt dan nooit een schrijfslot vast,
-/// dus een synchrone aanroep vanuit het scherm (zoals [`Self::dashboard`])
-/// kan nooit blijven hangen op een trage sync of opslag.
-#[frb(opaque)]
-pub struct BabyClient {
-    backend: Option<Arc<BabyNode>>,
-    local: Mutex<Local>,
 }
 
 fn err(e: impl ToString) -> String {
     e.to_string()
 }
 
-/// Opslagwerk mag nooit eindeloos duren; liever een foutmelding.
-async fn limit<T>(secs: u64, f: impl std::future::Future<Output = T>) -> Result<T, String> {
-    tokio::time::timeout(Duration::from_secs(secs), f)
-        .await
-        .map_err(|_| "duurde te lang".to_string())
+/// Wat het scherm toont.
+struct Local {
+    events: Vec<BabyEvent>,
+    birth_ms: Option<i64>,
+    /// Weggeswipete events, zodat "Ongedaan maken" ze terug kan zetten.
+    removed: Vec<BabyEvent>,
 }
 
-impl BabyClient {
-    fn new(backend: Option<BabyNode>, events: Vec<BabyEvent>, birth_ms: Option<i64>, new_secret: Option<String>) -> Self {
-        BabyClient {
-            backend: backend.map(Arc::new),
-            local: Mutex::new(Local { events, birth_ms, new_secret, removed: vec![] }),
-        }
-    }
+/// De events van één baby en de rekenregels erop. Bewaart niets: de app leest
+/// de events uit de store ([`Self::set_resources`]) en slaat op wat
+/// [`Self::press`] en [`Self::set_times`] teruggeven.
+///
+/// Alle methodes zijn synchroon en snel; het scherm wacht nooit.
+#[frb(opaque)]
+pub struct BabyModel {
+    config: Option<Config>,
+    local: Mutex<Local>,
+}
 
+impl BabyModel {
     fn local(&self) -> std::sync::MutexGuard<'_, Local> {
         self.local.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    async fn online(backend: BabyNode, birth_ms: Option<i64>, new_secret: Option<String>) -> Result<BabyClient, String> {
-        let client = BabyClient::new(Some(backend), vec![], birth_ms, new_secret);
-        // Iroh start op de achtergrond: zonder netwerk opent de app gewoon
-        // met wat er lokaal staat.
-        let node = client.backend.clone().unwrap();
-        tokio::spawn(async move {
-            if let Err(e) = p2p::start(&node, "Telefoon").await {
-                log::warn!("p2p start mislukt: {e}");
-            }
-        });
-        client.refresh().await?;
-        Ok(client)
+    fn with(config: Option<Config>, events: Vec<BabyEvent>, birth_ms: Option<i64>) -> Self {
+        BabyModel { config, local: Mutex::new(Local { events, birth_ms, removed: vec![] }) }
     }
 
-    /// Eerste apparaat van het gezin: maakt agent, drive, ontologie en baby
-    /// aan in `data_dir`. Haal daarna de secret op met [`Self::take_new_secret`].
-    pub async fn create_family(
-        data_dir: String,
-        parent_name: String,
-        baby_name: String,
-        birth_ms: Option<i64>,
-    ) -> Result<BabyClient, String> {
-        let (node, secret) = BabyNode::create_family(Path::new(&data_dir), &parent_name, &baby_name, birth_ms)
-            .await
-            .map_err(err)?;
-        Self::online(node, birth_ms, Some(secret)).await
+    fn config(&self) -> Result<&Config, String> {
+        self.config.as_ref().ok_or_else(|| "Maak eerst een gezin aan.".to_string())
     }
 
-    /// De andere ouder: neemt een uitnodigingslink aan.
-    pub async fn accept_invite(
-        data_dir: String,
-        parent_name: String,
-        invite_link: String,
-        birth_ms: Option<i64>,
-    ) -> Result<BabyClient, String> {
-        let invite = Invite::parse(&invite_link).map_err(err)?;
-        let (node, secret) = p2p::accept_invite(Path::new(&data_dir), &parent_name, &invite)
-            .await
-            .map_err(err)?;
-        Self::online(node, birth_ms, Some(secret)).await
+    fn prop(&self, shortname: &str) -> Result<String, String> {
+        self.config()?
+            .ontology
+            .prop(shortname)
+            .map(str::to_string)
+            .ok_or_else(|| format!("De ontologie mist {shortname}."))
     }
 
-    /// Een apparaat dat al is ingericht. Opent alleen de lokale store; de
-    /// sync start daarna op de achtergrond.
-    pub async fn open(
-        data_dir: String,
-        config_json: String,
-        agent_secret: String,
-        birth_ms: Option<i64>,
-    ) -> Result<BabyClient, String> {
+    /// Een ingericht gezin: `config_json` zoals [`Self::config_json`] hem gaf.
+    #[frb(sync)]
+    pub fn open(config_json: String, birth_ms: Option<i64>) -> Result<BabyModel, String> {
         let config: Config = serde_json::from_str(&config_json).map_err(err)?;
-        let node = limit(15, BabyNode::open(Path::new(&data_dir), &agent_secret, config))
-            .await?
-            .map_err(err)?;
-        Self::online(node, birth_ms, None).await
+        Ok(Self::with(Some(config), vec![], birth_ms))
     }
 
-    /// De agent-secret van een net aangemaakte ouder, één keer.
+    /// Zonder gezin: voorbeelddata in het geheugen. Voor de eerste start en tests.
     #[frb(sync)]
-    pub fn take_new_secret(&self) -> Option<String> {
-        self.local().new_secret.take()
-    }
-
-    /// De te bewaren config (drive, baby, ontologie, peers). Geen geheimen.
-    #[frb(sync)]
-    pub fn config_json(&self) -> Option<String> {
-        self.backend.as_ref().and_then(|b| serde_json::to_string(&b.config).ok())
-    }
-
-    /// Wat er onder de motorkap zit: agent, drive, node en verbonden
-    /// apparaten. Voor het Atomic-scherm in de instellingen. Leeg in demo.
-    #[frb(sync)]
-    pub fn atomic_info(&self) -> Option<AtomicInfo> {
-        let b = self.backend.as_ref()?;
-        Some(AtomicInfo {
-            agent: b.agent_subject().unwrap_or_default(),
-            drive: b.config.drive.clone(),
-            baby: b.config.baby.clone(),
-            node_id: atomic_lib_node_id(),
-            peers: p2p::peers(b)
-                .into_iter()
-                .map(|p| PeerDto { node_id: p.node_id, name: p.name, live: p.live, last_synced_ms: p.last_synced_ms })
-                .collect(),
-        })
-    }
-
-    /// Naam van de ouder op dit apparaat (de agent), voor de gedeelde
-    /// Atomic-instellingen.
-    #[frb(sync)]
-    pub fn agent_name(&self) -> Option<String> {
-        self.backend.as_ref()?.agent_name()
-    }
-
-    /// Hoe dit apparaat zich aan de andere apparaten voorstelt.
-    #[frb(sync)]
-    pub fn device_name(&self) -> String {
-        match &self.backend {
-            Some(b) => atomic_lib::sync::peer::effective_device_name(b.db()),
-            None => String::new(),
-        }
-    }
-
-    #[frb(sync)]
-    pub fn set_device_name(&self, name: String) {
-        if let Some(b) = &self.backend {
-            atomic_lib::sync::peer::set_device_name(b.db(), &name);
-        }
-    }
-
-    /// Een gekoppeld apparaat vergeten.
-    #[frb(sync)]
-    pub fn remove_peer(&self, node_id: String) {
-        if let Some(b) = &self.backend {
-            atomic_lib::sync::peer::remove_known_peer(b.db(), &node_id);
-        }
-    }
-
-    /// Node-ID's van de apparaten die nu live verbonden zijn.
-    #[frb(sync)]
-    pub fn live_peer_ids(&self) -> Vec<String> {
-        atomic_lib::sync::peer::live_peer_ids()
-    }
-
-    /// Het Iroh node-ID van deze telefoon, voor het horloge.
-    #[frb(sync)]
-    pub fn node_id(&self) -> Option<String> {
-        atomic_lib_node_id()
-    }
-
-    /// Uitnodigingslink voor de andere ouder (ongeveer 1 kB; past in een QR-code).
-    #[frb(sync)]
-    pub fn invite_link(&self) -> Result<String, String> {
-        let b = self.backend.as_ref().ok_or("maak eerst een gezin aan")?;
-        Ok(p2p::invite(b).map_err(err)?.to_link())
-    }
-
-    /// Zonder gezin: alles blijft in het geheugen. Voor de eerste start en tests.
-    #[frb(sync)]
-    pub fn demo(now_ms: i64) -> BabyClient {
+    pub fn demo(now_ms: i64) -> BabyModel {
         const MIN: i64 = 60_000;
         let mk = |k: EventKind, id: &str, s: i64, e: Option<i64>| BabyEvent {
             id: id.into(),
             end_ms: e,
             ..BabyEvent::new(k, s)
         };
-        BabyClient::new(
+        Self::with(
             None,
             vec![
                 mk(EventKind::Feed, "f1", now_ms - 130 * MIN, Some(now_ms - 130 * MIN)),
@@ -368,46 +289,55 @@ impl BabyClient {
                 mk(EventKind::Sleep, "s2", now_ms - 45 * MIN, None),
             ],
             Some(now_ms - 6 * 7 * 24 * 60 * MIN),
-            None,
         )
     }
 
-    /// Een wachter op wijzigingen in de lokale store: eigen tikken, maar ook
-    /// commits die live van de andere telefoon of het horloge binnenkomen.
     #[frb(sync)]
-    pub fn watch_changes(&self) -> Option<ChangeWatcher> {
-        let b = self.backend.as_ref()?;
-        Some(ChangeWatcher { rx: tokio::sync::Mutex::new(b.db().subscribe_events()) })
+    pub fn is_demo(&self) -> bool {
+        self.config.is_none()
     }
 
-    /// Naam en geboortedatum van de baby uit de gedeelde drive (leeg in demo).
-    pub async fn baby_info(&self) -> Option<BabyInfo> {
-        let b = self.backend.clone()?;
-        let (name, birth_ms) = limit(3, b.baby_info()).await.ok()?.ok()?;
-        Some(BabyInfo { name, birth_ms })
+    /// De te bewaren config (drive, baby, ontologie). Geen geheimen.
+    #[frb(sync)]
+    pub fn config_json(&self) -> Option<String> {
+        self.config.as_ref().and_then(|c| serde_json::to_string(c).ok())
+    }
+
+    #[frb(sync)]
+    pub fn drive(&self) -> Option<String> {
+        self.config.as_ref().map(|c| c.drive.clone())
+    }
+
+    /// Subject van de baby; de events zijn zijn kinderen.
+    #[frb(sync)]
+    pub fn baby(&self) -> Option<String> {
+        self.config.as_ref().map(|c| c.baby.clone())
+    }
+
+    /// De kinderen van de baby zoals de store ze heeft, als JSON-AD met `@id`.
+    /// Andere resources worden overgeslagen; de 300 nieuwste events blijven.
+    #[frb(sync)]
+    pub fn set_resources(&self, resources: Vec<String>) {
+        let Some(config) = &self.config else { return };
+        let mut events: Vec<BabyEvent> = resources
+            .iter()
+            .filter_map(|r| json_object(r))
+            .filter_map(|o| event_from_json_ad(&o, &config.ontology))
+            .collect();
+        events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
+        events.truncate(300);
+        let mut l = self.local();
+        // Nog niet opgeslagen tikken blijven staan tot de store ze heeft.
+        let pending: Vec<BabyEvent> = l.events.iter().filter(|e| e.id.starts_with("local-")).cloned().collect();
+        events.extend(pending);
+        events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
+        l.events = events;
     }
 
     /// Geboortedatum voor de richtwaarden (uit de drive of de instellingen).
     #[frb(sync)]
     pub fn set_birth_ms(&self, birth_ms: Option<i64>) {
         self.local().birth_ms = birth_ms;
-    }
-
-    /// Past naam en/of geboortedatum aan; synct naar de andere ouder.
-    pub async fn set_baby(&self, name: Option<String>, birth_ms: Option<i64>) -> Result<(), String> {
-        if birth_ms.is_some() {
-            self.local().birth_ms = birth_ms;
-        }
-        let Some(b) = self.backend.clone() else { return Ok(()) };
-        limit(5, b.set_baby(name.as_deref(), birth_ms)).await?.map_err(err)
-    }
-
-    /// Leest de events opnieuw uit de lokale store.
-    pub async fn refresh(&self) -> Result<(), String> {
-        let Some(b) = self.backend.clone() else { return Ok(()) };
-        let events = limit(10, b.recent_events(300)).await?.map_err(err)?;
-        self.local().events = events;
-        Ok(())
     }
 
     #[frb(sync)]
@@ -422,12 +352,7 @@ impl BabyClient {
         Dashboard {
             faces: button_faces(&status, now_ms)
                 .into_iter()
-                .map(|f| FaceDto {
-                    button: button(f.button),
-                    icon: f.icon,
-                    elapsed: f.elapsed,
-                    description: f.description,
-                })
+                .map(|f| FaceDto { button: button(f.button), icon: f.icon, elapsed: f.elapsed, description: f.description })
                 .collect(),
             feed: need(&i.feed),
             sleep: need(&i.sleep),
@@ -437,127 +362,181 @@ impl BabyClient {
             events: events
                 .into_iter()
                 .take(50)
-                .map(|e| EventDto {
-                    id: e.id,
-                    kind: kind(e.kind),
-                    start_ms: e.start_ms,
-                    end_ms: e.end_ms,
-                    author: e.author,
-                })
+                .map(|e| EventDto { id: e.id, kind: kind(e.kind), start_ms: e.start_ms, end_ms: e.end_ms, author: e.author })
                 .collect(),
-            source: if self.backend.is_some() { "atomic" } else { "demo" }.into(),
+            source: if self.config.is_some() { "atomic" } else { "demo" }.into(),
         }
     }
 
-    /// Past de tijden van een event aan (tik op een regel in de tijdlijn).
-    /// Voor voeding en luier is begin gelijk aan eind; geef dan `end_ms: None`
-    /// en het eind schuift mee. Het scherm ziet de nieuwe tijden meteen; lukt
-    /// opslaan niet, dan gaan ze terug.
-    pub async fn set_times(&self, id: String, start_ms: i64, end_ms: Option<i64>) -> Result<(), String> {
-        let (before, send_end) = {
-            let mut l = self.local();
-            let Some(e) = l.events.iter_mut().find(|e| e.id == id) else { return Ok(()) };
-            let before = e.clone();
-            let instant = e.kind != EventKind::Sleep;
-            let end = if instant { Some(start_ms) } else { end_ms.or(e.end_ms) };
-            if let Some(end) = end {
-                if end < start_ms {
-                    return Err("De eindtijd ligt voor de begintijd.".into());
-                }
-            }
-            e.start_ms = start_ms;
-            e.end_ms = end;
-            l.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
-            (before, if instant || end_ms.is_some() { end } else { None })
-        };
-        let Some(b) = self.backend.clone() else { return Ok(()) };
-        let res = limit(10, b.set_times(&id, start_ms, send_end)).await.and_then(|r| r.map_err(err));
-        if res.is_err() {
-            let mut l = self.local();
-            if let Some(e) = l.events.iter_mut().find(|e| e.id == id) {
-                *e = before;
-            }
-        }
-        res
-    }
-
-    /// Verwijdert een event (één swipe). Gaat naar de prullenbak van de drive,
-    /// zodat [`Self::restore`] het terug kan zetten.
-    pub async fn delete(&self, id: String) -> Result<(), String> {
-        let event = {
-            let mut l = self.local();
-            let Some(pos) = l.events.iter().position(|e| e.id == id) else { return Ok(()) };
-            l.events.remove(pos)
-        };
-        if let Some(b) = self.backend.clone() {
-            let res = limit(10, b.delete_event(&id)).await.and_then(|r| r.map_err(err));
-            if let Err(e) = res {
-                let mut l = self.local();
-                l.events.push(event);
-                l.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
-                return Err(e);
-            }
-        }
-        self.local().removed.push(event);
-        Ok(())
-    }
-
-    /// Ongedaan maken van [`Self::delete`].
-    pub async fn restore(&self, id: String) -> Result<(), String> {
-        let event = {
-            let mut l = self.local();
-            let Some(pos) = l.removed.iter().position(|e| e.id == id) else { return Ok(()) };
-            l.removed.remove(pos)
-        };
-        if let Some(b) = self.backend.clone() {
-            let res = limit(10, b.restore_event(&id)).await.and_then(|r| r.map_err(err));
-            if let Err(e) = res {
-                self.local().removed.push(event);
-                return Err(e);
-            }
-        }
-        let mut l = self.local();
-        l.events.push(event);
-        l.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
-        Ok(())
-    }
-
-    /// Eén tik op een slimme knop. Het scherm ziet hem meteen; daarna schrijft
-    /// hij naar de lokale store en brengt de live-sync hem naar de andere
-    /// apparaten. Mislukt het, dan gaat alles terug zoals het was.
-    pub async fn press(&self, button: Button, now_ms: i64) -> Result<(), String> {
+    /// Eén tik op een slimme knop. Het scherm ziet hem meteen; sla daarna op
+    /// wat het plan zegt. `author` is de agent van deze ouder.
+    #[frb(sync)]
+    pub fn press(&self, button: Button, now_ms: i64, author: Option<String>) -> Result<PressPlan, String> {
         let local_id = format!("local-{now_ms}");
-        let (action, before) = {
-            let mut l = self.local();
-            let action = press(button.into(), &derive_status(&l.events), now_ms);
-            let before = l.events.clone();
-            let mut local = action.clone();
-            if let ButtonAction::Create { event } = &mut local {
-                event.id = local_id.clone();
-            }
-            apply(&mut l.events, &local);
-            (action, before)
-        };
-        let Some(backend) = self.backend.clone() else { return Ok(()) };
-        match limit(10, backend.perform(&action)).await.and_then(|r| r.map_err(err)) {
-            Ok(Some(subject)) => {
-                let mut l = self.local();
-                if let Some(e) = l.events.iter_mut().find(|e| e.id == local_id) {
-                    e.id = subject;
+        let mut l = self.local();
+        let mut action = press(button.into(), &derive_status(&l.events), now_ms);
+        if let ButtonAction::Create { event } = &mut action {
+            event.author = author;
+        }
+        let mut plan = PressPlan { local_id: local_id.clone(), create: None, update_id: None, update: vec![] };
+        if let Some(config) = &self.config {
+            match &action {
+                ButtonAction::Create { event } => {
+                    let props = event_to_props(event, &config.ontology, &config.baby).map_err(err)?;
+                    plan.create = Some(props.into_iter().map(prop_dto).collect());
                 }
-                Ok(())
-            }
-            Ok(None) => Ok(()),
-            Err(e) => {
-                self.local().events = before;
-                Err(e)
+                ButtonAction::Close { id, end_ms } => {
+                    let end = config.ontology.prop("end").ok_or("De ontologie mist end.")?;
+                    plan.update_id = Some(id.clone());
+                    plan.update = vec![PropDto::new(end, ValueKind::Timestamp, Json::from(*end_ms))];
+                }
             }
         }
+        if let ButtonAction::Create { event } = &mut action {
+            event.id = local_id;
+        }
+        apply(&mut l.events, &action);
+        Ok(plan)
+    }
+
+    /// Het nieuwe event van een tik staat in de store onder `subject`.
+    #[frb(sync)]
+    pub fn created(&self, local_id: String, subject: String) {
+        if let Some(e) = self.local().events.iter_mut().find(|e| e.id == local_id) {
+            e.id = subject;
+        }
+    }
+
+    /// Een tik die niet opgeslagen kon worden: weer van het scherm.
+    #[frb(sync)]
+    pub fn forget(&self, local_id: String) {
+        self.local().events.retain(|e| e.id != local_id);
+    }
+
+    /// Nieuwe tijden voor een event (tik op een regel in de tijdlijn). Voor
+    /// voeding en luier is begin gelijk aan eind; geef dan `end_ms: None` en
+    /// het eind schuift mee. Het scherm ziet ze meteen; sla de teruggegeven
+    /// properties op (bij een fout: lees de store opnieuw).
+    #[frb(sync)]
+    pub fn set_times(&self, id: String, start_ms: i64, end_ms: Option<i64>) -> Result<Vec<PropDto>, String> {
+        let start_prop = self.prop("start").ok();
+        let end_prop = self.prop("end").ok();
+        let mut l = self.local();
+        let Some(e) = l.events.iter_mut().find(|e| e.id == id) else { return Ok(vec![]) };
+        let instant = e.kind != EventKind::Sleep;
+        let end = if instant { Some(start_ms) } else { end_ms.or(e.end_ms) };
+        if let Some(end) = end {
+            if end < start_ms {
+                return Err("De eindtijd ligt voor de begintijd.".into());
+            }
+        }
+        e.start_ms = start_ms;
+        e.end_ms = end;
+        l.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
+        let mut out = vec![];
+        if let Some(p) = start_prop {
+            out.push(PropDto::new(p, ValueKind::Timestamp, Json::from(start_ms)));
+        }
+        if let (Some(p), Some(end)) = (end_prop, if instant || end_ms.is_some() { end } else { None }) {
+            out.push(PropDto::new(p, ValueKind::Timestamp, Json::from(end)));
+        }
+        Ok(out)
+    }
+
+    /// Weggeswipet: meteen van het scherm.
+    #[frb(sync)]
+    pub fn remove_local(&self, id: String) {
+        let mut l = self.local();
+        if let Some(pos) = l.events.iter().position(|e| e.id == id) {
+            let e = l.events.remove(pos);
+            l.removed.push(e);
+        }
+    }
+
+    /// Ongedaan maken van [`Self::remove_local`].
+    #[frb(sync)]
+    pub fn restore_local(&self, id: String) {
+        let mut l = self.local();
+        if let Some(pos) = l.removed.iter().position(|e| e.id == id) {
+            let e = l.removed.remove(pos);
+            l.events.push(e);
+            l.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
+        }
+    }
+
+    /// Naam en geboortedatum uit de baby-resource (JSON-AD).
+    #[frb(sync)]
+    pub fn baby_info(&self, baby_json: String) -> Option<BabyInfo> {
+        let config = self.config.as_ref()?;
+        let (name, birth_ms) = family::baby_info(&json_object(&baby_json)?, &config.ontology);
+        Some(BabyInfo { name, birth_ms })
+    }
+
+    /// Properties voor een nieuwe naam en/of geboortedatum van de baby.
+    #[frb(sync)]
+    pub fn baby_props(&self, name: Option<String>, birth_ms: Option<i64>) -> Vec<PropDto> {
+        let mut out = vec![];
+        if let Some(n) = name.filter(|n| !n.is_empty()) {
+            out.push(PropDto::new(family::URL_NAME, ValueKind::Str, Json::from(n)));
+        }
+        if let (Some(b), Ok(p)) = (birth_ms, self.prop("birth-date")) {
+            out.push(PropDto::new(p, ValueKind::Timestamp, Json::from(b)));
+        }
+        out
     }
 }
 
-fn atomic_lib_node_id() -> Option<String> {
-    babywatch_core::backend::p2p::node_id()
+/// De ontologie voor een nieuw gezin.
+#[frb(sync)]
+pub fn ontology_plan() -> OntologyPlan {
+    OntologyPlan {
+        shortname: ontology::ONTOLOGY_SHORTNAME.into(),
+        description: "Babytracking: eten, slapen, luiers en de babycamera.".into(),
+        properties: PROPERTIES
+            .iter()
+            .map(|p| PropertyPlan {
+                shortname: p.shortname.into(),
+                datatype: p.datatype.url().into(),
+                description: p.description.into(),
+            })
+            .collect(),
+        classes: CLASSES
+            .iter()
+            .map(|c| ClassPlan {
+                shortname: c.shortname.into(),
+                description: c.description.into(),
+                requires: c.requires.iter().map(|s| s.to_string()).collect(),
+                recommends: c.recommends.iter().map(|s| s.to_string()).collect(),
+            })
+            .collect(),
+    }
+}
+
+/// Standaard Atomic-properties die de ontologie hergebruikt (name, description).
+#[frb(sync)]
+pub fn builtin_property(shortname: String) -> Option<String> {
+    ontology::builtin_property(&shortname).map(str::to_string)
+}
+
+/// Leest de config terug uit de resources van een gesynchroniseerde drive
+/// (de kinderen van de drive en van de ontologie, als JSON-AD met `@id`).
+#[frb(sync)]
+pub fn discover_config(drive: String, resources: Vec<String>) -> Result<String, String> {
+    let objects: Vec<Map<String, Json>> = resources.iter().filter_map(|r| json_object(r)).collect();
+    let config = family::discover_config(&drive, &objects)?;
+    serde_json::to_string(&config).map_err(err)
+}
+
+/// Uitnodigingslink voor de andere ouder (ongeveer 1 kB; past in een QR-code).
+#[frb(sync)]
+pub fn invite_link(token: String, node_id: String, drive: String) -> String {
+    Invite { token, node_id, drive }.to_link()
+}
+
+#[frb(sync)]
+pub fn parse_invite(link: String) -> Result<InviteDto, String> {
+    let i = Invite::parse(&link)?;
+    Ok(InviteDto { token: i.token, node_id: i.node_id, drive: i.drive })
 }
 
 /// Is dit een uitnodigingslink? (Voor de deep link, zonder iets te starten.)
@@ -569,6 +548,82 @@ pub fn is_invite_link(link: String) -> bool {
 #[frb(init)]
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
-    // Iroh en quinn loggen anders duizenden regels per seconde naar logcat.
     log::set_max_level(log::LevelFilter::Info);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn family() -> BabyModel {
+        let mut config = Config { drive: "atomic:drive".into(), baby: "atomic:baby".into(), ..Default::default() };
+        for p in PROPERTIES {
+            config.ontology.properties.insert(p.shortname.into(), format!("atomic:p-{}", p.shortname));
+        }
+        for c in CLASSES {
+            config.ontology.classes.insert(c.shortname.into(), format!("atomic:c-{}", c.shortname));
+        }
+        BabyModel::open(serde_json::to_string(&config).unwrap(), None).unwrap()
+    }
+
+    #[test]
+    fn a_tap_plans_a_resource_and_shows_at_once() {
+        let m = family();
+        let plan = m.press(Button::Feed, 1_000_000, Some("atomic:agent:me".into())).unwrap();
+        let props = plan.create.unwrap();
+        assert!(props.contains(&PropDto::new(
+            "https://atomicdata.dev/properties/parent",
+            ValueKind::Url,
+            Json::from("atomic:baby")
+        )));
+        assert!(props.contains(&PropDto::new("atomic:p-logged-by", ValueKind::Url, Json::from("atomic:agent:me"))));
+        assert_eq!(m.dashboard(1_000_000).events[0].id, plan.local_id);
+        m.created(plan.local_id, "atomic:feed1".into());
+        assert_eq!(m.dashboard(1_000_000).events[0].id, "atomic:feed1");
+    }
+
+    #[test]
+    fn events_come_back_from_json_ad_and_pending_taps_stay() {
+        let m = family();
+        let plan = m.press(Button::Diaper, 2_000_000, None).unwrap();
+        let stored = serde_json::json!({
+            "@id": "atomic:f",
+            "https://atomicdata.dev/properties/isA": ["atomic:c-feed"],
+            "atomic:p-start": 1_000_000,
+        });
+        m.set_resources(vec![stored.to_string(), "geen json".into()]);
+        let ids: Vec<String> = m.dashboard(2_000_000).events.into_iter().map(|e| e.id).collect();
+        assert_eq!(ids, vec![plan.local_id, "atomic:f".to_string()]);
+    }
+
+    #[test]
+    fn closing_a_sleep_updates_its_end() {
+        let m = family();
+        let stored = serde_json::json!({
+            "@id": "atomic:s",
+            "https://atomicdata.dev/properties/isA": ["atomic:c-sleep"],
+            "atomic:p-start": 1_000_000,
+        });
+        m.set_resources(vec![stored.to_string()]);
+        let plan = m.press(Button::Sleep, 2_000_000, None).unwrap();
+        assert!(plan.create.is_none());
+        assert_eq!(plan.update_id.as_deref(), Some("atomic:s"));
+        assert_eq!(plan.update, vec![PropDto::new("atomic:p-end", ValueKind::Timestamp, Json::from(2_000_000))]);
+    }
+
+    #[test]
+    fn demo_plans_nothing_to_store() {
+        let m = BabyModel::demo(10_000_000);
+        let plan = m.press(Button::Feed, 10_000_000, None).unwrap();
+        assert!(plan.create.is_none() && plan.update_id.is_none());
+        assert_eq!(m.dashboard(10_000_000).source, "demo");
+    }
+
+    #[test]
+    fn invites_round_trip() {
+        let link = invite_link("tok".into(), "node".into(), "atomic:drive".into());
+        assert!(is_invite_link(link.clone()));
+        let i = parse_invite(link).unwrap();
+        assert_eq!((i.token, i.node_id, i.drive), ("tok".into(), "node".into(), "atomic:drive".into()));
+    }
 }
