@@ -1,11 +1,12 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/babywatch.dart';
 import '../state.dart';
 import 'theme.dart';
 
-/// Tik op een entry: begin (en bij slaap ook eind) snel bijstellen. Tik op een
-/// tijd, schuif met de knoppen of kies hem op de klok, en klaar.
+/// Tik op een entry: meteen een draaiwiel met tijden. Eén veeg naar de juiste
+/// minuut en Opslaan. Bij slaap wissel je bovenin tussen begin en eind.
 Future<void> editTimes(BuildContext context, BabyState state, EventDto e) {
   return showModalBottomSheet<void>(
     context: context,
@@ -13,6 +14,9 @@ Future<void> editTimes(BuildContext context, BabyState state, EventDto e) {
     builder: (_) => _EditTimes(state: state, event: e),
   );
 }
+
+/// Hoe ver het wiel terug gaat.
+const _rangeMinutes = 36 * 60;
 
 class _EditTimes extends StatefulWidget {
   const _EditTimes({required this.state, required this.event});
@@ -24,48 +28,57 @@ class _EditTimes extends StatefulWidget {
 }
 
 class _EditTimesState extends State<_EditTimes> {
-  late DateTime _start = DateTime.fromMillisecondsSinceEpoch(widget.event.startMs.toInt());
-  late DateTime? _end =
-      widget.event.endMs == null ? null : DateTime.fromMillisecondsSinceEpoch(widget.event.endMs!.toInt());
+  /// Het wiel loopt van [_base] tot nu, per minuut.
+  late final DateTime _base = _floorMinute(DateTime.now()).subtract(const Duration(minutes: _rangeMinutes));
+  late DateTime _start = _floorMinute(DateTime.fromMillisecondsSinceEpoch(widget.event.startMs.toInt()));
+  late DateTime? _end = widget.event.endMs == null
+      ? null
+      : _floorMinute(DateTime.fromMillisecondsSinceEpoch(widget.event.endMs!.toInt()));
   bool _editingEnd = false;
   String? _error;
+  late FixedExtentScrollController _wheel = FixedExtentScrollController(initialItem: _indexOf(_start));
 
   bool get _isSleep => widget.event.kind == 'sleep';
 
+  static DateTime _floorMinute(DateTime d) => DateTime(d.year, d.month, d.day, d.hour, d.minute);
+
+  int _indexOf(DateTime d) => d.difference(_base).inMinutes.clamp(0, _rangeMinutes);
+  DateTime _at(int i) => _base.add(Duration(minutes: i));
+
   String _t(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
-  void _shift(int minutes) {
+  String _day(DateTime d) {
+    final today = DateTime.now();
+    if (d.day == today.day && d.month == today.month) return '';
+    return 'gisteren';
+  }
+
+  void _select(bool end) {
+    if (_editingEnd == end) return;
+    final target = end ? (_end ?? _floorMinute(DateTime.now())) : _start;
+    setState(() {
+      _editingEnd = end;
+      if (end) _end = target;
+      _wheel.dispose();
+      _wheel = FixedExtentScrollController(initialItem: _indexOf(target));
+    });
+  }
+
+  void _onWheel(int i) {
+    HapticFeedback.selectionClick();
     setState(() {
       _error = null;
       if (_editingEnd) {
-        _end = (_end ?? DateTime.now()).add(Duration(minutes: minutes));
+        _end = _at(i);
       } else {
-        _start = _start.add(Duration(minutes: minutes));
+        _start = _at(i);
       }
     });
   }
 
-  Future<void> _pick() async {
-    final current = _editingEnd ? (_end ?? DateTime.now()) : _start;
-    final t = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(current),
-      initialEntryMode: TimePickerEntryMode.input,
-    );
-    if (t == null) return;
-    var d = DateTime(current.year, current.month, current.day, t.hour, t.minute);
-    // Een tijd "later dan nu" bedoelt bijna altijd gisteren.
-    if (d.isAfter(DateTime.now().add(const Duration(minutes: 5)))) {
-      d = d.subtract(const Duration(days: 1));
-    }
-    setState(() {
-      _error = null;
-      if (_editingEnd) {
-        _end = d;
-      } else {
-        _start = d;
-      }
-    });
+  void _jumpToNow() {
+    _wheel.animateToItem(_rangeMinutes,
+        duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
   }
 
   Future<void> _save() async {
@@ -86,21 +99,26 @@ class _EditTimesState extends State<_EditTimes> {
     }
   }
 
-  Widget _timeButton(String label, DateTime? value, bool selected, VoidCallback onTap) {
+  @override
+  void dispose() {
+    _wheel.dispose();
+    super.dispose();
+  }
+
+  Widget _tab(String label, DateTime? value, bool selected, VoidCallback onTap) {
     return Expanded(
       child: Material(
         color: selected ? BabyColors.sleep.withValues(alpha: 0.25) : Colors.white10,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
+            padding: const EdgeInsets.symmetric(vertical: 10),
             child: Column(children: [
-              Text(label, style: const TextStyle(color: BabyColors.muted)),
-              const SizedBox(height: 4),
+              Text(label, style: const TextStyle(color: BabyColors.muted, fontSize: 13)),
               Text(value == null ? 'nog bezig' : _t(value),
-                  style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w600)),
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
             ]),
           ),
         ),
@@ -110,47 +128,71 @@ class _EditTimesState extends State<_EditTimes> {
 
   @override
   Widget build(BuildContext context) {
-    final label = switch (widget.event.kind) {
-      'feed' => 'Voeding',
-      'sleep' => 'Slaapje',
-      _ => 'Luier',
+    final (label, color) = switch (widget.event.kind) {
+      'feed' => ('Voeding', BabyColors.feed),
+      'sleep' => ('Slaapje', BabyColors.sleep),
+      _ => ('Luier', BabyColors.diaper),
     };
+    const itemExtent = 48.0;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(label, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 12),
-          Row(children: [
-            _timeButton(_isSleep ? 'Begin' : 'Tijd', _start, !_editingEnd,
-                () => setState(() => _editingEnd = false)),
-            if (_isSleep) ...[
+          if (_isSleep) ...[
+            Row(children: [
+              _tab('Begin', _start, !_editingEnd, () => _select(false)),
               const SizedBox(width: 12),
-              _timeButton('Eind', _end, _editingEnd, () => setState(() => _editingEnd = true)),
-            ],
-          ]),
-          const SizedBox(height: 12),
-          Row(children: [
-            for (final m in [-15, -5, -1, 1, 5, 15])
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(padding: EdgeInsets.zero),
-                    onPressed: () => _shift(m),
-                    child: Text(m > 0 ? '+$m' : '$m'),
+              _tab('Eind', _end, _editingEnd, () => _select(true)),
+            ]),
+            const SizedBox(height: 8),
+          ],
+          SizedBox(
+            height: itemExtent * 5,
+            child: Stack(children: [
+              // Balk achter de gekozen tijd.
+              Center(
+                child: Container(
+                  height: itemExtent,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                 ),
               ),
-          ]),
-          const SizedBox(height: 4),
-          Row(children: [
-            TextButton.icon(onPressed: _pick, icon: const Icon(Icons.schedule), label: const Text('Kies tijd')),
-            if (_editingEnd)
-              TextButton(
-                onPressed: () => setState(() => _end = DateTime.now()),
-                child: const Text('Nu'),
+              ListWheelScrollView.useDelegate(
+                key: ValueKey(_editingEnd),
+                controller: _wheel,
+                itemExtent: itemExtent,
+                physics: const FixedExtentScrollPhysics(),
+                diameterRatio: 1.6,
+                perspective: 0.004,
+                overAndUnderCenterOpacity: 0.45,
+                onSelectedItemChanged: _onWheel,
+                childDelegate: ListWheelChildBuilderDelegate(
+                  childCount: _rangeMinutes + 1,
+                  builder: (context, i) {
+                    final d = _at(i);
+                    final day = _day(d);
+                    return Center(
+                      child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic, children: [
+                        Text(_t(d), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w600)),
+                        if (day.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Text(day, style: const TextStyle(fontSize: 13, color: BabyColors.muted)),
+                        ],
+                      ]),
+                    );
+                  },
+                ),
               ),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            TextButton(onPressed: _jumpToNow, child: const Text('Nu')),
             const Spacer(),
             FilledButton(onPressed: _save, child: const Text('Opslaan')),
           ]),

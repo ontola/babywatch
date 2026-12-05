@@ -6,7 +6,6 @@ import '../src/rust/api/babywatch.dart';
 import '../state.dart';
 import 'day_strip.dart';
 import 'edit_times.dart';
-import 'need_meter.dart';
 import 'smart_button.dart';
 import 'theme.dart';
 
@@ -75,21 +74,7 @@ class HomeScreen extends StatelessWidget {
                           ),
                       ]),
                       const SizedBox(height: 20),
-                      NeedMeter(
-                        label: 'Voeding',
-                        need: d.feed,
-                        color: BabyColors.feed,
-                      ),
-                      const SizedBox(height: 12),
-                      NeedMeter(
-                        label: 'Slaapje',
-                        need: d.sleep,
-                        color: BabyColors.sleep,
-                      ),
-                      const SizedBox(height: 12),
-                      DayStrip(events: d.events, hidden: state.hidden),
-                      const SizedBox(height: 12),
-                      _SleepTotals(d),
+                      TrackCards(d: d, hidden: state.hidden),
                       const SizedBox(height: 24),
                       Text('Vandaag',
                           style: Theme.of(context).textTheme.titleMedium),
@@ -106,48 +91,6 @@ class HomeScreen extends StatelessWidget {
 }
 
 String hm(int minutes) => '${minutes ~/ 60}u${(minutes % 60).toString().padLeft(2, '0')}';
-
-class _SleepTotals extends StatelessWidget {
-  const _SleepTotals(this.d);
-  final Dashboard d;
-
-  @override
-  Widget build(BuildContext context) {
-    final diaper = d.diaperAgoMinutes;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _Stat('Slaap 6 uur', hm(d.slept6h())),
-            _Stat('Slaap 24 uur', hm(d.sleptLast24HMinutes.toInt())),
-            _Stat('Luier', diaper == null ? '--' : '${hm(diaper.toInt())} geleden'),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-extension on Dashboard {
-  int slept6h() => sleptLast6HMinutes.toInt();
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(children: [
-      Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-      const SizedBox(height: 2),
-      Text(label, style: const TextStyle(fontSize: 12, color: BabyColors.muted)),
-    ]);
-  }
-}
 
 /// Eén regel in de tijdlijn. Wegswipen verwijdert hem meteen; een melding
 /// biedt "Ongedaan maken" voor als het per ongeluk was.
