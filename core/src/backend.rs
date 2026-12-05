@@ -244,6 +244,12 @@ impl BabyNode {
         Ok(())
     }
 
+    /// Op een store die al open is, zoals de `AtomicNode` van atomic_kotlin
+    /// op het horloge. Agent, drive en peers regelt die node zelf.
+    pub fn from_db(db: Db, config: Config) -> Self {
+        BabyNode { db, config }
+    }
+
     /// Opent een apparaat dat al eens gekoppeld is.
     pub async fn open(dir: &Path, agent_secret: &str, config: Config) -> Result<Self> {
         Self::join(dir, agent_secret, config).await
