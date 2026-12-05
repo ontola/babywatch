@@ -46,7 +46,7 @@ class BabyTileService : TileService() {
             // Tik op een rij: loggen, daarna de nieuwe stand tekenen.
             val clicked = requestParams.currentState.lastClickableId
             runCatching { WatchButton.valueOf(clicked) }.getOrNull()?.let { b ->
-                Core.press(ctx, b)
+                if (Core.press(ctx, b)) Core.push(ctx)
                 SmartButtonComplication.requestUpdateAll(ctx)
             }
             val faces = Core.dashboard(ctx)?.faces.orEmpty()

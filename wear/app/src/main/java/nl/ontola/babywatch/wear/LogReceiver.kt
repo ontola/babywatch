@@ -22,6 +22,7 @@ class LogReceiver : BroadcastReceiver() {
                 vibrate(context, ok)
                 SmartButtonComplication.requestUpdateAll(context)
                 CameraComplicationService.requestUpdate(context)
+                if (ok) Core.push(context.applicationContext)
             } finally {
                 pending.finish()
             }

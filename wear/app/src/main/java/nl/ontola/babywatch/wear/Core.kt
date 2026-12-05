@@ -6,6 +6,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.babywatch_core.WatchButton
 import uniffi.babywatch_core.WatchCore
 import uniffi.babywatch_core.WatchDashboard
@@ -135,5 +136,16 @@ object Core {
         runCatching { c.press(button, System.currentTimeMillis()) }
             .onFailure { lastError = it.message; Log.e(TAG, "loggen mislukt", it) }
             .isSuccess
+    }
+
+    /**
+     * Na een tik: meteen naar de telefoon brengen nu het proces nog wakker is.
+     * Daarna bevriest Samsung de app en zou de tik wachten tot de volgende keer.
+     */
+    suspend fun push(context: Context) = lock.withLock {
+        val c = get(context) ?: return@withLock
+        val ok = withTimeoutOrNull(8_000) { runCatching { c.refresh() }.isSuccess }
+        lastRefresh = System.currentTimeMillis()
+        Log.i(TAG, "na tik: ${livePeers()} live peers, sync=${ok ?: "timeout"}")
     }
 }
