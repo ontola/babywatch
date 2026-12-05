@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Kleuren uit de watchface-ontwerpen: oranje voor voeding, blauw voor slaap,
@@ -24,5 +25,17 @@ ThemeData babywatchTheme() {
       surface: BabyColors.surface,
     ),
     cardTheme: const CardThemeData(color: BabyColors.card, elevation: 0),
+    // Status- en navigatiebalk van Android donker, met witte knoppen.
+    appBarTheme: const AppBarTheme(systemOverlayStyle: babySystemUi),
   );
 }
+
+const babySystemUi = SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarIconBrightness: Brightness.light,
+  statusBarBrightness: Brightness.dark,
+  systemNavigationBarColor: BabyColors.surface,
+  systemNavigationBarDividerColor: BabyColors.surface,
+  systemNavigationBarIconBrightness: Brightness.light,
+  systemNavigationBarContrastEnforced: false,
+);

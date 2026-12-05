@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'settings/join_screen.dart';
@@ -17,6 +18,7 @@ Future<void> main() async {
   final settings = await Settings.load();
   final state = BabyState(settings);
   await state.start();
+  SystemChrome.setSystemUIOverlayStyle(babySystemUi);
   runApp(BabywatchApp(state: state));
 }
 

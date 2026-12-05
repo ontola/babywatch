@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/babywatch.dart';
+import 'baby_icons.dart';
 import 'theme.dart';
 
 /// Een knop die tegelijk status en actie is: icoon plus tijd sinds de laatste
@@ -17,12 +18,7 @@ class SmartButton extends StatelessWidget {
   final VoidCallback onPressed;
   final bool busy;
 
-  static IconData iconFor(String icon) => switch (icon) {
-        'bottle' => Icons.local_drink_outlined,
-        'moon' => Icons.bedtime_outlined,
-        'sun' => Icons.wb_sunny_outlined,
-        _ => Icons.baby_changing_station_outlined,
-      };
+
 
   static (Color, Color) colorsFor(Button b) => switch (b) {
         Button.feed => (BabyColors.feed, BabyColors.feedBg),
@@ -48,7 +44,7 @@ class SmartButton extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(iconFor(face.icon), color: fg, size: 30),
+                BabyIcon(BabyIcon.forName(face.icon), color: fg, size: 30),
                 const SizedBox(height: 6),
                 Text(
                   face.elapsed,

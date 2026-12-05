@@ -4,6 +4,7 @@ import '../camera/camera_card.dart';
 import '../settings/settings_screen.dart';
 import '../src/rust/api/babywatch.dart';
 import '../state.dart';
+import 'baby_icons.dart';
 import 'day_strip.dart';
 import 'edit_times.dart';
 import 'smart_button.dart';
@@ -121,9 +122,9 @@ class _EventTile extends StatelessWidget {
     String t(DateTime d) =>
         '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
     final (icon, color, label) = switch (e.kind) {
-      'feed' => (Icons.local_drink_outlined, BabyColors.feed, 'Gegeten'),
-      'sleep' => (Icons.bedtime_outlined, BabyColors.sleep, 'Slaap'),
-      _ => (Icons.baby_changing_station_outlined, BabyColors.diaper, 'Luier'),
+      'feed' => (BabyGlyph.bottle, BabyColors.feed, 'Gegeten'),
+      'sleep' => (BabyGlyph.moon, BabyColors.sleep, 'Slaap'),
+      _ => (BabyGlyph.diaper, BabyColors.diaper, 'Luier'),
     };
     final end = e.endMs;
     final when = e.kind == 'sleep'
@@ -139,7 +140,7 @@ class _EventTile extends StatelessWidget {
       child: ListTile(
         contentPadding: EdgeInsets.zero,
         onTap: () => editTimes(context, state, e),
-        leading: Icon(icon, color: color),
+        leading: BabyIcon(icon, color: color),
         title: Text(label),
         trailing: Text(when, style: const TextStyle(color: BabyColors.muted)),
       ),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/babywatch.dart';
+import 'baby_icons.dart';
 import 'need_meter.dart';
 import 'theme.dart';
 
@@ -89,6 +90,8 @@ class TrackCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
+            BabyIcon(BabyIcon.forName(kind), size: 18, color: color),
+            const SizedBox(width: 8),
             Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const Spacer(),
             Text(status, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
