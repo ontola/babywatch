@@ -39,12 +39,16 @@ class FamilyStore {
   /// Eerste telefoon van het gezin: een nieuwe agent, een eigen drive die
   /// alleen het gezin kan lezen, de ontologie en de baby. Geeft de store en
   /// de gezinsconfig (JSON) terug; de secret staat in [secret].
+  /// Met [agentSecret] (een Atomic-account) is dat de ouder, anders een
+  /// nieuwe agent.
   static Future<(FamilyStore, String)> createFamily(
       {required String dir,
+      String? agentSecret,
       required String parentName,
       required String babyName,
       int? birthMs}) async {
-    final node = await AtomicFlutter.open(path: dir, agentName: parentName);
+    final node = await AtomicFlutter.open(
+        path: dir, agentSecret: agentSecret, agentName: parentName);
     final store = FamilyStore._(node).._named();
     final config = await store._setUp(babyName, birthMs);
     return (store, config);
@@ -55,16 +59,78 @@ class FamilyStore {
   /// gezinsconfig (JSON) terug.
   static Future<(FamilyStore, String)> acceptInvite(
       {required String dir,
+      String? agentSecret,
       required String parentName,
       required String link}) async {
     final invite = parseInvite(link: link);
-    final node = await AtomicFlutter.open(path: dir, agentName: parentName);
+    final node = await AtomicFlutter.open(
+        path: dir, agentSecret: agentSecret, agentName: parentName);
     final store = FamilyStore._(node).._named();
     await node.sharing.acceptInvite(
         Sharing.inviteUrl(null, invite.token, nodes: [invite.nodeId]));
     node.store.drive = invite.drive;
     return (store, await store.discoverConfig(invite.drive));
   }
+
+  /// Een nieuw apparaat van een ouder die al in een gezin zit: met alleen de
+  /// sleutel. atomic_store_flutter zoekt de andere apparaten van deze ouder
+  /// via de privé drive en synct die; daarin staat welke drives deze ouder
+  /// heeft (en, van oudere versies, een verwijzing naar het gezin). Lukt
+  /// alleen als er een ander apparaat van deze ouder online is.
+  static Future<(FamilyStore, String)> restoreFamily(
+      {required String dir,
+      required String secret,
+      Duration timeout = const Duration(minutes: 2)}) async {
+    final node = await AtomicFlutter.open(path: dir, agentSecret: secret);
+    final store = FamilyStore._(node).._named();
+    // Een vers apparaat begint in de privé drive van de sleutel.
+    final home = node.store.drive;
+    if (home == null) throw 'Deze sleutel heeft geen eigen drive.';
+    final until = DateTime.now().add(timeout);
+    var sawDevice = false;
+    while (DateTime.now().isBefore(until)) {
+      sawDevice |= node.peers.known.isNotEmpty || node.peers.liveIds.isNotEmpty;
+      for (final drive in await store._familyCandidates(home)) {
+        try {
+          await node.peers.syncNow();
+        } catch (_) {}
+        try {
+          final config = await store.discoverConfig(drive);
+          await node.drives.switchTo(drive);
+          node.store.drive = drive;
+          return (store, config);
+        } catch (_) {
+          // Nog niet compleet binnen, of geen Babywatch-drive.
+        }
+      }
+      await store.nextChange(const Duration(seconds: 3));
+    }
+    throw sawDevice
+        ? 'Je andere apparaten zijn bereikbaar, maar het gezin kwam niet binnen. '
+            'Open Babywatch daar en probeer het opnieuw.'
+        : 'Geen ander apparaat van je gevonden. Open Babywatch op een telefoon '
+            'waar je al in het gezin zit en probeer het opnieuw.';
+  }
+
+  /// Drives die het gezin kunnen zijn: de verwijzing die oudere versies in
+  /// de privé drive zetten eerst, dan de drives van deze ouder.
+  Future<List<String>> _familyCandidates(String home) async {
+    final out = <String>[];
+    for (final r in await childrenJson(home)) {
+      final o = jsonDecode(r) as Map<String, dynamic>;
+      final url = o[_bookmarkUrl];
+      if (o[Props.name] == _familyPointer && url is String) out.add(url);
+    }
+    try {
+      for (final d in await node.drives.list()) {
+        if (d.subject != home && !out.contains(d.subject)) out.add(d.subject);
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  static const _familyPointer = 'Babywatch-gezin';
+  static const _bookmarkUrl = 'https://atomicdata.dev/property/url';
 
   /// De agent-secret van deze ouder, voor de veilige opslag en het horloge.
   String? get secret => node.identity.secret;

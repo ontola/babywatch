@@ -157,10 +157,39 @@ class BabyState extends ChangeNotifier {
     unawaited(_watchChanges(f));
   }
 
+  /// Ingelogd met een Atomic-account maar nog geen gezin gekozen: de
+  /// identiteit van dat account, voor een nieuw gezin of een uitnodiging.
+  String? accountSecret;
+
+  /// Het adres van dat account, om te laten zien als wie je bent ingelogd.
+  String? accountAddress;
+
+  /// Toont het welkomscherm in plaats van de app.
+  bool get welcome => phase == StartPhase.ready && !settings.hasAtomic && !settings.browsing;
+
+  /// Toch eerst rondkijken met voorbeelddata, of terug naar het welkomscherm.
+  Future<void> setBrowsing(bool on) async {
+    settings.browsing = on;
+    await settings.save();
+    notifyListeners();
+  }
+
+  /// Een nieuw apparaat van een ouder die al in een gezin zit: zoekt met de
+  /// sleutel de andere apparaten op en haalt het gezin daar vandaan.
+  Future<void> restoreFamily(String secret) async {
+    if (inFamily) throw 'Deze telefoon zit al in een gezin.';
+    final (f, config) = await FamilyStore.restoreFamily(
+      dir: await _newDataDir(),
+      secret: secret,
+    );
+    await _adopt(f, config);
+  }
+
   /// Eerste telefoon van het gezin.
   Future<void> createFamily(String parentName, String babyName) async {
     final (f, config) = await FamilyStore.createFamily(
       dir: await _newDataDir(),
+      agentSecret: accountSecret,
       parentName: parentName,
       babyName: babyName,
       birthMs: settings.birthMs,
@@ -186,6 +215,7 @@ class BabyState extends ChangeNotifier {
     }
     final (f, config) = await FamilyStore.acceptInvite(
       dir: await _newDataDir(),
+      agentSecret: accountSecret,
       parentName: parentName,
       link: link,
     );
@@ -195,6 +225,8 @@ class BabyState extends ChangeNotifier {
   Future<void> _adopt(FamilyStore f, String config) async {
     _model = BabyModel.open(configJson: config, birthMs: settings.birthMs);
     family = f;
+    accountSecret = null;
+    settings.browsing = false;
     settings
       ..agentSecret = f.secret ?? settings.agentSecret
       ..atomicConfigJson = config;

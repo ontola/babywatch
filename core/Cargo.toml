@@ -24,9 +24,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"
 thiserror = "2"
+log = "0.4"
 # Uit atomic-server zelf, zodat de kern, atomic_kotlin (horloge) en
 # atomic_store_flutter (telefoon) dezelfde atomic_lib delen.
-atomic_lib = { git = "https://github.com/ontola/atomic-server", rev = "e8eb65adb2db868745baa5bb56d20ee0202df6aa", optional = true, features = ["db-redb", "iroh"] }
+atomic_lib = { git = "https://github.com/ontola/atomic-server", rev = "e8eb65adb2db868745baa5bb56d20ee0202df6aa", optional = true, features = ["db-redb", "iroh", "discovery"] }
 atomic_kotlin = { git = "https://github.com/ontola/atomic-server", rev = "e8eb65adb2db868745baa5bb56d20ee0202df6aa", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"], optional = true }
 uniffi = { version = "0.33", features = ["tokio"], optional = true }
