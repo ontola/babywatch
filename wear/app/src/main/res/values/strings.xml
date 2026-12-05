@@ -11,6 +11,8 @@
     <string name="phone_searching">Zoekt telefoon…</string>
     <string name="not_linked">Nog niet gekoppeld</string>
     <string name="sync_error">Sync lukt niet</string>
-    <string name="synced_ok">Gegevens zijn bijgewerkt</string>
+    <string name="last_connected">Laatst verbonden om %1$s</string>
+    <string name="open_on_phone">Open op telefoon</string>
+    <string name="opened_on_phone">Kijk op je telefoon</string>
     <string name="pick_face">Houd je wijzerplaat ingedrukt en kies Babywatch.</string>
 </resources>

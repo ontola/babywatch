@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../camera/camera_wizard.dart';
 import '../state.dart';
+import 'atomic_screen.dart';
 import '../ui/theme.dart';
 
 /// Gezin koppelen (peer-to-peer, zonder server) en Home Assistant instellen.
@@ -117,6 +118,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             label: const Text('Horloge koppelen'),
           ),
         ]),
+        const SizedBox(height: 4),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.hub_outlined),
+          title: const Text('Atomic'),
+          subtitle: const Text('Agent, secret, drive en verbonden apparaten'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => AtomicScreen(state: widget.state))),
+        ),
       ];
     }
     return [

@@ -95,4 +95,6 @@ dependencies {
     implementation("androidx.wear.tiles:tiles:1.5.0")
     implementation("androidx.wear.protolayout:protolayout:1.3.0")
     implementation("androidx.concurrent:concurrent-futures-ktx:1.2.0")
+    // Telefoon-app openen vanaf het horloge.
+    implementation("androidx.wear:wear-remote-interactions:1.1.0")
 }

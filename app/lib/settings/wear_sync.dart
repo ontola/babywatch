@@ -31,6 +31,19 @@ class WearSync {
     }
   }
 
+  /// Houdt de p2p-node ook op de achtergrond in leven (Android-dienst met
+  /// een stille melding), zodat het horloge altijd kan syncen.
+  static Future<void> keepSyncing() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<bool>('keepSyncing');
+    } on PlatformException {
+      // Geen ramp: dan synct het alleen als de app open is.
+    } on MissingPluginException {
+      // idem
+    }
+  }
+
   /// Verbonden horloges en die waarop Babywatch al staat. Leeg buiten Android
   /// of als Wear OS niet op de telefoon staat.
   static Future<WatchStatus> status() async {

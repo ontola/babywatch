@@ -117,6 +117,22 @@ fn kind(k: EventKind) -> String {
     .into()
 }
 
+/// Zie [`BabyClient::atomic_info`].
+pub struct AtomicInfo {
+    pub agent: String,
+    pub drive: String,
+    pub baby: String,
+    pub node_id: Option<String>,
+    pub peers: Vec<PeerDto>,
+}
+
+pub struct PeerDto {
+    pub node_id: String,
+    pub name: String,
+    pub live: bool,
+    pub last_synced_ms: Option<i64>,
+}
+
 /// Houdt de events van één baby bij. De data staat in een lokale Atomic-store
 /// op dit apparaat en synct peer-to-peer met de andere apparaten van het gezin.
 #[frb(opaque)]
@@ -193,6 +209,23 @@ impl BabyClient {
     #[frb(sync)]
     pub fn config_json(&self) -> Option<String> {
         self.backend.as_ref().and_then(|b| serde_json::to_string(&b.config).ok())
+    }
+
+    /// Wat er onder de motorkap zit: agent, drive, node en verbonden
+    /// apparaten. Voor het Atomic-scherm in de instellingen. Leeg in demo.
+    #[frb(sync)]
+    pub fn atomic_info(&self) -> Option<AtomicInfo> {
+        let b = self.backend.as_ref()?;
+        Some(AtomicInfo {
+            agent: b.agent_subject().unwrap_or_default(),
+            drive: b.config.drive.clone(),
+            baby: b.config.baby.clone(),
+            node_id: atomic_lib_node_id(),
+            peers: p2p::peers(b)
+                .into_iter()
+                .map(|p| PeerDto { node_id: p.node_id, name: p.name, live: p.live, last_synced_ms: p.last_synced_ms })
+                .collect(),
+        })
     }
 
     /// Het Iroh node-ID van deze telefoon, voor het horloge.

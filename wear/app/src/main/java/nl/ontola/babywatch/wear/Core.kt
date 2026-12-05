@@ -75,8 +75,16 @@ object Core {
     @Volatile var lastError: String? = null
         private set
 
+    /** Laatste moment dat de telefoon live verbonden was (0 = nog nooit). */
+    @Volatile var lastConnectedAt = 0L
+        private set
+
     /** Aantal live verbonden apparaten (meestal de telefoon). */
-    fun livePeers(): Int = core?.syncStatus()?.livePeers?.toInt() ?: 0
+    fun livePeers(): Int {
+        val n = core?.syncStatus()?.livePeers?.toInt() ?: 0
+        if (n > 0) lastConnectedAt = System.currentTimeMillis()
+        return n
+    }
 
     fun reset() {
         core = null

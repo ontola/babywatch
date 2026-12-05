@@ -460,6 +460,40 @@ pub mod p2p {
     use super::*;
     use atomic_lib::sync::peer;
 
+    /// Eén bekend of live verbonden apparaat, voor het Atomic-scherm.
+    #[derive(Debug, Clone)]
+    pub struct PeerStatus {
+        pub node_id: String,
+        pub name: String,
+        pub live: bool,
+        pub last_synced_ms: Option<i64>,
+    }
+
+    /// Bekende apparaten plus wie er nu live verbonden is.
+    pub fn peers(node: &BabyNode) -> Vec<PeerStatus> {
+        let live = peer::live_peer_ids();
+        let mut out: Vec<PeerStatus> = peer::get_known_peers(node.db())
+            .into_iter()
+            .map(|k| PeerStatus {
+                live: live.iter().any(|l| *l == k.node_id),
+                name: peer::live_peer_name(&k.node_id).unwrap_or(k.name),
+                last_synced_ms: k.last_synced,
+                node_id: k.node_id,
+            })
+            .collect();
+        for l in live {
+            if !out.iter().any(|p| p.node_id == l) {
+                out.push(PeerStatus {
+                    name: peer::live_peer_name(&l).unwrap_or_default(),
+                    node_id: l,
+                    live: true,
+                    last_synced_ms: None,
+                });
+            }
+        }
+        out
+    }
+
     /// Het node-ID van dit apparaat, als Iroh draait.
     pub fn node_id() -> Option<String> {
         peer::get_node_id().map(str::to_string)

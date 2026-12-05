@@ -104,6 +104,7 @@ class BabyState extends ChangeNotifier {
           birthMs: settings.birthMs,
         );
         debugPrint('BabywatchState: opened, node ${_client?.nodeId()}');
+        unawaited(WearSync.keepSyncing());
       } catch (e) {
         debugPrint('BabywatchState: open failed: $e');
         error = 'Lokale opslag niet te openen: $e';
@@ -158,6 +159,7 @@ class BabyState extends ChangeNotifier {
       ..atomicConfigJson = c.configJson();
     await settings.save();
     await sendToWatch();
+    unawaited(WearSync.keepSyncing());
     _redraw();
   }
 
@@ -171,6 +173,9 @@ class BabyState extends ChangeNotifier {
   }
 
   String? get nodeId => _client?.nodeId();
+
+  /// Agent, drive en apparaten voor het Atomic-scherm; null in demo.
+  AtomicInfo? atomicInfo() => _client?.atomicInfo();
 
   /// Kijkt welke horloges er zijn en of Babywatch erop staat. Koppelt
   /// vanzelf als de app net op een horloge is gezet.

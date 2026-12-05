@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var title: TextView
     private lateinit var detail: TextView
     private lateinit var hint: TextView
+    private lateinit var openPhone: TextView
 
     private fun text(sizeSp: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
@@ -44,6 +45,18 @@ class MainActivity : Activity() {
         hint = text(12f, Color.parseColor("#6B7280")).apply {
             text = getString(R.string.pick_face)
         }
+        // Telefoon niet bereikbaar: met één tik de app op de telefoon openen.
+        openPhone = text(14f, Color.BLACK, bold = true).apply {
+            text = getString(R.string.open_on_phone)
+            val d = resources.displayMetrics.density
+            setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 100 * d
+                setColor(Color.parseColor("#F5A04A"))
+            }
+            visibility = android.view.View.GONE
+            setOnClickListener { openOnPhone() }
+        }
         val pad = (resources.displayMetrics.widthPixels * 0.14f).toInt()
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -52,6 +65,7 @@ class MainActivity : Activity() {
             setPadding(pad, pad, pad, pad)
             addView(title)
             addView(detail.apply { setPadding(0, 8, 0, 16) })
+            addView(openPhone)
             addView(hint)
         })
     }
@@ -80,13 +94,31 @@ class MainActivity : Activity() {
         // Start (of hergebruik) de kern; dat houdt ook de sync aan de gang.
         val d = withContext(Dispatchers.IO) { Core.dashboard(applicationContext) }
         val err = Core.lastError
+        val live = Core.livePeers() > 0
+        // Eén duidelijke status: verbonden, of zoekend met wanneer het laatst lukte.
         title.text = when {
             err != null -> getString(R.string.sync_error)
-            Core.livePeers() > 0 -> getString(R.string.phone_connected)
+            live -> getString(R.string.phone_connected)
             else -> getString(R.string.phone_searching)
         }
-        detail.text = err?.take(80) ?: if (d == null) "" else getString(R.string.synced_ok)
+        openPhone.visibility = if (live || err != null) android.view.View.GONE else android.view.View.VISIBLE
+        hint.visibility = if (live) android.view.View.VISIBLE else android.view.View.GONE
+        val last = Core.lastConnectedAt
+        detail.text = when {
+            err != null -> err.take(80)
+            d == null || live -> ""
+            last > 0 -> getString(R.string.last_connected, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(last)))
+            else -> ""
+        }
         SmartButtonComplication.requestUpdateAll(this)
+    }
+
+    private fun openOnPhone() {
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("babywatch://open"))
+            .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+        runCatching { androidx.wear.remote.interactions.RemoteActivityHelper(this).startRemoteActivity(intent) }
+        // Bevestiging op het horloge, zoals Wear OS dat zelf ook doet.
+        android.widget.Toast.makeText(this, R.string.opened_on_phone, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     override fun onDestroy() {

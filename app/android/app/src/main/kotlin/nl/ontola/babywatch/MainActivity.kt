@@ -48,6 +48,11 @@ class MainActivity : FlutterActivity() {
                         }.getOrElse { mapOf("watches" to emptyList<String>(), "installed" to emptyList<String>()) }
                         runOnUiThread { result.success(status) }
                     }.start()
+                    // Echt gezin geopend: blijf op de achtergrond syncen.
+                    "keepSyncing" -> {
+                        runCatching { SyncService.start(this) }
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }
