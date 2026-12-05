@@ -17,7 +17,7 @@ class NeedMeter extends StatelessWidget {
   final Color color;
 
   static String levelText(NeedDto n) => switch (n.level) {
-        Level.calm => 'Rustig',
+        Level.calm => '',
         Level.soon => 'Binnenkort',
         Level.now => 'Nu',
         Level.asleep => 'Slaapt',

@@ -199,7 +199,7 @@ class TrackCards extends StatelessWidget {
         ? 'Nu'
         : diaperAgo >= diaperCalm
         ? 'Binnenkort'
-        : 'Rustig';
+        : '';
     String need(NeedDto n) => n.level == Level.unknown ? '' : NeedMeter.levelText(n);
 
     Widget card(String kind, String label, Color color, String status, Button b, int calmM, int dueM, double score) =>
