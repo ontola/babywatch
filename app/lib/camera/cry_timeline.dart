@@ -74,10 +74,7 @@ class _CryHistoryState extends State<CryHistory> {
       }
     }
     final values = [for (final s in secs) s <= 0 ? 0.0 : (0.35 + s / 180).clamp(0.0, 1.0)];
-    final episodes = periods.where((p) => p.$2 > from).length;
-    final minutes = (secs.fold<double>(0, (a, b) => a + b) / 60).round();
-    final summary = episodes == 0 ? 'rustig' : '$episodes keer${minutes > 0 ? ', $minutes min' : ''}';
-    return CryRow(values, summary);
+    return CryRow(values);
   }
 
   @override

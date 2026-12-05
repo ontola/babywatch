@@ -126,13 +126,6 @@ class TrackCard extends StatelessWidget {
                   toMs: nowMs,
                   under: cry == null ? null : (cry!.values, CryRow.color),
                 ),
-                if (cry != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    'Huilen: ${cry!.summary}',
-                    style: const TextStyle(color: CryRow.color, fontSize: 11, fontWeight: FontWeight.w600),
-                  ),
-                ],
               ],
             ),
           ),
@@ -454,12 +447,11 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) => old.color != color || old.score != score || old.full != full;
 }
 
-/// Huilen per kwartier (0..1 per stip) en een korte samenvatting.
+/// Huilen per kwartier (0..1 per stip).
 class CryRow {
-  const CryRow(this.values, this.summary);
+  const CryRow(this.values);
 
   final List<double> values;
-  final String summary;
 
   static const color = Color(0xFFFF7A7A);
 }
