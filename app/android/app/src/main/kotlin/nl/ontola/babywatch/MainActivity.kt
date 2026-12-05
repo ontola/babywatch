@@ -1,5 +1,6 @@
 package nl.ontola.babywatch
 
+import android.content.Context
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
@@ -21,13 +22,8 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        Channels.register(flutterEngine, applicationContext)
-    }
+    /** De gedeelde engine: blijft draaien als de app dicht gaat (widget). */
+    override fun provideFlutterEngine(context: Context): FlutterEngine = BabyEngine.get(context)
 
-    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        Channels.unregister(applicationContext)
-        super.cleanUpFlutterEngine(flutterEngine)
-    }
+    override fun shouldDestroyEngineWithHost(): Boolean = false
 }

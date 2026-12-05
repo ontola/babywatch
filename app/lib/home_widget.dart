@@ -23,6 +23,8 @@ class HomeWidget {
       if (b != null) await press(b);
       return true;
     });
+    // Tikken die binnenkwamen terwijl de app (zonder scherm) opstartte.
+    _channel.invokeMethod('ready').catchError((_) => null);
   }
 
   /// Stuurt de knoppen naar de widget (alleen als er iets veranderde).

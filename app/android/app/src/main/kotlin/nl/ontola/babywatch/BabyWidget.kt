@@ -59,21 +59,11 @@ class BabyWidget : AppWidgetProvider() {
                     button(ctx, color, icon, o?.optString("text") ?: "--", o?.optDouble("score", 0.0) ?: 0.0),
                 )
                 views.setContentDescription(viewId, name)
-                // App draait: stil loggen op de achtergrond. Anders opent de
-                // app en logt hij bij het starten.
+                // Altijd stil loggen op de achtergrond, ook als de app dicht is.
                 val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                val pi = if (Channels.widget != null) {
-                    PendingIntent.getBroadcast(
-                        ctx, i, Intent(ctx, WidgetPressReceiver::class.java).putExtra("button", name), flags,
-                    )
-                } else {
-                    PendingIntent.getActivity(
-                        ctx, i,
-                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse("babywatch://press/$name"))
-                            .setClass(ctx, MainActivity::class.java),
-                        flags,
-                    )
-                }
+                val pi = PendingIntent.getBroadcast(
+                    ctx, i, Intent(ctx, WidgetPressReceiver::class.java).putExtra("button", name), flags,
+                )
                 views.setOnClickPendingIntent(viewId, pi)
             }
             manager.updateAppWidget(ids, views)

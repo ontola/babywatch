@@ -83,6 +83,11 @@ object Channels {
                         BabyWidget.save(ctx, call.arguments as? String ?: "[]")
                         result.success(true)
                     }
+                    "ready" -> {
+                        dartReady = true
+                        result.success(true)
+                        main.post { flush(ctx) }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -90,33 +95,38 @@ object Channels {
         BabyWidget.render(ctx)
     }
 
-    fun unregister(ctx: Context) {
-        widget = null
-        BabyWidget.render(ctx)
-    }
+    /** Dart luistert naar tikken (HomeWidget.listen). */
+    private var dartReady = false
+
+    /** Tikken die binnenkwamen terwijl Dart nog opstartte. */
+    private val pending = mutableListOf<String>()
 
     /**
-     * Een tik op de widget. Draait de app al, dan logt Dart hem stil op de
-     * achtergrond; anders opent de app en logt hij bij het starten.
+     * Een tik op de widget: Dart logt hem stil op de achtergrond, ook als de
+     * app dicht is. Draait er nog niets, dan start de engine zonder scherm en
+     * volgt de tik zodra Dart luistert.
      */
     fun press(ctx: Context, button: String) {
         val ch = widget
-        if (ch == null) {
-            open(ctx, button)
+        if (ch == null || !dartReady) {
+            pending += button
+            BabyEngine.get(ctx)
             return
         }
         ch.invokeMethod("press", button, object : MethodChannel.Result {
             override fun success(r: Any?) {}
-            override fun error(code: String, msg: String?, details: Any?) = open(ctx, button)
-            override fun notImplemented() = open(ctx, button)
+            override fun error(code: String, msg: String?, details: Any?) {
+                android.util.Log.w("BabywatchWidget", "tik niet gelogd: $msg")
+            }
+            override fun notImplemented() {
+                android.util.Log.w("BabywatchWidget", "tik niet gelogd: geen handler")
+            }
         })
     }
 
-    private fun open(ctx: Context, button: String) {
-        ctx.startActivity(
-            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("babywatch://press/$button"))
-                .setPackage(ctx.packageName)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
+    private fun flush(ctx: Context) {
+        val todo = pending.toList()
+        pending.clear()
+        for (b in todo) press(ctx, b)
     }
 }
