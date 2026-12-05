@@ -4,5 +4,6 @@
     <string name="feed">Gegeten</string>
     <string name="sleep">Slaap</string>
     <string name="diaper">Luier</string>
+    <string name="camera">Babycamera</string>
     <string name="not_set_up">Koppel eerst via de Babywatch-app op je telefoon.</string>
 </resources>

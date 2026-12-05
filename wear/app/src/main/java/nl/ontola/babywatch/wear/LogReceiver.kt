@@ -21,6 +21,7 @@ class LogReceiver : BroadcastReceiver() {
                 val ok = Core.press(context.applicationContext, button)
                 vibrate(context, ok)
                 SmartButtonComplication.requestUpdateAll(context)
+                CameraComplicationService.requestUpdate(context)
             } finally {
                 pending.finish()
             }

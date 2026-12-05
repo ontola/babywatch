@@ -4,8 +4,10 @@ Babytracking voor twee ouders met een Galaxy Watch. Op je pols zie je de tijd
 en drie slimme knoppen: fles, maan of zon, en luier. Elke knop toont hoe lang
 het geleden is en logt met één tik. Alles komt in je eigen Atomic Server.
 
-- **Horloge:** een watchface (Watch Face Format) met de slimme knoppen als
-  complicaties. Die tellen zelf door en een tik logt direct, met een trilling.
+- **Horloge:** watchface C2 (Watch Face Format): het camerabeeld van het
+  bedje als achtergrond, de tijd, en drie ronde slimme knoppen. De ring rond
+  elke knop loopt vol met de behoefte; vanaf 90% kleurt de hele knop. De
+  knoppen tellen zelf door en een tik logt direct, met een trilling.
 - **Telefoon:** Flutter-app (Android en iPhone) met dezelfde knoppen,
   behoeftemeters voor voeding en slaapje, slaap in de laatste 6 en 24 uur,
   een tijdlijn en de camera.

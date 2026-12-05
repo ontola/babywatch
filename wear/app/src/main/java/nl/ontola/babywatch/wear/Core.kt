@@ -31,6 +31,27 @@ class ConfigStore(context: Context) {
         get() = prefs.getLong("birthMs", -1).takeIf { it >= 0 }
         set(v) = prefs.edit().putLong("birthMs", v ?: -1).apply()
 
+    var haUrl: String?
+        get() = prefs.getString("haUrl", null)
+        set(v) = prefs.edit().putString("haUrl", v).apply()
+
+    var haToken: String?
+        get() = prefs.getString("haToken", null)
+        set(v) = prefs.edit().putString("haToken", v).apply()
+
+    var cameraEntity: String?
+        get() = prefs.getString("cameraEntity", null)
+        set(v) = prefs.edit().putString("cameraEntity", v).apply()
+
+    /** Uitsnede als fracties: x, y, breedte, hoogte. */
+    var crop: FloatArray
+        get() = prefs.getString("crop", null)?.split(",")?.mapNotNull { it.toFloatOrNull() }
+            ?.takeIf { it.size == 4 }?.toFloatArray() ?: floatArrayOf(0f, 0f, 1f, 1f)
+        set(v) = prefs.edit().putString("crop", v.joinToString(",")).apply()
+
+    val hasCamera: Boolean
+        get() = !haUrl.isNullOrEmpty() && !haToken.isNullOrEmpty() && !cameraEntity.isNullOrEmpty()
+
     val isSetUp: Boolean get() = !configJson.isNullOrEmpty() && !secret.isNullOrEmpty()
 }
 

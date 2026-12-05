@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../settings/settings.dart';
+import '../settings/wear_sync.dart';
 import '../ui/theme.dart';
 import 'auto_crop.dart';
 import 'crop.dart';
@@ -71,6 +72,7 @@ class _CameraScreenState extends State<CameraScreen> {
               if (result != null) {
                 widget.settings.crop = result;
                 await widget.settings.save();
+                await WearSync.send(widget.settings);
                 setState(() {});
               }
             },

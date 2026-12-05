@@ -16,6 +16,11 @@ class WearSync {
             'config': s.atomicConfigJson,
             'secret': s.agentSecret,
             'birthMs': s.birthMs,
+            // Voor de camera-achtergrond van de watchface (ontwerp C).
+            'haUrl': s.haUrl,
+            'haToken': s.haToken,
+            'cameraEntity': s.cameraEntity,
+            'crop': [s.crop.x, s.crop.y, s.crop.width, s.crop.height],
           }) ??
           false;
     } on PlatformException {
