@@ -34,7 +34,7 @@ class SyncService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Babywatch synct met je horloge")
             .setContentIntent(open)
             .setOngoing(true)

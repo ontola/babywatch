@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Meldingsicoon: het logo (ring en maan) in één kleur; Android kleurt het zelf in. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="56" android:viewportHeight="56">
+    <group android:translateX="-26" android:translateY="-26">
+        <path android:pathData="M54,30a24,24 0,1 1,0 48a24,24 0,1 1,0 -48"
+            android:strokeColor="#66FFFFFF" android:strokeWidth="5" android:fillColor="#00000000" />
+        <path android:pathData="M54,30A24,24 0,1 1,30 54"
+            android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+            android:fillColor="#00000000" />
+        <path android:pathData="M64,58.5A11,11 0,1 1,49.5 44a10.5,10.5 0,0 0,14.5 14.5z"
+            android:fillColor="#FFFFFFFF" />
+    </group>
+</vector>

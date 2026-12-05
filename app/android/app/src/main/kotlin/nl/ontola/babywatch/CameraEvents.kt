@@ -228,7 +228,7 @@ object CameraEvents {
         nm.notify(
             2,
             Notification.Builder(app, "huilen")
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("De baby huilt")
                 .setContentText("Gemeld door de babycamera")
                 .setContentIntent(open)
