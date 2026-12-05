@@ -284,6 +284,37 @@ Future<bool?> isCrying(String baseUrl, String token, String entity) async {
   }
 }
 
+/// Wanneer een sensor (zoals huilen) aan stond sinds [fromMs], uit de
+/// geschiedenis van Home Assistant. `null` als het niet op te vragen is.
+Future<List<(int, int)>?> onPeriods(String baseUrl, String token, String entity, int fromMs) async {
+  try {
+    final from = DateTime.fromMillisecondsSinceEpoch(fromMs, isUtc: true).toIso8601String();
+    final uri = Uri.parse('${_trim(baseUrl)}/api/history/period/$from'
+        '?filter_entity_id=$entity&minimal_response&no_attributes');
+    final res = await http
+        .get(uri, headers: {'Authorization': 'Bearer $token'}).timeout(const Duration(seconds: 8));
+    if (res.statusCode != 200) return null;
+    final all = jsonDecode(res.body) as List;
+    if (all.isEmpty) return const [];
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final out = <(int, int)>[];
+    int? since;
+    for (final s in (all.first as List).cast<Map<String, dynamic>>()) {
+      final t = DateTime.parse(s['last_changed'] as String).millisecondsSinceEpoch;
+      final on = s['state'] == 'on';
+      if (on && since == null) since = t;
+      if (!on && since != null) {
+        out.add((since, t));
+        since = null;
+      }
+    }
+    if (since != null) out.add((since, now));
+    return out;
+  } catch (_) {
+    return null;
+  }
+}
+
 class HaConnectException implements Exception {
   HaConnectException(this.message);
   final String message;

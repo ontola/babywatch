@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../camera/camera_card.dart';
+import '../camera/cry_timeline.dart';
 import '../settings/settings_screen.dart';
 import '../src/rust/api/babywatch.dart';
 import '../state.dart';
@@ -61,6 +62,7 @@ class HomeScreen extends StatelessWidget {
                             'Voorbeelddata. Maak in Instellingen een gezin aan om echt te loggen.'),
                       if (state.error != null) _Banner(state.error!),
                       CameraCard(state: state),
+                      if (state.settings.hasCamera) CryTimeline(state: state),
                       TrackCards(d: d, hidden: state.hidden, busy: state.busy, onPress: state.press),
                       const SizedBox(height: 20),
                       Text('Vandaag',

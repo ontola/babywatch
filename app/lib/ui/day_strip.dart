@@ -114,18 +114,7 @@ class TrackCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
-                SizedBox(
-                  height: 14,
-                  child: CustomPaint(size: Size.infinite, painter: _DotsPainter(_values(nowMs), color)),
-                ),
-                const SizedBox(height: 3),
-                SizedBox(
-                  height: 12,
-                  child: CustomPaint(
-                    size: Size.infinite,
-                    painter: _HoursPainter(nowMs - slots * slotMs, nowMs),
-                  ),
-                ),
+                DotStrip(values: _values(nowMs), color: color, fromMs: nowMs - slots * slotMs, toMs: nowMs),
               ],
             ),
           ),
@@ -141,6 +130,29 @@ class TrackCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Rij stipjes over een tijdvak met kleine uurgetallen eronder. Waarde per
+/// stip: 0 niets, 0..1 zacht gekleurd, 1 vol, negatief een grote stip.
+class DotStrip extends StatelessWidget {
+  const DotStrip({super.key, required this.values, required this.color, required this.fromMs, required this.toMs});
+
+  final List<double> values;
+  final Color color;
+  final int fromMs;
+  final int toMs;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: 14, child: CustomPaint(size: Size.infinite, painter: _DotsPainter(values, color))),
+        const SizedBox(height: 3),
+        SizedBox(height: 12, child: CustomPaint(size: Size.infinite, painter: _HoursPainter(fromMs, toMs))),
+      ],
     );
   }
 }
