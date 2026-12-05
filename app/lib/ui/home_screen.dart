@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../camera/camera_screen.dart';
+import '../camera/camera_card.dart';
 import '../settings/settings_screen.dart';
 import '../src/rust/api/babywatch.dart';
 import '../state.dart';
+import 'day_strip.dart';
 import 'edit_times.dart';
 import 'need_meter.dart';
 import 'smart_button.dart';
@@ -20,16 +21,24 @@ class HomeScreen extends StatelessWidget {
       listenable: state,
       builder: (context, _) {
         final d = state.dashboard;
+        final linked = state.settings.linkedWatch;
+        final watchLinked = linked != null && state.watch.installed.contains(linked);
         return Scaffold(
           appBar: AppBar(
             title: const Text('Babywatch'),
             actions: [
-              if (state.settings.hasCamera)
+              if (watchLinked)
                 IconButton(
-                  tooltip: 'Camera',
-                  icon: const Icon(Icons.videocam_outlined),
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => CameraScreen(state: state))),
+                  tooltip: '$linked gekoppeld',
+                  icon: const Badge(
+                    backgroundColor: Colors.transparent,
+                    label: Icon(Icons.check_circle, size: 12, color: BabyColors.diaper),
+                    child: Icon(Icons.watch_outlined),
+                  ),
+                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text('$linked is gekoppeld en toont de knoppen en de camera.'),
+                    behavior: SnackBarBehavior.floating,
+                  )),
                 ),
               IconButton(
                 tooltip: 'Instellingen',
@@ -50,20 +59,8 @@ class HomeScreen extends StatelessWidget {
                         const _Banner(
                             'Voorbeelddata. Maak in Instellingen een gezin aan om echt te loggen.'),
                       if (state.error != null) _Banner(state.error!),
-                      if (state.crying == true)
-                        Card(
-                          color: Colors.red.withValues(alpha: 0.2),
-                          margin: const EdgeInsets.only(bottom: 16),
-                          child: ListTile(
-                            leading: const Icon(Icons.hearing, color: Colors.redAccent),
-                            title: const Text('Baby huilt'),
-                            subtitle: const Text('Volgens de huildetectie van de camera'),
-                            trailing: const Icon(Icons.videocam_outlined),
-                            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                                builder: (_) => CameraScreen(state: state))),
-                          ),
-                        ),
-                      _WatchCard(state),
+                      CameraCard(state: state),
+                      if (!watchLinked) _WatchCard(state),
                       Row(children: [
                         for (final f in d.faces)
                           Expanded(
@@ -89,6 +86,8 @@ class HomeScreen extends StatelessWidget {
                         need: d.sleep,
                         color: BabyColors.sleep,
                       ),
+                      const SizedBox(height: 12),
+                      DayStrip(events: d.events, hidden: state.hidden),
                       const SizedBox(height: 12),
                       _SleepTotals(d),
                       const SizedBox(height: 24),
