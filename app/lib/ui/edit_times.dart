@@ -7,13 +7,13 @@ import 'theme.dart';
 
 /// Tik op een entry: meteen een draaiwiel met tijden. Eén veeg naar de juiste
 /// minuut en Opslaan. Bij slaap wissel je bovenin tussen begin en eind.
-Future<void> editTimes(BuildContext context, BabyState state, EventDto e) {
+Future<void> editTimes(BuildContext context, BabyState state, EventDto e, {bool end = false}) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     // Zo hoog als de inhoud, niet afgekapt op 9/16 van het scherm.
     isScrollControlled: true,
-    builder: (_) => _EditTimes(state: state, event: e),
+    builder: (_) => _EditTimes(state: state, event: e, startOnEnd: end),
   );
 }
 
@@ -21,9 +21,12 @@ Future<void> editTimes(BuildContext context, BabyState state, EventDto e) {
 const _rangeMinutes = 36 * 60;
 
 class _EditTimes extends StatefulWidget {
-  const _EditTimes({required this.state, required this.event});
+  const _EditTimes({required this.state, required this.event, this.startOnEnd = false});
   final BabyState state;
   final EventDto event;
+
+  /// Direct het eindtijdstip aanpassen (tik op de eindtijd in de lijst).
+  final bool startOnEnd;
 
   @override
   State<_EditTimes> createState() => _EditTimesState();
@@ -34,11 +37,12 @@ class _EditTimesState extends State<_EditTimes> {
   late final DateTime _base = _floorMinute(DateTime.now()).subtract(const Duration(minutes: _rangeMinutes));
   late DateTime _start = _floorMinute(DateTime.fromMillisecondsSinceEpoch(widget.event.startMs.toInt()));
   late DateTime? _end = widget.event.endMs == null
-      ? null
+      ? (widget.startOnEnd ? _floorMinute(DateTime.now()) : null)
       : _floorMinute(DateTime.fromMillisecondsSinceEpoch(widget.event.endMs!.toInt()));
-  bool _editingEnd = false;
+  late bool _editingEnd = widget.startOnEnd;
   String? _error;
-  late FixedExtentScrollController _wheel = FixedExtentScrollController(initialItem: _indexOf(_start));
+  late FixedExtentScrollController _wheel =
+      FixedExtentScrollController(initialItem: _indexOf(_editingEnd ? _end! : _start));
 
   bool get _isSleep => widget.event.kind == 'sleep';
 

@@ -102,11 +102,24 @@ class _EventTile extends StatelessWidget {
       _ => (BabyGlyph.diaper, BabyColors.diaper, 'Luier'),
     };
     final end = e.endMs;
-    final when = e.kind == 'sleep'
-        ? end == null
-            ? 'sinds ${t(start)}'
-            : '${t(start)} tot ${t(DateTime.fromMillisecondsSinceEpoch(end.toInt()))}'
-        : t(start);
+    // Elke tijd is een eigen tikvlak: bij slaap meteen begin of eind wijzigen.
+    Widget chip(String text, {bool isEnd = false}) => _TimeChip(
+          text,
+          onTap: () => editTimes(context, state, e, end: isEnd),
+        );
+    const sep = Padding(
+      padding: EdgeInsets.symmetric(horizontal: 4),
+      child: Text('tot', style: TextStyle(color: BabyColors.muted)),
+    );
+    final Widget when = e.kind == 'sleep'
+        ? Row(mainAxisSize: MainAxisSize.min, children: [
+            chip(t(start)),
+            sep,
+            end == null
+                ? chip('nu', isEnd: true)
+                : chip(t(DateTime.fromMillisecondsSinceEpoch(end.toInt())), isEnd: true),
+          ])
+        : chip(t(start));
     return Dismissible(
       key: ValueKey(e.id),
       onDismissed: (_) => _deleted(context),
@@ -117,7 +130,38 @@ class _EventTile extends StatelessWidget {
         onTap: () => editTimes(context, state, e),
         leading: BabyIcon(icon, color: color),
         title: Text(label),
-        trailing: Text(when, style: const TextStyle(color: BabyColors.muted)),
+        trailing: when,
+      ),
+    );
+  }
+}
+
+/// Een tijd in de lijst die je los kunt aantikken: subtiel vlakje eromheen
+/// en een tikvlak van minstens 48 pt hoog.
+class _TimeChip extends StatelessWidget {
+  const _TimeChip(this.text, {required this.onTap});
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48, minWidth: 56),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0x14FFFFFF),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(text,
+                style: const TextStyle(
+                    color: Color(0xFFE6E8EC), fontFeatures: [FontFeature.tabularFigures()])),
+          ),
+        ),
       ),
     );
   }
