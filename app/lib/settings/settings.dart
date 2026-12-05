@@ -1,0 +1,75 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../camera/crop.dart';
+
+/// Instellingen per toestel. Geheimen (Atomic-agent, Home Assistant-token)
+/// staan in de veilige opslag; de rest in gewone voorkeuren.
+class Settings {
+  Settings({
+    this.atomicConfigJson,
+    this.agentSecret,
+    this.birthMs,
+    this.haUrl,
+    this.haToken,
+    this.cameraEntity,
+    this.crop = CropRect.full,
+  });
+
+  /// De JSON die `babywatch setup` uitspuugt.
+  String? atomicConfigJson;
+  String? agentSecret;
+  int? birthMs;
+
+  /// Bijvoorbeeld `http://homeassistant.local:8123`.
+  String? haUrl;
+  String? haToken;
+
+  /// Bijvoorbeeld `camera.kinderkamer_fluent`.
+  String? cameraEntity;
+  CropRect crop;
+
+  bool get hasAtomic =>
+      (atomicConfigJson ?? '').isNotEmpty && (agentSecret ?? '').isNotEmpty;
+  bool get hasCamera =>
+      (haUrl ?? '').isNotEmpty &&
+      (haToken ?? '').isNotEmpty &&
+      (cameraEntity ?? '').isNotEmpty;
+
+  static const _secure = FlutterSecureStorage();
+
+  static Future<Settings> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final cropJson = prefs.getString('crop');
+    return Settings(
+      atomicConfigJson: prefs.getString('atomicConfig'),
+      agentSecret: await _secure.read(key: 'agentSecret'),
+      birthMs: prefs.getInt('birthMs'),
+      haUrl: prefs.getString('haUrl'),
+      haToken: await _secure.read(key: 'haToken'),
+      cameraEntity: prefs.getString('cameraEntity'),
+      crop: cropJson == null
+          ? CropRect.full
+          : CropRect.fromJson(jsonDecode(cropJson) as Map<String, dynamic>),
+    );
+  }
+
+  Future<void> save() async {
+    final prefs = await SharedPreferences.getInstance();
+    Future<void> put(String k, String? v) async =>
+        v == null ? prefs.remove(k) : prefs.setString(k, v);
+    await put('atomicConfig', atomicConfigJson);
+    await put('haUrl', haUrl);
+    await put('cameraEntity', cameraEntity);
+    await put('crop', jsonEncode(crop.toJson()));
+    if (birthMs == null) {
+      await prefs.remove('birthMs');
+    } else {
+      await prefs.setInt('birthMs', birthMs!);
+    }
+    await _secure.write(key: 'agentSecret', value: agentSecret);
+    await _secure.write(key: 'haToken', value: haToken);
+  }
+}

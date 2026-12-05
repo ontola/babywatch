@@ -1,0 +1,21 @@
+# Voorbeeld: melding bij beweging in de kinderkamer, alleen 's nachts.
+# Pas de entity-namen aan naar die van jouw Reolink-integratie.
+alias: Babywatch - beweging in de kinderkamer
+mode: single
+trigger:
+  - platform: state
+    entity_id: binary_sensor.kinderkamer_motion
+    to: "on"
+condition:
+  - condition: time
+    after: "19:00:00"
+    before: "07:30:00"
+action:
+  - service: notify.mobile_app_jouw_telefoon
+    data:
+      title: Babywatch
+      message: Beweging in de kinderkamer
+      data:
+        tag: babywatch-motion
+        image: /api/camera_proxy/camera.kinderkamer_fluent
+  - delay: "00:02:00"

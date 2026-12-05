@@ -1,0 +1,309 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Babywatch-watchface (Watch Face Format 2), ontwerp C2.
+  Achtergrond: snapshot van de babycamera, ingezoomd op het bedje
+  (complicatie uit de horloge-app, via Home Assistant).
+  Bovenaan tijd en datum, onderaan drie ronde slimme knoppen: fles, maan/zon,
+  luier. De ring rond elke knop toont de behoefte; vanaf 90% kleurt de knop.
+-->
+<WatchFace width="450" height="450">
+    <Metadata key="CLOCK_TYPE" value="DIGITAL" />
+    <Metadata key="PREVIEW_TIME" value="10:14:00" />
+    <Scene backgroundColor="#ff262b33">
+        <!-- Camera-achtergrond, schermvullend. -->
+        <ComplicationSlot slotId="3" x="0" y="0" width="450" height="450"
+            supportedTypes="PHOTO_IMAGE" isCustomizable="TRUE">
+            <DefaultProviderPolicy
+                defaultSystemProvider="EMPTY"
+                defaultSystemProviderType="EMPTY"
+                primaryProvider="nl.ontola.babywatch/nl.ontola.babywatch.wear.CameraComplicationService"
+                primaryProviderType="PHOTO_IMAGE" />
+            <BoundingOval x="0" y="0" width="450" height="450" />
+            <Complication type="PHOTO_IMAGE">
+                <PartImage x="0" y="0" width="450" height="450">
+                    <Image resource="[COMPLICATION.PHOTO_IMAGE]" />
+                </PartImage>
+            </Complication>
+        </ComplicationSlot>
+        <!-- Donkere waas, zodat tijd en knoppen leesbaar blijven. -->
+        <PartDraw x="0" y="0" width="450" height="450">
+            <Rectangle x="0" y="0" width="450" height="450">
+                <Fill color="#59000000" />
+            </Rectangle>
+        </PartDraw>
+        <DigitalClock x="0" y="58" width="450" height="96">
+            <TimeText format="HH:mm" hourFormat="SYNC_TO_DEVICE" align="CENTER" x="0" y="0" width="450" height="96">
+                <Font family="SYNC_TO_DEVICE" size="84" weight="MEDIUM" color="#ffffffff" />
+            </TimeText>
+        </DigitalClock>
+        <PartText x="0" y="152" width="450" height="30">
+            <Text align="CENTER">
+                <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#ffd9dde3">
+                    <Template>%s %s<Parameter expression="[DAY_OF_WEEK_S]" /><Parameter expression="[DAY]" /></Template>
+                </Font>
+            </Text>
+        </PartText>
+
+        <!-- Slimme knop: Feed. Icoon + tijd; de ring loopt rondom vol met de behoefte; vanaf 90% kleurt de hele knop. Tik logt. -->
+        <ComplicationSlot slotId="0" x="65" y="286" width="100" height="100"
+            supportedTypes="RANGED_VALUE SHORT_TEXT" isCustomizable="TRUE">
+            <DefaultProviderPolicy
+                defaultSystemProvider="EMPTY"
+                defaultSystemProviderType="EMPTY"
+                primaryProvider="nl.ontola.babywatch/nl.ontola.babywatch.wear.FeedComplicationService"
+                primaryProviderType="RANGED_VALUE" />
+            <BoundingOval x="0" y="0" width="100" height="100" />
+            <Complication type="RANGED_VALUE">
+                <Group name="knop" x="0" y="0" width="100" height="100">
+                    <Condition>
+                        <Expressions>
+                            <Expression name="nu"><![CDATA[[COMPLICATION.RANGED_VALUE_VALUE] >= 90]]></Expression>
+                        </Expressions>
+                        <Compare expression="nu">
+                        <PartDraw x="0" y="0" width="100" height="100">
+                            <Ellipse x="0" y="0" width="100" height="100">
+                                <Fill color="#fff5a04a" />
+                            </Ellipse>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                                <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="0">
+                                <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
+                                <Stroke color="#ffffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                        </PartDraw>
+                        <PartImage x="37" y="18" width="26" height="26" tintColor="#ff111111">
+                            <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                        </PartImage>
+                        <PartText x="4" y="50" width="92" height="30">
+                            <Text align="CENTER">
+                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff111111">
+                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                </Font>
+                            </Text>
+                        </PartText>
+                        </Compare>
+                        <Default>
+                        <PartDraw x="0" y="0" width="100" height="100">
+                            <Ellipse x="0" y="0" width="100" height="100">
+                                <Fill color="#e63a2610" />
+                            </Ellipse>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                                <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="0">
+                                <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
+                                <Stroke color="#fff5a04a" thickness="6" cap="ROUND" />
+                            </Arc>
+                        </PartDraw>
+                        <PartImage x="37" y="18" width="26" height="26" tintColor="#fff5a04a">
+                            <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                        </PartImage>
+                        <PartText x="4" y="50" width="92" height="30">
+                            <Text align="CENTER">
+                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#fff5a04a">
+                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                </Font>
+                            </Text>
+                        </PartText>
+                        </Default>
+                    </Condition>
+                </Group>
+            </Complication>
+            <Complication type="SHORT_TEXT">
+                <PartDraw x="0" y="0" width="100" height="100">
+                            <Ellipse x="0" y="0" width="100" height="100">
+                                <Fill color="#e63a2610" />
+                            </Ellipse>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                                <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                        </PartDraw>
+                        <PartImage x="37" y="18" width="26" height="26" tintColor="#fff5a04a">
+                            <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                        </PartImage>
+                        <PartText x="4" y="50" width="92" height="30">
+                            <Text align="CENTER">
+                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#fff5a04a">
+                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                </Font>
+                            </Text>
+                        </PartText>
+            </Complication>
+        </ComplicationSlot>
+        <!-- Slimme knop: Sleep. Icoon + tijd; de ring loopt rondom vol met de behoefte; vanaf 90% kleurt de hele knop. Tik logt. -->
+        <ComplicationSlot slotId="1" x="175" y="286" width="100" height="100"
+            supportedTypes="RANGED_VALUE SHORT_TEXT" isCustomizable="TRUE">
+            <DefaultProviderPolicy
+                defaultSystemProvider="EMPTY"
+                defaultSystemProviderType="EMPTY"
+                primaryProvider="nl.ontola.babywatch/nl.ontola.babywatch.wear.SleepComplicationService"
+                primaryProviderType="RANGED_VALUE" />
+            <BoundingOval x="0" y="0" width="100" height="100" />
+            <Complication type="RANGED_VALUE">
+                <Group name="knop" x="0" y="0" width="100" height="100">
+                    <Condition>
+                        <Expressions>
+                            <Expression name="nu"><![CDATA[[COMPLICATION.RANGED_VALUE_VALUE] >= 90]]></Expression>
+                        </Expressions>
+                        <Compare expression="nu">
+                        <PartDraw x="0" y="0" width="100" height="100">
+                            <Ellipse x="0" y="0" width="100" height="100">
+                                <Fill color="#ff7aa7ff" />
+                            </Ellipse>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                                <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="0">
+                                <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
+                                <Stroke color="#ffffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                        </PartDraw>
+                        <PartImage x="37" y="18" width="26" height="26" tintColor="#ff111111">
+                            <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                        </PartImage>
+                        <PartText x="4" y="50" width="92" height="30">
+                            <Text align="CENTER">
+                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff111111">
+                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                </Font>
+                            </Text>
+                        </PartText>
+                        </Compare>
+                        <Default>
+                        <PartDraw x="0" y="0" width="100" height="100">
+                            <Ellipse x="0" y="0" width="100" height="100">
+                                <Fill color="#e617233d" />
+                            </Ellipse>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                                <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="0">
+                                <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
+                                <Stroke color="#ff7aa7ff" thickness="6" cap="ROUND" />
+                            </Arc>
+                        </PartDraw>
+                        <PartImage x="37" y="18" width="26" height="26" tintColor="#ff7aa7ff">
+                            <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                        </PartImage>
+                        <PartText x="4" y="50" width="92" height="30">
+                            <Text align="CENTER">
+                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff7aa7ff">
+                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                </Font>
+                            </Text>
+                        </PartText>
+                        </Default>
+                    </Condition>
+                </Group>
+            </Complication>
+            <Complication type="SHORT_TEXT">
+                <PartDraw x="0" y="0" width="100" height="100">
+                            <Ellipse x="0" y="0" width="100" height="100">
+                                <Fill color="#e617233d" />
+                            </Ellipse>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                                <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                        </PartDraw>
+                        <PartImage x="37" y="18" width="26" height="26" tintColor="#ff7aa7ff">
+                            <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                        </PartImage>
+                        <PartText x="4" y="50" width="92" height="30">
+                            <Text align="CENTER">
+                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff7aa7ff">
+                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                </Font>
+                            </Text>
+                        </PartText>
+            </Complication>
+        </ComplicationSlot>
+        <!-- Slimme knop: Diaper. Icoon + tijd; de ring loopt rondom vol met de behoefte; vanaf 90% kleurt de hele knop. Tik logt. -->
+        <ComplicationSlot slotId="2" x="285" y="286" width="100" height="100"
+            supportedTypes="RANGED_VALUE SHORT_TEXT" isCustomizable="TRUE">
+            <DefaultProviderPolicy
+                defaultSystemProvider="EMPTY"
+                defaultSystemProviderType="EMPTY"
+                primaryProvider="nl.ontola.babywatch/nl.ontola.babywatch.wear.DiaperComplicationService"
+                primaryProviderType="RANGED_VALUE" />
+            <BoundingOval x="0" y="0" width="100" height="100" />
+            <Complication type="RANGED_VALUE">
+                <Group name="knop" x="0" y="0" width="100" height="100">
+                    <Condition>
+                        <Expressions>
+                            <Expression name="nu"><![CDATA[[COMPLICATION.RANGED_VALUE_VALUE] >= 90]]></Expression>
+                        </Expressions>
+                        <Compare expression="nu">
+                        <PartDraw x="0" y="0" width="100" height="100">
+                            <Ellipse x="0" y="0" width="100" height="100">
+                                <Fill color="#ff4fd1c5" />
+                            </Ellipse>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                                <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="0">
+                                <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
+                                <Stroke color="#ffffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                        </PartDraw>
+                        <PartImage x="37" y="18" width="26" height="26" tintColor="#ff111111">
+                            <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                        </PartImage>
+                        <PartText x="4" y="50" width="92" height="30">
+                            <Text align="CENTER">
+                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff111111">
+                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                </Font>
+                            </Text>
+                        </PartText>
+                        </Compare>
+                        <Default>
+                        <PartDraw x="0" y="0" width="100" height="100">
+                            <Ellipse x="0" y="0" width="100" height="100">
+                                <Fill color="#e60f2a27" />
+                            </Ellipse>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                                <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="0">
+                                <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
+                                <Stroke color="#ff4fd1c5" thickness="6" cap="ROUND" />
+                            </Arc>
+                        </PartDraw>
+                        <PartImage x="37" y="18" width="26" height="26" tintColor="#ff4fd1c5">
+                            <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                        </PartImage>
+                        <PartText x="4" y="50" width="92" height="30">
+                            <Text align="CENTER">
+                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff4fd1c5">
+                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                </Font>
+                            </Text>
+                        </PartText>
+                        </Default>
+                    </Condition>
+                </Group>
+            </Complication>
+            <Complication type="SHORT_TEXT">
+                <PartDraw x="0" y="0" width="100" height="100">
+                            <Ellipse x="0" y="0" width="100" height="100">
+                                <Fill color="#e60f2a27" />
+                            </Ellipse>
+                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                                <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                        </PartDraw>
+                        <PartImage x="37" y="18" width="26" height="26" tintColor="#ff4fd1c5">
+                            <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                        </PartImage>
+                        <PartText x="4" y="50" width="92" height="30">
+                            <Text align="CENTER">
+                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff4fd1c5">
+                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                </Font>
+                            </Text>
+                        </PartText>
+            </Complication>
+        </ComplicationSlot>
+    </Scene>
+</WatchFace>

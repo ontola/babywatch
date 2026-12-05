@@ -1,0 +1,28 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Kleuren uit de watchface-ontwerpen: oranje voor voeding, blauw voor slaap,
+/// turquoise voor de luier. Donker, zodat het 's nachts niet verblindt.
+class BabyColors {
+  static const feed = Color(0xFFF5A04A);
+  static const feedBg = Color(0xFF3A2610);
+  static const sleep = Color(0xFF7AA7FF);
+  static const sleepBg = Color(0xFF17233D);
+  static const diaper = Color(0xFF4FD1C5);
+  static const diaperBg = Color(0xFF0F2A27);
+  static const surface = Color(0xFF0E1014);
+  static const card = Color(0xFF1A1D23);
+  static const muted = Color(0xFF9AA0AA);
+}
+
+ThemeData babywatchTheme() {
+  return ThemeData(
+    brightness: Brightness.dark,
+    scaffoldBackgroundColor: BabyColors.surface,
+    colorScheme: const ColorScheme.dark(
+      primary: BabyColors.feed,
+      secondary: BabyColors.sleep,
+      surface: BabyColors.surface,
+    ),
+    cardTheme: const CardThemeData(color: BabyColors.card, elevation: 0),
+  );
+}
