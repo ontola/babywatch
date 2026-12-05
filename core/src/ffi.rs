@@ -46,6 +46,12 @@ pub struct WatchDashboard {
     pub slept_last_24h_minutes: i64,
 }
 
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WatchSync {
+    pub live_peers: u32,
+    pub node_id: String,
+}
+
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum WatchError {
     #[error("{msg}")]
@@ -109,6 +115,20 @@ impl WatchCore {
         p2p::sync_now(&inner.backend).await;
         inner.events = inner.backend.recent_events(300).await.map_err(fail)?;
         Ok(())
+    }
+
+    /// Hoeveel apparaten nu live verbonden zijn, en het eigen node-ID. Voor een
+    /// statusregel op het horloge en in de logs.
+    pub fn sync_status(&self) -> WatchSync {
+        WatchSync {
+            live_peers: atomic_lib::sync::peer::live_peer_count() as u32,
+            node_id: p2p::node_id().unwrap_or_default(),
+        }
+    }
+
+    /// Hoeveel events er lokaal staan (diagnose).
+    pub async fn event_count(&self) -> u32 {
+        self.inner.lock().await.events.len() as u32
     }
 
     pub async fn dashboard(&self, now_ms: i64) -> WatchDashboard {

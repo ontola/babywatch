@@ -21,15 +21,24 @@ val buildRustAndroid by tasks.registering(Exec::class) {
     )
 }
 
-val generateBindings by tasks.registering(Exec::class) {
+// Host-build van dezelfde crate; de API is platformonafhankelijk. Werkt op
+// Linux, macOS en Windows: geen shell, en de bibliotheeknaam per OS.
+val buildRustHost by tasks.registering(Exec::class) {
     workingDir = coreDir
-    // Bindings uit een host-build van dezelfde crate; de API is platformonafhankelijk.
+    commandLine("cargo", "build", "--lib", "--features", "ffi")
+}
+
+val generateBindings by tasks.registering(Exec::class) {
+    dependsOn(buildRustHost)
+    workingDir = coreDir
+    val hostLib = System.mapLibraryName("babywatch_core").let {
+        // Windows: babywatch_core.dll, elders libbabywatch_core.so/.dylib.
+        "target/debug/$it"
+    }
     commandLine(
-        "sh", "-c",
-        "cargo build --lib --features ffi && " +
-            "cargo run --features ffi,uniffi/cli --bin uniffi-bindgen -- generate " +
-            "--library target/debug/libbabywatch_core.so --language kotlin --no-format " +
-            "--out-dir ${bindingsOut.get().asFile.absolutePath}",
+        "cargo", "run", "--features", "ffi,uniffi/cli", "--bin", "uniffi-bindgen", "--",
+        "generate", "--library", hostLib, "--language", "kotlin", "--no-format",
+        "--out-dir", bindingsOut.get().asFile.absolutePath.replace('\\', '/'),
     )
 }
 

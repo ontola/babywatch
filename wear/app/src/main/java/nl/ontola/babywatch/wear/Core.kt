@@ -1,6 +1,7 @@
 package nl.ontola.babywatch.wear
 
 import android.content.Context
+import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.sync.Mutex
@@ -65,9 +66,17 @@ class ConfigStore(context: Context) {
  * de kern synct via Iroh met de telefoon. Hooguit eens per minuut opnieuw lezen.
  */
 object Core {
+    private const val TAG = "BabywatchCore"
     private val lock = Mutex()
     private var core: WatchCore? = null
     private var lastRefresh = 0L
+
+    /** Laatste fout bij starten of syncen, voor op het scherm. */
+    @Volatile var lastError: String? = null
+        private set
+
+    /** Aantal live verbonden apparaten (meestal de telefoon). */
+    fun livePeers(): Int = core?.syncStatus()?.livePeers?.toInt() ?: 0
 
     fun reset() {
         core = null
@@ -80,24 +89,39 @@ object Core {
         if (!store.isSetUp) return null
         // Eigen lokale Atomic-store op het horloge; synct peer-to-peer met de telefoon.
         val dataDir = context.filesDir.resolve("atomic").absolutePath
-        return WatchCore.connect(dataDir, store.configJson!!, store.secret!!, store.birthMs).also {
+        Log.i(TAG, "kern starten in $dataDir")
+        return runCatching {
+            WatchCore.connect(dataDir, store.configJson!!, store.secret!!, store.birthMs)
+        }.onSuccess {
             core = it
             lastRefresh = System.currentTimeMillis()
-        }
+            lastError = null
+            val s = it.syncStatus()
+            Log.i(TAG, "kern draait: node ${s.nodeId.take(12)}, ${s.livePeers} live peers, ${it.eventCount()} events")
+        }.onFailure {
+            lastError = it.message
+            Log.e(TAG, "kern starten mislukt", it)
+        }.getOrNull()
     }
 
     suspend fun dashboard(context: Context): WatchDashboard? = lock.withLock {
-        val c = runCatching { get(context) }.getOrNull() ?: return null
+        val c = get(context) ?: return null
         val now = System.currentTimeMillis()
-        if (now - lastRefresh > 60_000) {
+        // Vaker als er nog niets binnen is, anders eens per minuut.
+        val interval = if (c.eventCount() == 0u) 10_000 else 60_000
+        if (now - lastRefresh > interval) {
             runCatching { c.refresh() }
+                .onFailure { lastError = it.message; Log.w(TAG, "verversen mislukt", it) }
             lastRefresh = now
+            Log.i(TAG, "ververst: ${c.syncStatus().livePeers} live peers, ${c.eventCount()} events")
         }
         c.dashboard(now)
     }
 
     suspend fun press(context: Context, button: WatchButton): Boolean = lock.withLock {
-        val c = runCatching { get(context) }.getOrNull() ?: return false
-        runCatching { c.press(button, System.currentTimeMillis()) }.isSuccess
+        val c = get(context) ?: return false
+        runCatching { c.press(button, System.currentTimeMillis()) }
+            .onFailure { lastError = it.message; Log.e(TAG, "loggen mislukt", it) }
+            .isSuccess
     }
 }

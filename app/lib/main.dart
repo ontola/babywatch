@@ -65,6 +65,8 @@ class _BabywatchAppState extends State<BabywatchApp> {
       title: 'Babywatch',
       debugShowCheckedModeBanner: false,
       theme: babywatchTheme(),
+      // Android tekent onder de navigatieknoppen door; houd onderaan vrij.
+      builder: (context, child) => SafeArea(top: false, child: child!),
       home: HomeScreen(state: state),
     );
   }

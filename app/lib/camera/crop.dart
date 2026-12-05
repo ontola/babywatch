@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -53,6 +55,20 @@ class CropRect {
     return CropRect(cx - w / 2, cy - h / 2, w, h).clamp();
   }
 
+  /// Maakt het kader vierkant in pixels (voor het ronde horloge), rond
+  /// hetzelfde midden. Neemt de langste zijde, zodat de baby erin blijft.
+  /// `imageAspect` is breedte gedeeld door hoogte van het camerabeeld.
+  CropRect squareIn(double imageAspect) {
+    final cx = x + width / 2;
+    final cy = y + height / 2;
+    // Zijde gemeten in beeldhoogtes; past altijd binnen het beeld.
+    final maxSide = math.min(imageAspect, 1.0);
+    final double side = math.max(width * imageAspect, height).clamp(math.min(minSize, maxSide), maxSide).toDouble();
+    final fw = side / imageAspect;
+    final fh = side;
+    return CropRect((cx - fw / 2).clamp(0.0, 1.0 - fw).toDouble(), (cy - fh / 2).clamp(0.0, 1.0 - fh).toDouble(), fw, fh);
+  }
+
   Map<String, dynamic> toJson() =>
       {'x': x, 'y': y, 'width': width, 'height': height};
 
@@ -73,6 +89,15 @@ class CropRect {
 
   @override
   int get hashCode => Object.hash(x, y, width, height);
+}
+
+/// Breedte gedeeld door hoogte van een camerabeeld (JPEG).
+Future<double> imageAspect(Uint8List bytes) async {
+  final codec = await ui.instantiateImageCodec(bytes);
+  final frame = await codec.getNextFrame();
+  final a = frame.image.width / frame.image.height;
+  frame.image.dispose();
+  return a;
 }
 
 /// Toont alleen de uitsnede van een afbeelding, gevuld in het beschikbare vlak.

@@ -34,7 +34,15 @@ class BabyFaceView(context: Context) : View(context) {
 
     var onPress: ((WatchButton) -> Unit)? = null
 
-    private val bg = Color.parseColor("#262B33")
+    /** Camerabeeld (vierkant) als achtergrond, zoals op de watchface. */
+    var camera: android.graphics.Bitmap? = null
+        set(value) { field = value; invalidate() }
+
+    /** Kleine statusregel onderaan: verbonden, zoeken, of een fout. */
+    var status: String? = null
+        set(value) { field = value; invalidate() }
+
+    private val bg = Color.BLACK
     private val colors = mapOf(
         WatchButton.FEED to Color.parseColor("#F5A04A"),
         WatchButton.SLEEP to Color.parseColor("#7AA7FF"),
@@ -59,6 +67,11 @@ class BabyFaceView(context: Context) : View(context) {
         val h = height.toFloat()
         val s = min(w, h) / 450f // ontworpen op 450x450, net als de watchface
         canvas.drawColor(bg)
+        camera?.let { cam ->
+            val dst = RectF(0f, 0f, w, h)
+            canvas.drawBitmap(cam, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+            canvas.drawColor(Color.parseColor("#66000000"))
+        }
 
         text.typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
         text.textSize = 84f * s
@@ -68,6 +81,7 @@ class BabyFaceView(context: Context) : View(context) {
         val d = dashboard
         if (d == null) {
             drawMessage(canvas, s)
+            drawStatus(canvas, s)
             return
         }
 
@@ -113,6 +127,15 @@ class BabyFaceView(context: Context) : View(context) {
             text.typeface = android.graphics.Typeface.DEFAULT_BOLD
             canvas.drawText(face.elapsed, cx, cy + 22f * s, text)
         }
+        drawStatus(canvas, s)
+    }
+
+    private fun drawStatus(canvas: Canvas, s: Float) {
+        val msg = status ?: return
+        text.typeface = android.graphics.Typeface.DEFAULT
+        text.textSize = 17f * s
+        text.color = Color.parseColor("#B0FFFFFF")
+        canvas.drawText(msg, width / 2f, 395f * s, text)
     }
 
     private fun drawMessage(canvas: Canvas, s: Float) {

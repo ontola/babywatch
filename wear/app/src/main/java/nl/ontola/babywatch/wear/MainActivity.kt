@@ -33,7 +33,7 @@ class MainActivity : Activity() {
         ticker = scope.launch {
             while (isActive) {
                 refresh()
-                delay(20_000)
+                delay(if (face.dashboard == null) 5_000 else 20_000)
             }
         }
     }
@@ -52,6 +52,9 @@ class MainActivity : Activity() {
         val d = withContext(Dispatchers.IO) { Core.dashboard(applicationContext) }
         face.message = if (d == null) getString(R.string.no_data) else null
         face.dashboard = d
+        face.status = Core.lastError?.let { "fout: ${it.take(40)}" }
+            ?: if (Core.livePeers() > 0) getString(R.string.phone_connected) else getString(R.string.phone_searching)
+        face.camera = withContext(Dispatchers.IO) { CameraComplicationService.snapshot(applicationContext) } ?: face.camera
     }
 
     private fun press(b: WatchButton) {

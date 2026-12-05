@@ -62,6 +62,10 @@
             <meta-data
                 android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
                 android:value="300" />
+            <!-- Onze eigen watchface mag deze bron standaard gebruiken. -->
+            <meta-data
+                android:name="android.support.wearable.complications.SAFE_WATCH_FACES"
+                android:value="nl.ontola.babywatch.watchface" />
         </service>
 
         <service
@@ -79,6 +83,10 @@
             <meta-data
                 android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
                 android:value="300" />
+            <!-- Onze eigen watchface mag deze bron standaard gebruiken. -->
+            <meta-data
+                android:name="android.support.wearable.complications.SAFE_WATCH_FACES"
+                android:value="nl.ontola.babywatch.watchface" />
         </service>
 
         <service
@@ -96,6 +104,10 @@
             <meta-data
                 android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
                 android:value="300" />
+            <!-- Onze eigen watchface mag deze bron standaard gebruiken. -->
+            <meta-data
+                android:name="android.support.wearable.complications.SAFE_WATCH_FACES"
+                android:value="nl.ontola.babywatch.watchface" />
         </service>
         <service
             android:name=".CameraComplicationService"
@@ -112,6 +124,10 @@
             <meta-data
                 android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
                 android:value="300" />
+            <!-- Onze eigen watchface mag deze bron standaard gebruiken. -->
+            <meta-data
+                android:name="android.support.wearable.complications.SAFE_WATCH_FACES"
+                android:value="nl.ontola.babywatch.watchface" />
         </service>
     </application>
 </manifest>

@@ -9,13 +9,13 @@
 <WatchFace width="450" height="450">
     <Metadata key="CLOCK_TYPE" value="DIGITAL" />
     <Metadata key="PREVIEW_TIME" value="10:14:00" />
-    <Scene backgroundColor="#ff262b33">
+    <Scene backgroundColor="#ff000000">
         <!-- Camera-achtergrond, schermvullend. -->
         <ComplicationSlot slotId="3" x="0" y="0" width="450" height="450"
             supportedTypes="PHOTO_IMAGE" isCustomizable="TRUE">
             <DefaultProviderPolicy
                 defaultSystemProvider="EMPTY"
-                defaultSystemProviderType="EMPTY"
+                defaultSystemProviderType="PHOTO_IMAGE"
                 primaryProvider="nl.ontola.babywatch/nl.ontola.babywatch.wear.CameraComplicationService"
                 primaryProviderType="PHOTO_IMAGE" />
             <BoundingOval x="0" y="0" width="450" height="450" />
@@ -31,11 +31,14 @@
                 <Fill color="#59000000" />
             </Rectangle>
         </PartDraw>
-        <DigitalClock x="0" y="58" width="450" height="96">
-            <TimeText format="HH:mm" hourFormat="SYNC_TO_DEVICE" align="CENTER" x="0" y="0" width="450" height="96">
-                <Font family="SYNC_TO_DEVICE" size="84" weight="MEDIUM" color="#ffffffff" />
-            </TimeText>
-        </DigitalClock>
+        <!-- Tijd als tekst met uur- en minuutbronnen: werkt in elke WFF-versie. -->
+        <PartText x="0" y="58" width="450" height="100">
+            <Text align="CENTER">
+                <Font family="SYNC_TO_DEVICE" size="84" weight="MEDIUM" color="#ffffffff">
+                    <Template>%s:%s<Parameter expression="[HOUR_0_23_Z]" /><Parameter expression="[MINUTE_Z]" /></Template>
+                </Font>
+            </Text>
+        </PartText>
         <PartText x="0" y="152" width="450" height="30">
             <Text align="CENTER">
                 <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#ffd9dde3">
@@ -49,7 +52,7 @@
             supportedTypes="RANGED_VALUE SHORT_TEXT" isCustomizable="TRUE">
             <DefaultProviderPolicy
                 defaultSystemProvider="EMPTY"
-                defaultSystemProviderType="EMPTY"
+                defaultSystemProviderType="SHORT_TEXT"
                 primaryProvider="nl.ontola.babywatch/nl.ontola.babywatch.wear.FeedComplicationService"
                 primaryProviderType="RANGED_VALUE" />
             <BoundingOval x="0" y="0" width="100" height="100" />
@@ -136,7 +139,7 @@
             supportedTypes="RANGED_VALUE SHORT_TEXT" isCustomizable="TRUE">
             <DefaultProviderPolicy
                 defaultSystemProvider="EMPTY"
-                defaultSystemProviderType="EMPTY"
+                defaultSystemProviderType="SHORT_TEXT"
                 primaryProvider="nl.ontola.babywatch/nl.ontola.babywatch.wear.SleepComplicationService"
                 primaryProviderType="RANGED_VALUE" />
             <BoundingOval x="0" y="0" width="100" height="100" />
@@ -223,7 +226,7 @@
             supportedTypes="RANGED_VALUE SHORT_TEXT" isCustomizable="TRUE">
             <DefaultProviderPolicy
                 defaultSystemProvider="EMPTY"
-                defaultSystemProviderType="EMPTY"
+                defaultSystemProviderType="SHORT_TEXT"
                 primaryProvider="nl.ontola.babywatch/nl.ontola.babywatch.wear.DiaperComplicationService"
                 primaryProviderType="RANGED_VALUE" />
             <BoundingOval x="0" y="0" width="100" height="100" />

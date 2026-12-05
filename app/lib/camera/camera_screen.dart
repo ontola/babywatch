@@ -30,6 +30,7 @@ class _CameraScreenState extends State<CameraScreen> {
   Uint8List? _frame;
   String? _error;
   bool _full = false;
+  double _aspect = 16 / 9;
   Timer? _timer;
 
   @override
@@ -42,7 +43,8 @@ class _CameraScreenState extends State<CameraScreen> {
   Future<void> _tick() async {
     try {
       final f = await _camera.snapshot();
-      if (mounted) setState(() => (_frame = f, _error = null));
+      final a = _frame == null ? await imageAspect(f) : _aspect;
+      if (mounted) setState(() => (_frame = f, _error = null, _aspect = a));
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
@@ -56,7 +58,7 @@ class _CameraScreenState extends State<CameraScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final crop = _full ? CropRect.full : widget.settings.crop;
+    final crop = _full ? CropRect.full : widget.settings.crop.squareIn(_aspect);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Camera'),
@@ -83,13 +85,19 @@ class _CameraScreenState extends State<CameraScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Zo ziet het horloge het: vierkant, rond afgesneden.
           AspectRatio(
-            aspectRatio: 1,
+            aspectRatio: _full ? _aspect : 1,
             child: _frame == null
                 ? Center(
                     child: Text(_error ?? 'Camera laden...',
                         style: const TextStyle(color: BabyColors.muted)))
-                : CroppedImage(image: MemoryImage(_frame!), crop: crop),
+                : _full
+                    ? CroppedImage(image: MemoryImage(_frame!), crop: crop)
+                    : Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: ClipOval(child: CroppedImage(image: MemoryImage(_frame!), crop: crop)),
+                      ),
           ),
           SwitchListTile(
             title: const Text('Volledig beeld'),
@@ -123,7 +131,8 @@ class CropEditor extends StatefulWidget {
 class _CropEditorState extends State<CropEditor> {
   late CropRect _crop = widget.initial;
   Uint8List? _frame;
-  String _hint = 'Sleep het kader en knijp om te zoomen.';
+  double _aspect = 16 / 9;
+  String _hint = 'Sleep het kader en knijp om te zoomen. De cirkel is wat je horloge toont.';
   bool _searching = false;
   CropRect? _gestureStart;
   Offset _focalStart = Offset.zero;
@@ -131,8 +140,15 @@ class _CropEditorState extends State<CropEditor> {
   @override
   void initState() {
     super.initState();
-    widget.camera.snapshot().then((f) {
-      if (mounted) setState(() => _frame = f);
+    widget.camera.snapshot().then((f) async {
+      final a = await imageAspect(f);
+      if (mounted) {
+        setState(() {
+          _frame = f;
+          _aspect = a;
+          _crop = _crop.squareIn(a);
+        });
+      }
     }).catchError((Object e) {
       if (mounted) setState(() => _hint = '$e');
     });
@@ -157,7 +173,7 @@ class _CropEditorState extends State<CropEditor> {
       _searching = false;
       if (frames.isNotEmpty) _frame = frames.last;
       if (s != null) {
-        _crop = s;
+        _crop = s.squareIn(_aspect);
         _hint = 'Baby gevonden. Klopt dit kader?';
       } else {
         _hint = 'Geen duidelijke beweging gevonden. Zet het kader zelf.';
@@ -175,7 +191,7 @@ class _CropEditorState extends State<CropEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AspectRatio(
-              aspectRatio: 16 / 9,
+              aspectRatio: _aspect,
               child: LayoutBuilder(builder: (context, c) {
                 return GestureDetector(
                   onScaleStart: (d) {
@@ -189,7 +205,8 @@ class _CropEditorState extends State<CropEditor> {
                     final moved = d.localFocalPoint - _focalStart;
                     setState(() => _crop = start
                         .scale(1 / d.scale)
-                        .translate(moved.dx / c.maxWidth, moved.dy / c.maxHeight));
+                        .translate(moved.dx / c.maxWidth, moved.dy / c.maxHeight)
+                        .squareIn(_aspect));
                   },
                   child: Stack(fit: StackFit.expand, children: [
                     if (_frame != null)
@@ -207,14 +224,14 @@ class _CropEditorState extends State<CropEditor> {
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               IconButton.outlined(
                 tooltip: 'Uitzoomen',
-                onPressed: () => setState(() => _crop = _crop.scale(1.2)),
+                onPressed: () => setState(() => _crop = _crop.scale(1.2).squareIn(_aspect)),
                 icon: const Icon(Icons.remove),
               ),
               Text('${_crop.zoom.toStringAsFixed(1).replaceAll('.', ',')}x',
                   style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
               IconButton.outlined(
                 tooltip: 'Inzoomen',
-                onPressed: () => setState(() => _crop = _crop.scale(1 / 1.2)),
+                onPressed: () => setState(() => _crop = _crop.scale(1 / 1.2).squareIn(_aspect)),
                 icon: const Icon(Icons.add),
               ),
             ]),
@@ -226,7 +243,7 @@ class _CropEditorState extends State<CropEditor> {
             ),
             const Spacer(),
             FilledButton(
-              onPressed: () => Navigator.of(context).pop(_crop),
+              onPressed: () => Navigator.of(context).pop(_crop.squareIn(_aspect)),
               child: const Padding(
                 padding: EdgeInsets.all(14),
                 child: Text('Opslaan'),
@@ -258,6 +275,14 @@ class _CropPainter extends CustomPainter {
         ..color = BabyColors.feed
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2,
+    );
+    // Het ronde horloge toont de cirkel binnen het vierkant.
+    canvas.drawOval(
+      r.deflate(1),
+      Paint()
+        ..color = Colors.white70
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
     );
   }
 

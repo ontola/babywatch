@@ -33,7 +33,7 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
         if (request.complicationType != ComplicationType.PHOTO_IMAGE) return null
         val store = ConfigStore(this)
         if (!store.hasCamera) return null
-        val bitmap = withContext(Dispatchers.IO) { runCatching { fetch(store) }.getOrNull() } ?: return null
+        val bitmap = withContext(Dispatchers.IO) { snapshot(this@CameraComplicationService) } ?: return null
         return PhotoImageComplicationData.Builder(
             Icon.createWithBitmap(bitmap),
             PlainComplicationText.Builder("Babycamera").build(),
@@ -42,54 +42,65 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? = null
 
-    private fun fetch(store: ConfigStore): Bitmap? {
-        val url = URL("${store.haUrl!!.trimEnd('/')}/api/camera_proxy/${store.cameraEntity}")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            connectTimeout = 5_000
-            readTimeout = 8_000
-            setRequestProperty("Authorization", "Bearer ${store.haToken}")
-        }
-        try {
-            if (conn.responseCode != 200) return null
-            val full = conn.inputStream.use { BitmapFactory.decodeStream(it) } ?: return null
-            val square = cropSquare(full, store.crop, SIZE)
-            return if (isCrying(store)) withCryRing(square) else square
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    private fun isCrying(store: ConfigStore): Boolean {
-        val entity = store.cryEntity ?: return false
-        val conn = (URL("${store.haUrl!!.trimEnd('/')}/api/states/$entity").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 3_000
-            readTimeout = 3_000
-            setRequestProperty("Authorization", "Bearer ${store.haToken}")
-        }
-        return try {
-            conn.responseCode == 200 &&
-                conn.inputStream.bufferedReader().use { it.readText() }.contains(Regex("\"state\"\\s*:\\s*\"on\""))
-        } catch (_: Exception) {
-            false
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    private fun withCryRing(src: Bitmap): Bitmap {
-        val out = src.copy(Bitmap.Config.ARGB_8888, true)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 18f
-            color = Color.parseColor("#FFFF5A5A")
-        }
-        Canvas(out).drawCircle(SIZE / 2f, SIZE / 2f, SIZE / 2f - 9f, paint)
-        return out
-    }
-
     companion object {
         /** Watchface is 450 bij 450. */
         const val SIZE = 450
+        private const val TAG = "BabywatchCamera"
+
+        /** Vierkante, ingezoomde snapshot (met rode rand als de baby huilt), of null. */
+        fun snapshot(context: Context): Bitmap? {
+            val store = ConfigStore(context)
+            if (!store.hasCamera) return null
+            return runCatching { fetch(store) }
+                .onFailure { android.util.Log.w(TAG, "snapshot mislukt via ${store.haUrl}", it) }
+                .getOrNull()
+        }
+
+        private fun fetch(store: ConfigStore): Bitmap? {
+            val url = URL("${store.haUrl!!.trimEnd('/')}/api/camera_proxy/${store.cameraEntity}")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5_000
+                readTimeout = 8_000
+                setRequestProperty("Authorization", "Bearer ${store.haToken}")
+            }
+            try {
+                if (conn.responseCode != 200) return null
+                val full = conn.inputStream.use { BitmapFactory.decodeStream(it) } ?: return null
+                val square = cropSquare(full, store.crop, SIZE)
+                return if (isCrying(store)) withCryRing(square) else square
+            } finally {
+                conn.disconnect()
+            }
+        }
+
+        private fun isCrying(store: ConfigStore): Boolean {
+            val entity = store.cryEntity ?: return false
+            val conn = (URL("${store.haUrl!!.trimEnd('/')}/api/states/$entity").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 3_000
+                readTimeout = 3_000
+                setRequestProperty("Authorization", "Bearer ${store.haToken}")
+            }
+            return try {
+                conn.responseCode == 200 &&
+                    conn.inputStream.bufferedReader().use { it.readText() }.contains(Regex("\"state\"\\s*:\\s*\"on\""))
+            } catch (_: Exception) {
+                false
+            } finally {
+                conn.disconnect()
+            }
+        }
+
+        private fun withCryRing(src: Bitmap): Bitmap {
+            val out = src.copy(Bitmap.Config.ARGB_8888, true)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 18f
+                color = Color.parseColor("#FFFF5A5A")
+            }
+            Canvas(out).drawCircle(SIZE / 2f, SIZE / 2f, SIZE / 2f - 9f, paint)
+            return out
+        }
+
 
         fun requestUpdate(context: Context) {
             ComplicationDataSourceUpdateRequester

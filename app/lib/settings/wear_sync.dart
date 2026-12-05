@@ -19,7 +19,7 @@ class WearSync {
             'secret': s.agentSecret,
             'birthMs': s.birthMs,
             // Voor de camera-achtergrond van de watchface (ontwerp C).
-            'haUrl': s.haUrl,
+            'haUrl': await _resolveLocal(s.haUrl),
             'haToken': s.haToken,
             'cameraEntity': s.cameraEntity,
             'cryEntity': s.cryEntity,
@@ -44,6 +44,22 @@ class WearSync {
     } on MissingPluginException {
       return const WatchStatus([], []);
     }
+  }
+}
+
+/// Het horloge kan `.local`-namen (mDNS) niet opzoeken: stuur het IP-adres
+/// dat de telefoon ervoor vindt.
+Future<String?> _resolveLocal(String? url) async {
+  if (url == null) return null;
+  final uri = Uri.tryParse(url);
+  if (uri == null || !uri.host.endsWith('.local')) return url;
+  try {
+    final addrs = await InternetAddress.lookup(uri.host, type: InternetAddressType.IPv4)
+        .timeout(const Duration(seconds: 3));
+    if (addrs.isEmpty) return url;
+    return uri.replace(host: addrs.first.address).toString().replaceAll(RegExp(r'/+$'), '');
+  } catch (_) {
+    return url;
   }
 }
 

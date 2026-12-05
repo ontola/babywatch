@@ -61,4 +61,21 @@ void main() {
       expect(suggestCropFromGrids(frames), isNull);
     });
   });
+
+  group('vierkant voor het ronde horloge', () {
+    const a = 16 / 9;
+    test('een breed kader wordt vierkant in pixels', () {
+      final c = const CropRect(0.3, 0.3, 0.4, 0.2).squareIn(a);
+      expect(c.width * a, closeTo(c.height, 1e-9));
+      expect(c.height, closeTo(0.4 * a, 1e-9));
+      // Zelfde midden.
+      expect(c.x + c.width / 2, closeTo(0.5, 1e-9));
+    });
+    test('het hele beeld wordt het grootste vierkant', () {
+      final c = CropRect.full.squareIn(a);
+      expect(c.height, 1.0);
+      expect(c.width, closeTo(9 / 16, 1e-9));
+      expect(c.x, closeTo((1 - 9 / 16) / 2, 1e-9));
+    });
+  });
 }
