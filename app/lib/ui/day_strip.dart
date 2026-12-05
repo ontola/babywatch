@@ -23,6 +23,7 @@ class TrackCard extends StatelessWidget {
     required this.hidden,
     required this.calmMinutes,
     required this.dueMinutes,
+    required this.score,
   });
 
   final String kind;
@@ -40,6 +41,9 @@ class TrackCard extends StatelessWidget {
 
   /// ...en hier staat de urgentie op z'n hoogst.
   final int dueMinutes;
+
+  /// Behoefte 0..1 (en hoger), voor de ring rond de knop, zoals op het horloge.
+  final double score;
 
   static const slots = 48;
   static const slotMs = 30 * 60 * 1000;
@@ -89,56 +93,45 @@ class TrackCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final bg = Color.alphaBlend(color.withValues(alpha: 0.16), BabyColors.card);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(children: [
-          // Icoon plus tijd sinds de laatste keer; tikken logt meteen.
-          Semantics(
-            button: true,
-            label: face?.description ?? label,
-            excludeSemantics: true,
-            child: Material(
-              color: bg,
-              borderRadius: BorderRadius.circular(20),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: busy ? null : onPressed,
-                child: SizedBox(
-                  width: 84,
-                  height: 84,
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    BabyIcon(BabyIcon.forName(face?.icon ?? kind), color: color, size: 26),
-                    const SizedBox(height: 4),
-                    Text(face?.elapsed ?? '--',
-                        style: TextStyle(
-                          color: color,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        )),
-                  ]),
+    // Geen kaart eromheen: titel en stipjes lijnen uit met 'Vandaag' en de
+    // lijst eronder, de knop staat rechts onder de duim.
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(label, style: Theme.of(context).textTheme.titleMedium),
+                    const Spacer(),
+                    Text(
+                      status,
+                      style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                  ],
                 ),
-              ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 14,
+                  child: CustomPaint(size: Size.infinite, painter: _DotsPainter(_values(nowMs), color)),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                const Spacer(),
-                Text(status, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600)),
-              ]),
-              const SizedBox(height: 14),
-              SizedBox(
-                height: 14,
-                child: CustomPaint(size: Size.infinite, painter: _DotsPainter(_values(nowMs), color)),
-              ),
-            ]),
+          const SizedBox(width: 20),
+          // Rechts, onder de duim: dezelfde ronde knop als op het horloge.
+          RoundBabyButton(
+            glyph: BabyIcon.forName(face?.icon ?? kind),
+            color: color,
+            text: watchElapsed(face?.elapsed),
+            score: score,
+            label: face?.description ?? label,
+            onTap: busy ? null : onPressed,
           ),
-        ]),
+        ],
       ),
     );
   }
@@ -184,8 +177,9 @@ class TrackCards extends StatelessWidget {
   final bool busy;
   final void Function(Button) onPress;
 
-  static const diaperCalm = 90;
-  static const diaperDue = 210;
+  /// Na 5 uur is een schone luier echt aan de beurt: ring vol, zoals op het horloge.
+  static const diaperCalm = 120;
+  static const diaperDue = 300;
 
   @override
   Widget build(BuildContext context) {
@@ -202,13 +196,13 @@ class TrackCards extends StatelessWidget {
     final diaperStatus = diaperAgo == null
         ? ''
         : diaperAgo >= diaperDue
-            ? 'Nu'
-            : diaperAgo >= diaperCalm
-                ? 'Binnenkort'
-                : 'Rustig';
+        ? 'Nu'
+        : diaperAgo >= diaperCalm
+        ? 'Binnenkort'
+        : 'Rustig';
     String need(NeedDto n) => n.level == Level.unknown ? '' : NeedMeter.levelText(n);
 
-    Widget card(String kind, String label, Color color, String status, Button b, int calmM, int dueM) =>
+    Widget card(String kind, String label, Color color, String status, Button b, int calmM, int dueM, double score) =>
         TrackCard(
           kind: kind,
           label: label,
@@ -221,14 +215,142 @@ class TrackCards extends StatelessWidget {
           hidden: hidden,
           calmMinutes: calmM,
           dueMinutes: dueM,
+          score: score,
         );
 
-    return Column(children: [
-      card('feed', 'Eten', BabyColors.feed, need(d.feed), Button.feed, calm(d.feed), due(d.feed)),
-      const SizedBox(height: 10),
-      card('diaper', 'Luier', BabyColors.diaper, diaperStatus, Button.diaper, diaperCalm, diaperDue),
-      const SizedBox(height: 10),
-      card('sleep', 'Slapen', BabyColors.sleep, need(d.sleep), Button.sleep, calm(d.sleep), due(d.sleep)),
-    ]);
+    return Column(
+      children: [
+        card('feed', 'Eten', BabyColors.feed, need(d.feed), Button.feed, calm(d.feed), due(d.feed), d.feed.score),
+        card(
+          'diaper',
+          'Luier',
+          BabyColors.diaper,
+          diaperStatus,
+          Button.diaper,
+          diaperCalm,
+          diaperDue,
+          (diaperAgo ?? 0) / diaperDue,
+        ),
+        card(
+          'sleep',
+          'Slapen',
+          BabyColors.sleep,
+          need(d.sleep),
+          Button.sleep,
+          calm(d.sleep),
+          due(d.sleep),
+          d.sleep.score,
+        ),
+      ],
+    );
   }
+}
+
+/// "2:10" wordt "2h 10m", "0:04" wordt "4m": zoals het horloge het toont.
+String watchElapsed(String? elapsed) {
+  final m = RegExp(r'^(\d+):(\d\d)$').firstMatch(elapsed ?? '');
+  if (m == null) return elapsed ?? '--';
+  final h = int.parse(m[1]!);
+  final min = int.parse(m[2]!);
+  return h == 0 ? '${min}m' : '${h}h ${min}m';
+}
+
+/// De ronde slimme knop van de watchface: donkere kleurvulling, een ring die
+/// met de behoefte volloopt, icoon boven en tijd onder. Is de ring rond, dan
+/// kleurt de hele knop.
+class RoundBabyButton extends StatelessWidget {
+  const RoundBabyButton({
+    super.key,
+    required this.glyph,
+    required this.color,
+    required this.text,
+    required this.score,
+    required this.label,
+    required this.onTap,
+    this.size = 92,
+  });
+
+  final BabyGlyph glyph;
+  final Color color;
+  final String text;
+  final double score;
+  final String label;
+  final VoidCallback? onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    // Ring rond: nu echt tijd, dan mag de knop opvallen.
+    final now = score >= 1.0;
+    final fg = now ? const Color(0xFF111111) : color;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: SizedBox.square(
+        dimension: size,
+        child: Material(
+          type: MaterialType.transparency,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: CustomPaint(
+              painter: _RingPainter(color: color, score: score, full: now),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  BabyIcon(glyph, color: fg, size: size * 0.26),
+                  SizedBox(height: size * 0.04),
+                  Text(
+                    text,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: size * 0.2,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter({required this.color, required this.score, required this.full});
+
+  final Color color;
+  final double score;
+  final bool full;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width / 2;
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()..color = full ? color : Color.alphaBlend(color.withValues(alpha: 0.2), Colors.black),
+    );
+    final stroke = size.width * 0.06;
+    final rect = Rect.fromCircle(center: c, radius: r * 0.92);
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, 0, 6.2832, false, ring..color = const Color(0x40FFFFFF));
+    final sweep = score.clamp(0.0, 1.0) * 6.2832;
+    if (sweep > 0) {
+      canvas.drawArc(rect, -1.5708, sweep, false, ring..color = full ? Colors.white : color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.color != color || old.score != score || old.full != full;
 }

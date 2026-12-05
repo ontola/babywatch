@@ -59,6 +59,11 @@ android {
         release {
             isMinifyEnabled = false
         }
+        debug {
+            // Ontwikkelen tegen de Galaxy Watch (32-bit): de helft kleiner,
+            // dus sneller installeren over wifi.
+            ndk { abiFilters += "armeabi-v7a" }
+        }
     }
 
     compileOptions {
@@ -86,4 +91,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
     implementation("androidx.security:security-crypto:1.1.0")
+    // Tegel (opzij vegen vanaf elke wijzerplaat).
+    implementation("androidx.wear.tiles:tiles:1.5.0")
+    implementation("androidx.wear.protolayout:protolayout:1.3.0")
+    implementation("androidx.concurrent:concurrent-futures-ktx:1.2.0")
 }

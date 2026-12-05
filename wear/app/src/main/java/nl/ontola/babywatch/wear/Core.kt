@@ -110,10 +110,14 @@ object Core {
         // Vaker als er nog niets binnen is, anders eens per minuut.
         val interval = if (c.eventCount() == 0u) 10_000 else 60_000
         if (now - lastRefresh > interval) {
+            val before = c.eventCount()
             runCatching { c.refresh() }
                 .onFailure { lastError = it.message; Log.w(TAG, "verversen mislukt", it) }
             lastRefresh = now
-            Log.i(TAG, "ververst: ${c.syncStatus().livePeers} live peers, ${c.eventCount()} events")
+            val after = c.eventCount()
+            Log.i(TAG, "ververst: ${c.syncStatus().livePeers} live peers, $after events")
+            // Nieuwe data via de sync: laat de watchface de knoppen opnieuw ophalen.
+            if (after != before) SmartButtonComplication.requestUpdateAll(context)
         }
         c.dashboard(now)
     }

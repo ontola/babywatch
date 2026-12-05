@@ -4,7 +4,7 @@
   Achtergrond: snapshot van de babycamera, ingezoomd op het bedje
   (complicatie uit de horloge-app, via Home Assistant).
   Bovenaan tijd en datum, onderaan drie ronde slimme knoppen: fles, maan/zon,
-  luier. De ring rond elke knop toont de behoefte; vanaf 90% kleurt de knop.
+  luier. De ring rond elke knop toont de behoefte; als de ring rond is kleurt de knop.
 -->
 <WatchFace width="450" height="450">
     <Metadata key="CLOCK_TYPE" value="DIGITAL" />
@@ -47,7 +47,7 @@
             </Text>
         </PartText>
 
-        <!-- Slimme knop: Feed. Icoon + tijd; de ring loopt rondom vol met de behoefte; vanaf 90% kleurt de hele knop. Tik logt. -->
+        <!-- Slimme knop: Feed. Icoon + tijd; de ring loopt rondom vol met de behoefte; als de ring rond is kleurt de hele knop. Tik logt. -->
         <ComplicationSlot slotId="0" x="65" y="286" width="100" height="100"
             supportedTypes="RANGED_VALUE SHORT_TEXT" isCustomizable="TRUE">
             <DefaultProviderPolicy
@@ -60,7 +60,7 @@
                 <Group name="knop" x="0" y="0" width="100" height="100">
                     <Condition>
                         <Expressions>
-                            <Expression name="nu"><![CDATA[[COMPLICATION.RANGED_VALUE_VALUE] >= 90]]></Expression>
+                            <Expression name="nu"><![CDATA[[COMPLICATION.RANGED_VALUE_VALUE] >= 100]]></Expression>
                         </Expressions>
                         <Compare expression="nu">
                         <PartDraw x="0" y="0" width="100" height="100">
@@ -134,7 +134,7 @@
                         </PartText>
             </Complication>
         </ComplicationSlot>
-        <!-- Slimme knop: Sleep. Icoon + tijd; de ring loopt rondom vol met de behoefte; vanaf 90% kleurt de hele knop. Tik logt. -->
+        <!-- Slimme knop: Sleep. Icoon + tijd; de ring loopt rondom vol met de behoefte; als de ring rond is kleurt de hele knop. Tik logt. -->
         <ComplicationSlot slotId="1" x="175" y="286" width="100" height="100"
             supportedTypes="RANGED_VALUE SHORT_TEXT" isCustomizable="TRUE">
             <DefaultProviderPolicy
@@ -147,7 +147,7 @@
                 <Group name="knop" x="0" y="0" width="100" height="100">
                     <Condition>
                         <Expressions>
-                            <Expression name="nu"><![CDATA[[COMPLICATION.RANGED_VALUE_VALUE] >= 90]]></Expression>
+                            <Expression name="nu"><![CDATA[[COMPLICATION.RANGED_VALUE_VALUE] >= 100]]></Expression>
                         </Expressions>
                         <Compare expression="nu">
                         <PartDraw x="0" y="0" width="100" height="100">
@@ -221,7 +221,7 @@
                         </PartText>
             </Complication>
         </ComplicationSlot>
-        <!-- Slimme knop: Diaper. Icoon + tijd; de ring loopt rondom vol met de behoefte; vanaf 90% kleurt de hele knop. Tik logt. -->
+        <!-- Slimme knop: Diaper. Icoon + tijd; de ring loopt rondom vol met de behoefte; als de ring rond is kleurt de hele knop. Tik logt. -->
         <ComplicationSlot slotId="2" x="285" y="286" width="100" height="100"
             supportedTypes="RANGED_VALUE SHORT_TEXT" isCustomizable="TRUE">
             <DefaultProviderPolicy
@@ -234,7 +234,7 @@
                 <Group name="knop" x="0" y="0" width="100" height="100">
                     <Condition>
                         <Expressions>
-                            <Expression name="nu"><![CDATA[[COMPLICATION.RANGED_VALUE_VALUE] >= 90]]></Expression>
+                            <Expression name="nu"><![CDATA[[COMPLICATION.RANGED_VALUE_VALUE] >= 100]]></Expression>
                         </Expressions>
                         <Compare expression="nu">
                         <PartDraw x="0" y="0" width="100" height="100">

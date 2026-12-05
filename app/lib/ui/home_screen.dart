@@ -61,7 +61,7 @@ class HomeScreen extends StatelessWidget {
                       CameraCard(state: state),
                       if (!watchLinked) _WatchCard(state),
                       TrackCards(d: d, hidden: state.hidden, busy: state.busy, onPress: state.press),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 20),
                       Text('Vandaag',
                           style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 8),

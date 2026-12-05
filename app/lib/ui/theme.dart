@@ -26,7 +26,12 @@ ThemeData babywatchTheme() {
     ),
     cardTheme: const CardThemeData(color: BabyColors.card, elevation: 0),
     // Status- en navigatiebalk van Android donker, met witte knoppen.
-    appBarTheme: const AppBarTheme(systemOverlayStyle: babySystemUi),
+    appBarTheme: const AppBarTheme(
+      systemOverlayStyle: babySystemUi,
+      backgroundColor: BabyColors.surface,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+    ),
     snackBarTheme: const SnackBarThemeData(
       backgroundColor: Color(0xFF2A2E36),
       contentTextStyle: TextStyle(color: Colors.white, fontSize: 15),

@@ -43,8 +43,8 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? = null
 
     companion object {
-        /** Watchface is 450 bij 450. */
-        const val SIZE = 450
+        /** Watchface is 450 bij 450; 320 houdt de bitmap onder de binder-limiet. */
+        const val SIZE = 320
         private const val TAG = "BabywatchCamera"
 
         /** Vierkante, ingezoomde snapshot (met rode rand als de baby huilt), of null. */

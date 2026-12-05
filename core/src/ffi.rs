@@ -75,6 +75,9 @@ fn level(l: NeedLevel) -> WatchLevel {
 /// De kern van dit proces, zodra die draait.
 static CORE: Mutex<Option<Arc<WatchCore>>> = Mutex::const_new(None);
 
+/// Na zo lang is een schone luier echt aan de beurt (ring vol).
+pub const DIAPER_FULL_MS: i64 = 5 * 60 * 60 * 1000;
+
 struct Inner {
     backend: BabyNode,
     events: Vec<BabyEvent>,
@@ -212,7 +215,11 @@ pub fn dashboard_for(events: &[BabyEvent], birth_ms: Option<i64>, now_ms: i64) -
                 elapsed: f.elapsed,
                 description: f.description,
                 since_ms: since,
-                need_score: need.map(|n| n.score as f64).unwrap_or(0.0),
+                need_score: match need {
+                    Some(n) => n.score as f64,
+                    // Luier: de ring is vol na 5 uur, dan is het echt tijd.
+                    None => since.map(|t| (now_ms - t).max(0) as f64 / DIAPER_FULL_MS as f64).unwrap_or(0.0),
+                },
                 need_level: need.map(|n| level(n.level)).unwrap_or(WatchLevel::Unknown),
             }
         })
