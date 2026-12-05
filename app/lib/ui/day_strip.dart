@@ -118,6 +118,14 @@ class TrackCard extends StatelessWidget {
                   height: 14,
                   child: CustomPaint(size: Size.infinite, painter: _DotsPainter(_values(nowMs), color)),
                 ),
+                const SizedBox(height: 3),
+                SizedBox(
+                  height: 12,
+                  child: CustomPaint(
+                    size: Size.infinite,
+                    painter: _HoursPainter(nowMs - slots * slotMs, nowMs),
+                  ),
+                ),
               ],
             ),
           ),
@@ -166,6 +174,40 @@ class _DotsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DotsPainter old) => true;
+}
+
+/// Kleine uurgetallen onder de stipjes (elke 3 uur), zodat je ziet hoe laat
+/// een stip was.
+class _HoursPainter extends CustomPainter {
+  _HoursPainter(this.fromMs, this.toMs);
+
+  final int fromMs;
+  final int toMs;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final span = toMs - fromMs;
+    final from = DateTime.fromMillisecondsSinceEpoch(fromMs);
+    var t = DateTime(from.year, from.month, from.day, from.hour + 1);
+    while (t.millisecondsSinceEpoch < toMs) {
+      if (t.hour % 3 == 0) {
+        final x = (t.millisecondsSinceEpoch - fromMs) / span * size.width;
+        final tp = TextPainter(
+          text: TextSpan(
+            text: '${t.hour}',
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.35), fontSize: 10, height: 1),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final left = (x - tp.width / 2).clamp(0.0, size.width - tp.width);
+        tp.paint(canvas, Offset(left, (size.height - tp.height) / 2));
+      }
+      t = DateTime(t.year, t.month, t.day, t.hour + 1);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HoursPainter old) => old.fromMs ~/ 60000 != fromMs ~/ 60000;
 }
 
 /// De drie kaarten onder elkaar, gevuld uit het dashboard.
