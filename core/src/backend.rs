@@ -320,6 +320,36 @@ impl BabyNode {
         Ok(())
     }
 
+    /// Naam en geboortedatum van de baby, uit de gedeelde drive. Zo zien
+    /// beide ouders hetzelfde, ook wie via een uitnodiging meedoet.
+    pub async fn baby_info(&self) -> Result<(String, Option<Millis>)> {
+        let r = self.db.get_resource(&self.config.baby.clone().into()).await?;
+        let name = r.get(URL_NAME).map(|v| v.to_string()).unwrap_or_default();
+        let birth = self
+            .config
+            .ontology
+            .prop("birth-date")
+            .and_then(|p| r.get(p).ok())
+            .and_then(|v| match v {
+                Value::Timestamp(t) => Some(*t),
+                _ => v.to_string().parse().ok(),
+            });
+        Ok((name, birth))
+    }
+
+    /// Past naam en/of geboortedatum van de baby aan in de gedeelde drive.
+    pub async fn set_baby(&self, name: Option<&str>, birth_ms: Option<Millis>) -> Result<()> {
+        let mut r = self.db.get_resource(&self.config.baby.clone().into()).await?;
+        if let Some(n) = name.filter(|n| !n.is_empty()) {
+            r.set_unsafe(URL_NAME.into(), Value::String(n.into()))?;
+        }
+        if let (Some(b), Some(p)) = (birth_ms, self.config.ontology.prop("birth-date")) {
+            r.set_unsafe(p.into(), Value::Timestamp(b))?;
+        }
+        r.save_locally(&self.db).await?;
+        Ok(())
+    }
+
     /// Verwijdert een event: naar de prullenbak van de drive, zodat het met
     /// [`Self::restore_event`] terug kan. Synct als gewone commit.
     pub async fn delete_event(&self, id: &str) -> Result<()> {

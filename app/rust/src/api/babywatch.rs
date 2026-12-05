@@ -133,6 +133,38 @@ pub struct PeerDto {
     pub last_synced_ms: Option<i64>,
 }
 
+/// Wacht op de volgende wijziging in de store, los van [`BabyClient`] zodat
+/// wachten nooit een tik blokkeert.
+#[frb(opaque)]
+pub struct ChangeWatcher {
+    rx: tokio::sync::Mutex<tokio::sync::broadcast::Receiver<atomic_lib::db::DbEvent>>,
+}
+
+impl ChangeWatcher {
+    /// `true` zodra er iets veranderde, `false` na `timeout_ms` zonder wijziging.
+    pub async fn next(&self, timeout_ms: u32) -> bool {
+        use tokio::sync::broadcast::error::RecvError;
+        let mut rx = self.rx.lock().await;
+        let wait = async {
+            loop {
+                match rx.recv().await {
+                    Ok(_) | Err(RecvError::Lagged(_)) => return true,
+                    Err(RecvError::Closed) => return false,
+                }
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_millis(timeout_ms as u64), wait)
+            .await
+            .unwrap_or(false)
+    }
+}
+
+/// Naam en geboortedatum van de baby, gedeeld via de drive.
+pub struct BabyInfo {
+    pub name: String,
+    pub birth_ms: Option<i64>,
+}
+
 /// Houdt de events van één baby bij. De data staat in een lokale Atomic-store
 /// op dit apparaat en synct peer-to-peer met de andere apparaten van het gezin.
 #[frb(opaque)]
@@ -270,6 +302,33 @@ impl BabyClient {
                 mk(EventKind::Sleep, "s2", now_ms - 45 * MIN, None),
             ],
         }
+    }
+
+    /// Een wachter op wijzigingen in de lokale store: eigen tikken, maar ook
+    /// commits die live van de andere telefoon of het horloge binnenkomen.
+    #[frb(sync)]
+    pub fn watch_changes(&self) -> Option<ChangeWatcher> {
+        let b = self.backend.as_ref()?;
+        Some(ChangeWatcher { rx: tokio::sync::Mutex::new(b.db().subscribe_events()) })
+    }
+
+    /// Naam en geboortedatum van de baby uit de gedeelde drive (leeg in demo).
+    pub async fn baby_info(&mut self) -> Option<BabyInfo> {
+        let b = self.backend.as_ref()?;
+        let (name, birth_ms) = b.baby_info().await.ok()?;
+        if self.birth_ms.is_none() {
+            self.birth_ms = birth_ms;
+        }
+        Some(BabyInfo { name, birth_ms })
+    }
+
+    /// Past naam en/of geboortedatum aan; synct naar de andere ouder.
+    pub async fn set_baby(&mut self, name: Option<String>, birth_ms: Option<i64>) -> Result<(), String> {
+        if birth_ms.is_some() {
+            self.birth_ms = birth_ms;
+        }
+        let Some(b) = &self.backend else { return Ok(()) };
+        b.set_baby(name.as_deref(), birth_ms).await.map_err(err)
     }
 
     pub async fn refresh(&mut self) -> Result<(), String> {

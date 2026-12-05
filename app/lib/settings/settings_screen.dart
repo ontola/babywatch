@@ -55,6 +55,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() {});
   }
 
+  @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_onState);
+    widget.state.loadBaby();
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_onState);
+    super.dispose();
+  }
+
+  /// De baby komt uit de gedeelde drive; toon wat de andere ouder invulde.
+  void _onState() {
+    if (!mounted) return;
+    final b = widget.state.baby?.birthMs;
+    setState(() {
+      if (b != null) _birth = DateTime.fromMillisecondsSinceEpoch(b);
+    });
+  }
+
+  Future<void> _renameBaby() async {
+    final c = TextEditingController(text: widget.state.baby?.name ?? '');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Naam van de baby'),
+        content: TextField(controller: c, autofocus: true),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Annuleren')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(c.text.trim()), child: const Text('Opslaan')),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty) return;
+    await widget.state.setBaby(name: name);
+  }
+
   void _showInvite() {
     final link = widget.state.inviteLink();
     if (link == null) return;
@@ -101,6 +140,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title,
         const SizedBox(height: 4),
         const Text('Deze telefoon synct rechtstreeks met de andere apparaten van het gezin.'),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.child_care),
+          title: Text((widget.state.baby?.name ?? '').isEmpty
+              ? 'Baby (nog niet binnen)'
+              : widget.state.baby!.name),
+          subtitle: const Text('Gedeeld met de andere ouder'),
+          trailing: const Icon(Icons.edit_outlined),
+          onTap: _renameBaby,
+        ),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           FilledButton.tonalIcon(
@@ -182,7 +231,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               lastDate: now,
               initialDate: _birth ?? now,
             );
-            if (d != null) setState(() => _birth = d);
+            if (d == null) return;
+            setState(() => _birth = d);
+            if (s.hasAtomic) await widget.state.setBaby(birthMs: d.millisecondsSinceEpoch);
           },
         ),
         const SizedBox(height: 24),

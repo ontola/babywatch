@@ -33,6 +33,9 @@ abstract class BabyClient implements RustOpaqueInterface {
   /// apparaten. Voor het Atomic-scherm in de instellingen. Leeg in demo.
   AtomicInfo? atomicInfo();
 
+  /// Naam en geboortedatum van de baby uit de gedeelde drive (leeg in demo).
+  Future<BabyInfo?> babyInfo();
+
   /// De te bewaren config (drive, baby, ontologie, peers). Geen geheimen.
   String? configJson();
 
@@ -91,6 +94,9 @@ abstract class BabyClient implements RustOpaqueInterface {
   /// Ongedaan maken van [`Self::delete`].
   Future<void> restore({required String id});
 
+  /// Past naam en/of geboortedatum aan; synct naar de andere ouder.
+  Future<void> setBaby({String? name, PlatformInt64? birthMs});
+
   /// Past de tijden van een event aan (tik op een regel in de tijdlijn).
   /// Voor voeding en luier is begin gelijk aan eind; geef dan `end_ms: None`
   /// en het eind schuift mee.
@@ -102,6 +108,16 @@ abstract class BabyClient implements RustOpaqueInterface {
 
   /// De agent-secret van een net aangemaakte ouder, één keer.
   String? takeNewSecret();
+
+  /// Een wachter op wijzigingen in de lokale store: eigen tikken, maar ook
+  /// commits die live van de andere telefoon of het horloge binnenkomen.
+  ChangeWatcher? watchChanges();
+}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ChangeWatcher>>
+abstract class ChangeWatcher implements RustOpaqueInterface {
+  /// `true` zodra er iets veranderde, `false` na `timeout_ms` zonder wijziging.
+  Future<bool> next({required int timeoutMs});
 }
 
 /// Zie [`BabyClient::atomic_info`].
@@ -138,6 +154,25 @@ class AtomicInfo {
           baby == other.baby &&
           nodeId == other.nodeId &&
           peers == other.peers;
+}
+
+/// Naam en geboortedatum van de baby, gedeeld via de drive.
+class BabyInfo {
+  final String name;
+  final PlatformInt64? birthMs;
+
+  const BabyInfo({required this.name, this.birthMs});
+
+  @override
+  int get hashCode => name.hashCode ^ birthMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BabyInfo &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          birthMs == other.birthMs;
 }
 
 enum Button { feed, sleep, diaper }

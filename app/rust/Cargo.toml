@@ -7,10 +7,12 @@ edition = "2021"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
-flutter_rust_bridge = "=2.13.0"
+flutter_rust_bridge = "=2.11.1"
 babywatch_core = { path = "../../core" }
 serde_json = "1"
 log = "0.4"
+atomic_lib = { version = "0.41.2", features = ["db-redb", "iroh"] }
+tokio = { version = "1", features = ["sync", "time"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

@@ -105,6 +105,8 @@ class BabyState extends ChangeNotifier {
         );
         debugPrint('BabywatchState: opened, node ${_client?.nodeId()}');
         unawaited(WearSync.keepSyncing());
+        unawaited(loadBaby());
+        unawaited(_watchChanges(_client!));
       } catch (e) {
         debugPrint('BabywatchState: open failed: $e');
         error = 'Lokale opslag niet te openen: $e';
@@ -160,6 +162,8 @@ class BabyState extends ChangeNotifier {
     await settings.save();
     await sendToWatch();
     unawaited(WearSync.keepSyncing());
+    unawaited(loadBaby());
+    unawaited(_watchChanges(c));
     _redraw();
   }
 
@@ -212,9 +216,53 @@ class BabyState extends ChangeNotifier {
     notifyListeners();
   }
 
+  ChangeWatcher? _watcher;
+
+  /// Ververst zodra de lokale store verandert, ook door een commit die live
+  /// van de andere telefoon of het horloge binnenkomt. Zo staat een tik op
+  /// het andere apparaat binnen een seconde hier.
+  Future<void> _watchChanges(BabyClient c) async {
+    final w = c.watchChanges();
+    if (w == null) return;
+    _watcher = w;
+    while (identical(_watcher, w) && identical(_client, c)) {
+      final changed = await w.next(timeoutMs: 30000);
+      if (!changed || !identical(_client, c)) continue;
+      // Een commit raakt vaak meerdere resources; even laten landen.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      await refresh();
+    }
+  }
+
+  /// Naam en geboortedatum van de baby, uit de gedeelde drive.
+  BabyInfo? baby;
+
+  /// Leest de baby uit de drive. Een geboortedatum die de andere ouder heeft
+  /// ingevuld komt zo ook hier, en wordt lokaal bewaard voor het horloge.
+  Future<void> loadBaby() async {
+    final c = _client;
+    if (c == null) return;
+    final info = await c.babyInfo();
+    if (info == null) return;
+    baby = info;
+    final b = info.birthMs;
+    if (b != null && b != settings.birthMs) {
+      settings.birthMs = b;
+      await settings.save();
+    }
+    notifyListeners();
+  }
+
+  /// Nieuwe naam en/of geboortedatum; synct naar de andere ouder.
+  Future<void> setBaby({String? name, int? birthMs}) async {
+    await _client?.setBaby(name: name, birthMs: birthMs);
+    await loadBaby();
+  }
+
   Future<void> refresh() async {
     try {
       await _client?.refresh();
+      unawaited(loadBaby());
       error = null;
     } catch (e) {
       error = '$e';
