@@ -61,8 +61,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/atomic_flutter"
-      ref: "397091f5c3845606e090622c1de2b3e1a8d2e3e9"
-      resolved-ref: "397091f5c3845606e090622c1de2b3e1a8d2e3e9"
+      ref: "08dd9d9bc39ace122be3f875fed4a4941a942234"
+      resolved-ref: "08dd9d9bc39ace122be3f875fed4a4941a942234"
       url: "https://github.com/ontola/atomic-server"
     source: git
     version: "0.1.0"
@@ -70,8 +70,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/atomic_store"
-      ref: "397091f5c3845606e090622c1de2b3e1a8d2e3e9"
-      resolved-ref: "397091f5c3845606e090622c1de2b3e1a8d2e3e9"
+      ref: "08dd9d9bc39ace122be3f875fed4a4941a942234"
+      resolved-ref: "08dd9d9bc39ace122be3f875fed4a4941a942234"
       url: "https://github.com/ontola/atomic-server"
     source: git
     version: "0.1.0"
@@ -79,8 +79,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/atomic_store_flutter"
-      ref: "397091f5c3845606e090622c1de2b3e1a8d2e3e9"
-      resolved-ref: "397091f5c3845606e090622c1de2b3e1a8d2e3e9"
+      ref: "08dd9d9bc39ace122be3f875fed4a4941a942234"
+      resolved-ref: "08dd9d9bc39ace122be3f875fed4a4941a942234"
       url: "https://github.com/ontola/atomic-server"
     source: git
     version: "0.1.0"
