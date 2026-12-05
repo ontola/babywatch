@@ -31,6 +31,25 @@ class WearSync {
     }
   }
 
+  /// Camera-instellingen voor de telefoon zelf: die luistert naar beweging
+  /// en huilen en stuurt dan vaker een beeld naar het horloge.
+  static Future<void> camera(Settings s) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<bool>('cameraConfig', {
+        'haUrl': s.hasCamera ? await _resolveLocal(s.haUrl) : null,
+        'haToken': s.haToken,
+        'cameraEntity': s.hasCamera ? s.cameraEntity : null,
+        'cryEntity': s.cryEntity,
+        'crop': [s.crop.x, s.crop.y, s.crop.width, s.crop.height],
+      });
+    } on PlatformException {
+      // Dan alleen de gewone verversing elke 5 minuten.
+    } on MissingPluginException {
+      // idem
+    }
+  }
+
   /// Houdt de p2p-node ook op de achtergrond in leven (Android-dienst met
   /// een stille melding), zodat het horloge altijd kan syncen.
   static Future<void> keepSyncing() async {

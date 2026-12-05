@@ -23,7 +23,8 @@ import java.net.URL
 /**
  * Achtergrond van watchface C: een recente snapshot van de babycamera via
  * Home Assistant, ingezoomd op de uitsnede die op de telefoon is ingesteld.
- * Ververst elke 5 minuten (het minimum voor complicaties) en na een tik.
+ * Ververst elke 5 minuten (het minimum voor complicaties), en vaker als de
+ * telefoon bij beweging of huilen beelden pusht. Een tik opent live beeld.
  * Meldt de huildetectie van de Reolink dat de baby huilt, dan krijgt het
  * beeld een rode rand.
  */
@@ -33,11 +34,20 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
         if (request.complicationType != ComplicationType.PHOTO_IMAGE) return null
         val bitmap = withContext(Dispatchers.IO) {
             if (!ConfigStore.of(this@CameraComplicationService).hasCamera) null
-            else snapshot(this@CameraComplicationService)
+            else latest(this@CameraComplicationService)
         } ?: return null
         return PhotoImageComplicationData.Builder(
             Icon.createWithBitmap(bitmap),
             PlainComplicationText.Builder("Babycamera").build(),
+        ).setTapAction(
+            // Tik op de achtergrond: live beeld en geluid.
+            android.app.PendingIntent.getActivity(
+                this,
+                0,
+                android.content.Intent(this, LiveActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                android.app.PendingIntent.FLAG_IMMUTABLE,
+            ),
         ).build()
     }
 
@@ -47,6 +57,31 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
         /** Watchface is 450 bij 450; 320 houdt de bitmap onder de binder-limiet. */
         const val SIZE = 320
         private const val TAG = "BabywatchCamera"
+
+        /** Beelden die de telefoon pusht gelden zo lang als vers. */
+        private const val PUSHED_FRESH_MS = 60_000L
+        /** Lukt zelf ophalen niet, dan mag een ouder gepusht beeld nog. */
+        private const val PUSHED_MAX_MS = 30 * 60_000L
+
+        private fun pushedFile(context: Context) = java.io.File(context.filesDir, "frame.jpg")
+
+        /** Een beeld dat de telefoon bij beweging of huilen stuurde (via Bluetooth). */
+        fun savePushed(context: Context, jpeg: ByteArray, at: Long) {
+            val tmp = java.io.File(context.filesDir, "frame.tmp")
+            tmp.writeBytes(jpeg)
+            tmp.renameTo(pushedFile(context))
+            pushedFile(context).setLastModified(if (at > 0) at else System.currentTimeMillis())
+        }
+
+        private fun pushed(context: Context, maxAge: Long): Bitmap? {
+            val f = pushedFile(context)
+            if (!f.exists() || System.currentTimeMillis() - f.lastModified() > maxAge) return null
+            return BitmapFactory.decodeFile(f.path)
+        }
+
+        /** Het nieuwste beeld: net gepusht door de telefoon, anders zelf ophalen. */
+        fun latest(context: Context): Bitmap? =
+            pushed(context, PUSHED_FRESH_MS) ?: snapshot(context) ?: pushed(context, PUSHED_MAX_MS)
 
         /** Vierkante, ingezoomde snapshot (met rode rand als de baby huilt), of null. */
         fun snapshot(context: Context): Bitmap? {

@@ -79,6 +79,7 @@ class BabyState extends ChangeNotifier {
     }
     unawaited(checkWatch().catchError((_) {}));
     unawaited(checkCrying().catchError((_) {}));
+    unawaited(WearSync.camera(settings).catchError((_) {}));
     _tick ??= Timer.periodic(const Duration(seconds: 20), (_) {
       _redraw();
       checkCrying().catchError((_) {});
@@ -235,6 +236,7 @@ class BabyState extends ChangeNotifier {
 
   /// Het horloge krijgt dezelfde agent en synct met deze telefoon.
   Future<bool> sendToWatch() async {
+    unawaited(WearSync.camera(settings).catchError((_) {}));
     final id = nodeId;
     final cfg = settings.atomicConfigJson;
     if (id == null || cfg == null) return false;

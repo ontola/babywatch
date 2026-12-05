@@ -1,0 +1,264 @@
+package nl.ontola.babywatch
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.util.Log
+import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.wearable.Asset
+import com.google.android.gms.wearable.PutDataMapRequest
+import com.google.android.gms.wearable.Wearable
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+
+/**
+ * Luistert via de websocket van Home Assistant naar de sensoren van de
+ * babycamera (beweging, persoon, huilen). Gebeurt er iets, dan haalt de
+ * telefoon een paar minuten lang elke 12 seconden een beeld op en stuurt het
+ * via Bluetooth (Wear Data Layer) naar het horloge. Huilt de baby, dan trilt
+ * het horloge en komt er een melding op de telefoon.
+ *
+ * Rustig is de standaard: zonder gebeurtenis gaat er niets over de lijn en
+ * ververst het horloge zelf elke 5 minuten.
+ */
+object CameraEvents {
+    private const val TAG = "BabywatchEvents"
+    private const val PREFS = "babywatch_camera"
+    private const val BURST_MS = 3 * 60_000L
+    private const val FRAME_EVERY_S = 12L
+    private const val CRY_ALERT_GAP_MS = 2 * 60_000L
+    private const val SIZE = 320
+    const val FRAME_PATH = "/babywatch/frame"
+    const val CRY_PATH = "/babywatch/cry"
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .pingInterval(30, TimeUnit.SECONDS)
+        .build()
+    private val worker = Executors.newSingleThreadScheduledExecutor()
+
+    private lateinit var app: Context
+    private var socket: WebSocket? = null
+    private var generation = 0
+    private var burstUntil = 0L
+    private var burst: ScheduledFuture<*>? = null
+    private var crying = false
+    private var lastCryAlert = 0L
+
+    private class Cam(
+        val url: String,
+        val token: String,
+        val camera: String,
+        val cry: String?,
+        val crop: FloatArray,
+    ) {
+        /** `camera.babykamer_fluent` -> `babykamer`; de Reolink-sensoren heten daarnaar. */
+        val prefix = camera.removePrefix("camera.")
+            .replace(Regex("_(fluent|clear|snapshots_fluent|snapshots_clear|sub|main|ext)$"), "")
+
+        val sensors: List<String>
+            get() = listOfNotNull(
+                "binary_sensor.${prefix}_motion",
+                "binary_sensor.${prefix}_person",
+                "binary_sensor.${prefix}_baby_crying",
+                cry,
+            ).distinct()
+
+        fun isCry(entity: String) = entity == cry || entity.endsWith("_baby_crying")
+    }
+
+    /** Nieuwe camera-instellingen uit de app; verbindt opnieuw. */
+    fun configure(ctx: Context, url: String?, token: String?, camera: String?, cry: String?, crop: List<Number>?) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("url", url ?: "")
+            .putString("token", token ?: "")
+            .putString("camera", camera ?: "")
+            .putString("cry", cry ?: "")
+            .putString("crop", (crop ?: listOf(0, 0, 1, 1)).joinToString(","))
+            .apply()
+        start(ctx)
+    }
+
+    fun start(ctx: Context) {
+        app = ctx.applicationContext
+        worker.execute { connect() }
+    }
+
+    private fun load(): Cam? {
+        val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val url = p.getString("url", "").orEmpty()
+        val token = p.getString("token", "").orEmpty()
+        val camera = p.getString("camera", "").orEmpty()
+        if (url.isEmpty() || token.isEmpty() || camera.isEmpty()) return null
+        val crop = p.getString("crop", "0,0,1,1")!!.split(",").mapNotNull { it.toFloatOrNull() }
+            .takeIf { it.size == 4 } ?: listOf(0f, 0f, 1f, 1f)
+        return Cam(url.trimEnd('/'), token, camera, p.getString("cry", "")?.ifEmpty { null }, crop.toFloatArray())
+    }
+
+    // Alles hieronder draait op [worker], één draad: geen locks nodig.
+
+    private fun connect() {
+        val gen = ++generation
+        socket?.close(1000, null)
+        socket = null
+        val cam = load() ?: return
+        val wsUrl = cam.url.replaceFirst(Regex("^http"), "ws") + "/api/websocket"
+        Log.i(TAG, "verbinden met $wsUrl voor ${cam.sensors}")
+        socket = http.newWebSocket(Request.Builder().url(wsUrl).build(), object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                worker.execute { if (gen == generation) onHa(webSocket, cam, JSONObject(text)) }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                Log.w(TAG, "websocket weg: ${t.message}")
+                retry(gen)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = retry(gen)
+        })
+    }
+
+    /** Niet thuis of HA herstart: over een minuut opnieuw proberen. */
+    private fun retry(gen: Int) {
+        worker.schedule({ if (gen == generation) connect() }, 60, TimeUnit.SECONDS)
+    }
+
+    private fun onHa(ws: WebSocket, cam: Cam, m: JSONObject) {
+        when (m.optString("type")) {
+            "auth_required" -> ws.send(JSONObject().put("type", "auth").put("access_token", cam.token).toString())
+            "auth_ok" -> Log.i(TAG, "verbonden, luistert naar beweging en huilen").also { ws.send(
+                JSONObject()
+                    .put("id", 1)
+                    .put("type", "subscribe_trigger")
+                    .put("trigger", JSONObject().put("platform", "state").put("entity_id", JSONArray(cam.sensors)))
+                    .toString(),
+            ) }
+            "auth_invalid" -> Log.w(TAG, "Home Assistant weigert het token")
+            "event" -> {
+                val trigger = m.optJSONObject("event")?.optJSONObject("variables")?.optJSONObject("trigger") ?: return
+                val entity = trigger.optString("entity_id")
+                val to = trigger.optJSONObject("to_state")?.optString("state")
+                val from = trigger.optJSONObject("from_state")?.optString("state")
+                if (to == from) return
+                Log.i(TAG, "$entity: $from -> $to")
+                if (cam.isCry(entity)) {
+                    crying = to == "on"
+                    if (crying) alertCry()
+                }
+                if (to == "on") startBurst(cam) else if (cam.isCry(entity)) sendFrame(cam)
+            }
+        }
+    }
+
+    private fun startBurst(cam: Cam) {
+        burstUntil = System.currentTimeMillis() + BURST_MS
+        if (burst?.isDone == false) return
+        burst = worker.scheduleWithFixedDelay({
+            if (System.currentTimeMillis() > burstUntil) {
+                burst?.cancel(false)
+            } else {
+                sendFrame(cam)
+            }
+        }, 0, FRAME_EVERY_S, TimeUnit.SECONDS)
+    }
+
+    private fun sendFrame(cam: Cam) {
+        val jpeg = runCatching { snapshot(cam) }
+            .onFailure { Log.w(TAG, "snapshot mislukt: ${it.message}") }
+            .getOrNull() ?: return
+        val req = PutDataMapRequest.create(FRAME_PATH).apply {
+            dataMap.putAsset("frame", Asset.createFromBytes(jpeg))
+            dataMap.putLong("at", System.currentTimeMillis())
+            dataMap.putBoolean("crying", crying)
+        }.asPutDataRequest().setUrgent()
+        runCatching { Tasks.await(Wearable.getDataClient(app).putDataItem(req), 10, TimeUnit.SECONDS) }
+            .onFailure { Log.w(TAG, "beeld niet naar horloge: ${it.message}") }
+    }
+
+    private fun snapshot(cam: Cam): ByteArray? {
+        val req = Request.Builder()
+            .url("${cam.url}/api/camera_proxy/${cam.camera}")
+            .header("Authorization", "Bearer ${cam.token}")
+            .build()
+        val full = http.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) return null
+            res.body?.byteStream()?.use { BitmapFactory.decodeStream(it) }
+        } ?: return null
+        var square = cropSquare(full, cam.crop, SIZE)
+        if (crying) square = withCryRing(square)
+        return ByteArrayOutputStream().also { square.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+    }
+
+    private fun alertCry() {
+        val now = System.currentTimeMillis()
+        if (now - lastCryAlert < CRY_ALERT_GAP_MS) return
+        lastCryAlert = now
+        // Horloge laten trillen.
+        runCatching {
+            val nodes = Tasks.await(Wearable.getNodeClient(app).connectedNodes, 5, TimeUnit.SECONDS)
+            for (n in nodes) Wearable.getMessageClient(app).sendMessage(n.id, CRY_PATH, ByteArray(0))
+        }.onFailure { Log.w(TAG, "horloge niet bereikt: ${it.message}") }
+        // Melding op de telefoon zelf (niet doorgestuurd: het horloge trilt al).
+        val nm = app.getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) return
+        nm.createNotificationChannel(
+            NotificationChannel("huilen", "Baby huilt", NotificationManager.IMPORTANCE_HIGH),
+        )
+        val open = PendingIntent.getActivity(
+            app, 1, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        nm.notify(
+            2,
+            Notification.Builder(app, "huilen")
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("De baby huilt")
+                .setContentText("Gemeld door de babycamera")
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .setLocalOnly(true)
+                .build(),
+        )
+    }
+
+    private fun withCryRing(src: Bitmap): Bitmap {
+        val out = src.copy(Bitmap.Config.ARGB_8888, true)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 18f
+            color = Color.parseColor("#FFFF5A5A")
+        }
+        Canvas(out).drawCircle(SIZE / 2f, SIZE / 2f, SIZE / 2f - 9f, paint)
+        return out
+    }
+
+    /** Zelfde uitsnede als op het horloge: vierkant rond het midden van de crop. */
+    private fun cropSquare(src: Bitmap, crop: FloatArray, size: Int): Bitmap {
+        val (fx, fy, fw, fh) = crop.toList()
+        val cx = (fx + fw / 2) * src.width
+        val cy = (fy + fh / 2) * src.height
+        val side = maxOf(fw * src.width, fh * src.height)
+            .coerceAtMost(minOf(src.width, src.height).toFloat())
+        val left = (cx - side / 2).coerceIn(0f, src.width - side).toInt()
+        val top = (cy - side / 2).coerceIn(0f, src.height - side).toInt()
+        val square = Bitmap.createBitmap(src, left, top, side.toInt(), side.toInt())
+        return Bitmap.createScaledBitmap(square, size, size, true)
+    }
+}

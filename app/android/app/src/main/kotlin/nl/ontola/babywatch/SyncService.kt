@@ -44,6 +44,8 @@ class SyncService : Service() {
         } else {
             startForeground(ID, n)
         }
+        // Luistert naar beweging en huilen van de babycamera.
+        CameraEvents.start(this)
         return START_STICKY
     }
 

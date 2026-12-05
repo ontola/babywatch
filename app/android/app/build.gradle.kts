@@ -51,4 +51,6 @@ flutter {
 dependencies {
     // Wear Data Layer: stuurt de koppeling naar het horloge.
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
+    // Websocket naar Home Assistant voor de camerasensoren.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

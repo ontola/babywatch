@@ -90,7 +90,7 @@ class BabyTileService : TileService() {
 
     private suspend fun refreshCamera() {
         if (System.currentTimeMillis() - cameraAt < 60_000) return
-        val bmp = withContext(Dispatchers.IO) { CameraComplicationService.snapshot(applicationContext) } ?: return
+        val bmp = withContext(Dispatchers.IO) { CameraComplicationService.latest(applicationContext) } ?: return
         val small = Bitmap.createScaledBitmap(bmp, 200, 200, true)
         val out = ByteArrayOutputStream()
         small.compress(Bitmap.CompressFormat.JPEG, 80, out)

@@ -56,6 +56,18 @@ object Channels {
                     }.getOrElse { mapOf("watches" to emptyList<String>(), "installed" to emptyList<String>()) }
                     main.post { result.success(status) }
                 }.start()
+                // Camera-instellingen voor de gebeurtenissen (CameraEvents).
+                "cameraConfig" -> {
+                    CameraEvents.configure(
+                        ctx,
+                        call.argument<String>("haUrl"),
+                        call.argument<String>("haToken"),
+                        call.argument<String>("cameraEntity"),
+                        call.argument<String>("cryEntity"),
+                        call.argument<List<Number>>("crop"),
+                    )
+                    result.success(true)
+                }
                 // Echt gezin geopend: blijf op de achtergrond syncen.
                 "keepSyncing" -> {
                     runCatching { SyncService.start(ctx) }

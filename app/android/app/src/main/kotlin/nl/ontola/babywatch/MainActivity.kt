@@ -12,6 +12,13 @@ class MainActivity : FlutterActivity() {
             intent = android.content.Intent(this, MainActivity::class.java)
         }
         super.onCreate(savedInstanceState)
+        // Met een camera erbij mag Babywatch melden dat de baby huilt.
+        val camera = getSharedPreferences("babywatch_camera", MODE_PRIVATE).getString("camera", "").orEmpty()
+        if (android.os.Build.VERSION.SDK_INT >= 33 && camera.isNotEmpty() &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

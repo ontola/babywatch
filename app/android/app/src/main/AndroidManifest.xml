@@ -6,6 +6,8 @@
     <!-- Achtergrond-sync met het horloge (SyncService). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Melding als de baby huilt. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:label="Babywatch"
         android:name="${applicationName}"
