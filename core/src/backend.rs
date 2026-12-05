@@ -420,7 +420,7 @@ impl BabyNode {
                     (URL_SHORTNAME.into(), PropValue::String(ONTOLOGY_SHORTNAME.into())),
                     (
                         URL_DESCRIPTION.into(),
-                        PropValue::Markdown("Babytracking: voedingen, slaap, luiers en de babycamera.".into()),
+                        PropValue::Markdown("Babytracking: eten, slapen, luiers en de babycamera.".into()),
                     ),
                 ])
                 .await?,

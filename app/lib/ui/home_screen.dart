@@ -137,8 +137,8 @@ class _EventTile extends StatelessWidget {
     String t(DateTime d) =>
         '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
     final (icon, color, label) = switch (e.kind) {
-      'feed' => (BabyGlyph.bottle, BabyColors.feed, 'Gegeten'),
-      'sleep' => (BabyGlyph.moon, BabyColors.sleep, 'Slaap'),
+      'feed' => (BabyGlyph.bottle, BabyColors.feed, 'Eten'),
+      'sleep' => (BabyGlyph.moon, BabyColors.sleep, 'Slapen'),
       _ => (BabyGlyph.diaper, BabyColors.diaper, 'Luier'),
     };
     final end = e.endMs;

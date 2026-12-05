@@ -215,7 +215,7 @@ pub fn button_faces(status: &BabyStatus, now_ms: Millis) -> Vec<ButtonFace> {
             ButtonFace {
                 button: SmartButton::Sleep,
                 icon: "moon".into(),
-                description: format!("Slaapt al {t}. Tik als hij wakker is."),
+                description: format!("Slapen: al {t}. Tik als hij wakker is."),
                 elapsed: t,
             }
         }
@@ -224,7 +224,7 @@ pub fn button_faces(status: &BabyStatus, now_ms: Millis) -> Vec<ButtonFace> {
             ButtonFace {
                 button: SmartButton::Sleep,
                 icon: "sun".into(),
-                description: format!("Wakker sinds {t}. Tik als hij gaat slapen."),
+                description: format!("Wakker: al {t}. Tik bij slapen."),
                 elapsed: t,
             }
         }
@@ -233,14 +233,14 @@ pub fn button_faces(status: &BabyStatus, now_ms: Millis) -> Vec<ButtonFace> {
         ButtonFace {
             button: SmartButton::Feed,
             icon: "bottle".into(),
-            description: format!("Gegeten {feed} geleden. Tik als hij nu heeft gegeten."),
+            description: format!("Eten: {feed} geleden. Tik bij eten."),
             elapsed: feed,
         },
         sleep_face,
         ButtonFace {
             button: SmartButton::Diaper,
             icon: "diaper".into(),
-            description: format!("Luier {diaper} geleden. Tik bij een verschoning."),
+            description: format!("Luier: {diaper} geleden. Tik bij een luier."),
             elapsed: diaper,
         },
     ]

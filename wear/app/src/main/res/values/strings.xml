@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Babywatch</string>
-    <string name="feed">Gegeten</string>
-    <string name="sleep">Slaap</string>
+    <string name="feed">Eten</string>
+    <string name="sleep">Slapen</string>
     <string name="diaper">Luier</string>
     <string name="camera">Babycamera</string>
-    <string name="not_set_up">Open Babywatch op je telefoon en tik op Horloge koppelen.</string>
+    <string name="not_set_up">Open Babywatch op je telefoon, dan koppelt het horloge vanzelf.</string>
     <string name="no_data">Verbinden met je telefoon…</string>
     <string name="phone_connected">Verbonden met telefoon</string>
     <string name="phone_searching">Zoekt telefoon…</string>

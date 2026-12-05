@@ -135,8 +135,8 @@ class _EditTimesState extends State<_EditTimes> {
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (widget.event.kind) {
-      'feed' => ('Voeding', BabyColors.feed),
-      'sleep' => ('Slaapje', BabyColors.sleep),
+      'feed' => ('Eten', BabyColors.feed),
+      'sleep' => ('Slapen', BabyColors.sleep),
       _ => ('Luier', BabyColors.diaper),
     };
     const itemExtent = 48.0;

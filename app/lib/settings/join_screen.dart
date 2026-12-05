@@ -54,7 +54,7 @@ class _JoinScreenState extends State<JoinScreen> {
             textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         const Text(
-          'Daarna zie je op deze telefoon (en je horloge) dezelfde voedingen, slaapjes en luiers. '
+          'Daarna zie je op deze telefoon (en je horloge) alles over eten, slapen en luiers. '
           'Houd de telefoon van wie je uitnodigde even in de buurt en online.',
           textAlign: TextAlign.center,
         ),
