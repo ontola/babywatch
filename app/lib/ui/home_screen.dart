@@ -7,7 +7,6 @@ import '../state.dart';
 import 'baby_icons.dart';
 import 'day_strip.dart';
 import 'edit_times.dart';
-import 'smart_button.dart';
 import 'theme.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -61,21 +60,7 @@ class HomeScreen extends StatelessWidget {
                       if (state.error != null) _Banner(state.error!),
                       CameraCard(state: state),
                       if (!watchLinked) _WatchCard(state),
-                      Row(children: [
-                        for (final f in d.faces)
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              child: SmartButton(
-                                face: f,
-                                busy: state.busy,
-                                onPressed: () => state.press(f.button),
-                              ),
-                            ),
-                          ),
-                      ]),
-                      const SizedBox(height: 20),
-                      TrackCards(d: d, hidden: state.hidden),
+                      TrackCards(d: d, hidden: state.hidden, busy: state.busy, onPress: state.press),
                       const SizedBox(height: 24),
                       Text('Vandaag',
                           style: Theme.of(context).textTheme.titleMedium),

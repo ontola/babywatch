@@ -16,7 +16,9 @@ class TrackCard extends StatelessWidget {
     required this.label,
     required this.color,
     required this.status,
-    required this.detail,
+    required this.face,
+    required this.onPressed,
+    required this.busy,
     required this.events,
     required this.hidden,
     required this.calmMinutes,
@@ -27,7 +29,9 @@ class TrackCard extends StatelessWidget {
   final String label;
   final Color color;
   final String status;
-  final String detail;
+  final FaceDto? face;
+  final VoidCallback? onPressed;
+  final bool busy;
   final List<EventDto> events;
   final Set<String> hidden;
 
@@ -85,32 +89,55 @@ class TrackCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final bg = Color.alphaBlend(color.withValues(alpha: 0.16), BabyColors.card);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            BabyIcon(BabyIcon.forName(kind), size: 18, color: color),
-            const SizedBox(width: 8),
-            Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            const Spacer(),
-            Text(status, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
-          ]),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 14,
-            child: CustomPaint(size: Size.infinite, painter: _DotsPainter(_values(nowMs), color)),
+        padding: const EdgeInsets.all(12),
+        child: Row(children: [
+          // Icoon plus tijd sinds de laatste keer; tikken logt meteen.
+          Semantics(
+            button: true,
+            label: face?.description ?? label,
+            excludeSemantics: true,
+            child: Material(
+              color: bg,
+              borderRadius: BorderRadius.circular(20),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: busy ? null : onPressed,
+                child: SizedBox(
+                  width: 84,
+                  height: 84,
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    BabyIcon(BabyIcon.forName(face?.icon ?? kind), color: color, size: 26),
+                    const SizedBox(height: 4),
+                    Text(face?.elapsed ?? '--',
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        )),
+                  ]),
+                ),
+              ),
+            ),
           ),
-          const SizedBox(height: 4),
-          const Row(children: [
-            Text('24u geleden', style: TextStyle(fontSize: 10, color: BabyColors.muted)),
-            Spacer(),
-            Text('nu', style: TextStyle(fontSize: 10, color: BabyColors.muted)),
-          ]),
-          if (detail.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(detail, style: const TextStyle(fontSize: 12, color: BabyColors.muted)),
-          ],
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                const Spacer(),
+                Text(status, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600)),
+              ]),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 14,
+                child: CustomPaint(size: Size.infinite, painter: _DotsPainter(_values(nowMs), color)),
+              ),
+            ]),
+          ),
         ]),
       ),
     );
@@ -148,74 +175,60 @@ class _DotsPainter extends CustomPainter {
   bool shouldRepaint(_DotsPainter old) => true;
 }
 
-String _hm(int minutes) => '${minutes ~/ 60}u${(minutes % 60).toString().padLeft(2, '0')}';
-
 /// De drie kaarten onder elkaar, gevuld uit het dashboard.
 class TrackCards extends StatelessWidget {
-  const TrackCards({super.key, required this.d, required this.hidden});
+  const TrackCards({super.key, required this.d, required this.hidden, required this.busy, required this.onPress});
 
   final Dashboard d;
   final Set<String> hidden;
+  final bool busy;
+  final void Function(Button) onPress;
 
   static const diaperCalm = 90;
   static const diaperDue = 210;
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    String needDetail(NeedDto n) =>
-        [NeedMeter.dueText(n, now), 'elke ~${n.expectedMinutes} min'].where((s) => s.isNotEmpty).join(' · ');
     int calm(NeedDto n) => (n.expectedMinutes.toInt() * 0.6).round();
     int due(NeedDto n) => n.expectedMinutes.toInt() + 1;
+    FaceDto? face(Button b) {
+      for (final f in d.faces) {
+        if (f.button == b) return f;
+      }
+      return null;
+    }
 
     final diaperAgo = d.diaperAgoMinutes?.toInt();
     final diaperStatus = diaperAgo == null
-        ? 'Nog niets gelogd'
+        ? ''
         : diaperAgo >= diaperDue
             ? 'Nu'
             : diaperAgo >= diaperCalm
                 ? 'Binnenkort'
                 : 'Rustig';
+    String need(NeedDto n) => n.level == Level.unknown ? '' : NeedMeter.levelText(n);
+
+    Widget card(String kind, String label, Color color, String status, Button b, int calmM, int dueM) =>
+        TrackCard(
+          kind: kind,
+          label: label,
+          color: color,
+          status: status,
+          face: face(b),
+          busy: busy,
+          onPressed: () => onPress(b),
+          events: d.events,
+          hidden: hidden,
+          calmMinutes: calmM,
+          dueMinutes: dueM,
+        );
 
     return Column(children: [
-      TrackCard(
-        kind: 'feed',
-        label: 'Voeding',
-        color: BabyColors.feed,
-        status: NeedMeter.levelText(d.feed),
-        detail: needDetail(d.feed),
-        events: d.events,
-        hidden: hidden,
-        calmMinutes: calm(d.feed),
-        dueMinutes: due(d.feed),
-      ),
-      const SizedBox(height: 12),
-      TrackCard(
-        kind: 'sleep',
-        label: 'Slaap',
-        color: BabyColors.sleep,
-        status: NeedMeter.levelText(d.sleep),
-        detail: [
-          NeedMeter.dueText(d.sleep, now),
-          '${_hm(d.sleptLast24HMinutes.toInt())} geslapen in 24 uur',
-        ].where((s) => s.isNotEmpty).join(' · '),
-        events: d.events,
-        hidden: hidden,
-        calmMinutes: calm(d.sleep),
-        dueMinutes: due(d.sleep),
-      ),
-      const SizedBox(height: 12),
-      TrackCard(
-        kind: 'diaper',
-        label: 'Luier',
-        color: BabyColors.diaper,
-        status: diaperStatus,
-        detail: diaperAgo == null ? '' : '${_hm(diaperAgo)} geleden verschoond',
-        events: d.events,
-        hidden: hidden,
-        calmMinutes: diaperCalm,
-        dueMinutes: diaperDue,
-      ),
+      card('feed', 'Eten', BabyColors.feed, need(d.feed), Button.feed, calm(d.feed), due(d.feed)),
+      const SizedBox(height: 10),
+      card('diaper', 'Luier', BabyColors.diaper, diaperStatus, Button.diaper, diaperCalm, diaperDue),
+      const SizedBox(height: 10),
+      card('sleep', 'Slapen', BabyColors.sleep, need(d.sleep), Button.sleep, calm(d.sleep), due(d.sleep)),
     ]);
   }
 }
