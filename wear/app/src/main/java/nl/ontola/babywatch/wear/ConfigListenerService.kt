@@ -15,7 +15,7 @@ class ConfigListenerService : WearableListenerService() {
             if (event.type != DataEvent.TYPE_CHANGED) continue
             if (event.dataItem.uri.path != PATH) continue
             val map = DataMapItem.fromDataItem(event.dataItem).dataMap
-            val store = ConfigStore(this)
+            val store = ConfigStore.of(this)
             store.configJson = map.getString("config")
             store.secret = map.getString("secret")
             store.birthMs = map.getLong("birthMs", -1).takeIf { it >= 0 }

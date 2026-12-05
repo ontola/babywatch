@@ -7,12 +7,24 @@ import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import uniffi.babywatch_core.WatchButton
 import uniffi.babywatch_core.WatchCore
 import uniffi.babywatch_core.WatchDashboard
 
 /** Configuratie die de telefoon via de Data Layer stuurt. De secret staat versleuteld. */
-class ConfigStore(context: Context) {
+class ConfigStore private constructor(context: Context) {
+    companion object {
+        @Volatile private var instance: ConfigStore? = null
+
+        /** Eén keer openen: de Keystore is traag en een tik mag niet haperen. */
+        fun of(context: Context): ConfigStore =
+            instance ?: synchronized(this) {
+                instance ?: ConfigStore(context.applicationContext).also { instance = it }
+            }
+    }
+
     private val prefs = EncryptedSharedPreferences.create(
         context,
         "babywatch",
@@ -94,7 +106,7 @@ object Core {
 
     private suspend fun get(context: Context): WatchCore? {
         core?.let { return it }
-        val store = ConfigStore(context)
+        val store = withContext(Dispatchers.IO) { ConfigStore.of(context) }
         if (!store.isSetUp) return null
         // Eigen lokale Atomic-store op het horloge; synct peer-to-peer met de telefoon.
         val dataDir = context.filesDir.resolve("atomic").absolutePath

@@ -31,9 +31,10 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         if (request.complicationType != ComplicationType.PHOTO_IMAGE) return null
-        val store = ConfigStore(this)
-        if (!store.hasCamera) return null
-        val bitmap = withContext(Dispatchers.IO) { snapshot(this@CameraComplicationService) } ?: return null
+        val bitmap = withContext(Dispatchers.IO) {
+            if (!ConfigStore.of(this@CameraComplicationService).hasCamera) null
+            else snapshot(this@CameraComplicationService)
+        } ?: return null
         return PhotoImageComplicationData.Builder(
             Icon.createWithBitmap(bitmap),
             PlainComplicationText.Builder("Babycamera").build(),
@@ -49,7 +50,7 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
 
         /** Vierkante, ingezoomde snapshot (met rode rand als de baby huilt), of null. */
         fun snapshot(context: Context): Bitmap? {
-            val store = ConfigStore(context)
+            val store = ConfigStore.of(context)
             if (!store.hasCamera) return null
             return runCatching { fetch(store) }
                 .onFailure { android.util.Log.w(TAG, "snapshot mislukt via ${store.haUrl}", it) }

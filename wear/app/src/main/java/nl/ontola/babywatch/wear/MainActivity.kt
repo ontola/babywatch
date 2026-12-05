@@ -86,7 +86,7 @@ class MainActivity : Activity() {
     }
 
     private suspend fun refresh() {
-        if (!ConfigStore(applicationContext).isSetUp) {
+        if (!ConfigStore.of(applicationContext).isSetUp) {
             title.text = getString(R.string.not_linked)
             detail.text = getString(R.string.not_set_up)
             return
