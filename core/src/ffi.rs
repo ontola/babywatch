@@ -72,6 +72,9 @@ fn level(l: NeedLevel) -> WatchLevel {
     }
 }
 
+/// De kern van dit proces, zodra die draait.
+static CORE: Mutex<Option<Arc<WatchCore>>> = Mutex::const_new(None);
+
 struct Inner {
     backend: BabyNode,
     events: Vec<BabyEvent>,
@@ -95,17 +98,47 @@ impl WatchCore {
         agent_secret: String,
         birth_ms: Option<i64>,
     ) -> Result<Arc<Self>, WatchError> {
-        let config: Config = serde_json::from_str(&config_json).map_err(fail)?;
-        let backend = BabyNode::open(std::path::Path::new(&data_dir), &agent_secret, config)
-            .await
-            .map_err(fail)?;
-        p2p::start(&backend, "Horloge").await.map_err(fail)?;
-        p2p::sync_now(&backend).await;
-        let events = backend.recent_events(300).await.map_err(fail)?;
-        Ok(Arc::new(WatchCore {
-            inner: Mutex::new(Inner { backend, events }),
-            birth_ms,
-        }))
+        // Eén kern per proces: de store en de Iroh-node blijven open zodra ze
+        // gestart zijn. Een tweede `connect` (na een herstart van de service,
+        // of een afgebroken eerste poging) krijgt dezelfde kern terug, anders
+        // botst hij op "store is already open". De start loopt als eigen taak,
+        // zodat een geannuleerde aanroeper hem niet halverwege afbreekt.
+        let task = tokio::spawn(async move {
+            let mut slot = CORE.lock().await;
+            let config: Config = serde_json::from_str(&config_json).map_err(fail)?;
+            if let Some(core) = slot.as_ref() {
+                let mut inner = core.inner.lock().await;
+                for p in &config.peers {
+                    if !inner.backend.config.peers.contains(p) {
+                        atomic_lib::sync::peer::add_known_peer_for_drive(
+                            inner.backend.db(),
+                            p,
+                            "",
+                            &inner.backend.config.drive,
+                        );
+                        inner.backend.config.peers.push(p.clone());
+                    }
+                }
+                p2p::sync_now(&inner.backend).await;
+                inner.events = inner.backend.recent_events(300).await.map_err(fail)?;
+                return Ok(core.clone());
+            }
+            let backend = BabyNode::open(std::path::Path::new(&data_dir), &agent_secret, config)
+                .await
+                .map_err(fail)?;
+            p2p::start(&backend, "Horloge").await.map_err(fail)?;
+            let core = Arc::new(WatchCore {
+                inner: Mutex::new(Inner { backend, events: Vec::new() }),
+                birth_ms,
+            });
+            *slot = Some(core.clone());
+            let mut inner = core.inner.lock().await;
+            p2p::sync_now(&inner.backend).await;
+            inner.events = inner.backend.recent_events(300).await.map_err(fail)?;
+            drop(inner);
+            Ok(core)
+        });
+        task.await.map_err(fail)?
     }
 
     /// Leest de lokale store opnieuw; wat andere apparaten loggen komt daar

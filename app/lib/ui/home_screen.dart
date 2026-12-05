@@ -78,27 +78,17 @@ class HomeScreen extends StatelessWidget {
 
 String hm(int minutes) => '${minutes ~/ 60}u${(minutes % 60).toString().padLeft(2, '0')}';
 
-/// Eén regel in de tijdlijn. Wegswipen verwijdert hem meteen; een melding
-/// biedt "Ongedaan maken" voor als het per ongeluk was.
+/// Eén regel in de tijdlijn. Wegswipen verwijdert hem meteen; een klein
+/// knopje rechtsonder maakt het even ongedaan.
 class _EventTile extends StatelessWidget {
   const _EventTile(this.e, this.state);
   final EventDto e;
   final BabyState state;
 
   Future<void> _deleted(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final overlay = Overlay.of(context);
     if (!await state.delete(e.id)) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: const Text('Entry verwijderd'),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 5),
-        action: SnackBarAction(
-          label: 'Ongedaan maken',
-          onPressed: () => state.restore(e.id),
-        ),
-      ));
+    _UndoButton.show(overlay, () => state.restore(e.id));
   }
 
   @override
@@ -204,5 +194,40 @@ class _Banner extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: Text(text, style: const TextStyle(color: BabyColors.muted)),
     );
+  }
+}
+
+/// Klein ongedaan-maken-knopje rechtsonder, twee seconden zichtbaar.
+class _UndoButton {
+  static OverlayEntry? _current;
+
+  static void show(OverlayState overlay, VoidCallback onUndo) {
+    _current?.remove();
+    late final OverlayEntry entry;
+    void close() {
+      if (_current == entry) _current = null;
+      if (entry.mounted) entry.remove();
+    }
+
+    entry = OverlayEntry(
+      builder: (context) => Positioned(
+        right: 16,
+        bottom: MediaQuery.of(context).viewPadding.bottom + 16,
+        child: FloatingActionButton.small(
+          heroTag: null,
+          tooltip: 'Ongedaan maken',
+          backgroundColor: const Color(0xFF2A2E36),
+          foregroundColor: Colors.white,
+          onPressed: () {
+            onUndo();
+            close();
+          },
+          child: const Icon(Icons.undo),
+        ),
+      ),
+    );
+    _current = entry;
+    overlay.insert(entry);
+    Future.delayed(const Duration(milliseconds: 2500), close);
   }
 }

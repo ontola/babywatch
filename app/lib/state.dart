@@ -94,6 +94,7 @@ class BabyState extends ChangeNotifier {
 
   Future<void> connect() async {
     error = null;
+    debugPrint('BabywatchState: connect hasAtomic=${settings.hasAtomic} dir=${await dataDir()}');
     if (settings.hasAtomic) {
       try {
         _client = await BabyClient.open(
@@ -102,7 +103,9 @@ class BabyState extends ChangeNotifier {
           agentSecret: settings.agentSecret!,
           birthMs: settings.birthMs,
         );
+        debugPrint('BabywatchState: opened, node ${_client?.nodeId()}');
       } catch (e) {
+        debugPrint('BabywatchState: open failed: $e');
         error = 'Lokale opslag niet te openen: $e';
         _client = BabyClient.demo(nowMs: nowMs());
       }

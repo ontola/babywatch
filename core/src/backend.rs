@@ -136,9 +136,19 @@ fn to_value(v: PropValue) -> Value {
 
 /// Opent (of maakt) de lokale database in `dir`.
 pub async fn open_db(dir: &Path) -> Result<Db> {
+    // Eén handle per store per proces: een tweede open (hot restart van de
+    // app, of een herstarte service op het horloge) krijgt dezelfde Db terug
+    // in plaats van "already open in this process".
+    static OPEN: tokio::sync::Mutex<Vec<(std::path::PathBuf, Db)>> = tokio::sync::Mutex::const_new(Vec::new());
+    let mut open = OPEN.lock().await;
+    if let Some((_, db)) = open.iter().find(|(d, _)| d == dir) {
+        return Ok(db.clone());
+    }
     let uploads = dir.join("uploads");
     std::fs::create_dir_all(&uploads).map_err(|e| e.to_string())?;
-    Ok(Db::init_redb_file(dir, None, &uploads).await?)
+    let db = Db::init_redb_file(dir, None, &uploads).await?;
+    open.push((dir.to_path_buf(), db.clone()));
+    Ok(db)
 }
 
 /// Eén apparaat: lokale store plus de babyconfiguratie.

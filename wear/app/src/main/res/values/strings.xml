@@ -7,6 +7,10 @@
     <string name="camera">Babycamera</string>
     <string name="not_set_up">Open Babywatch op je telefoon en tik op Horloge koppelen.</string>
     <string name="no_data">Verbinden met je telefoon…</string>
-    <string name="phone_connected">verbonden met telefoon</string>
-    <string name="phone_searching">zoekt telefoon…</string>
+    <string name="phone_connected">Verbonden met telefoon</string>
+    <string name="phone_searching">Zoekt telefoon…</string>
+    <string name="not_linked">Nog niet gekoppeld</string>
+    <string name="sync_error">Sync lukt niet</string>
+    <string name="synced_ok">Gegevens zijn bijgewerkt</string>
+    <string name="pick_face">Houd je wijzerplaat ingedrukt en kies Babywatch.</string>
 </resources>
