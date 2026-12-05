@@ -67,10 +67,10 @@
                             <Ellipse x="0" y="0" width="100" height="100">
                                 <Fill color="#fff5a04a" />
                             </Ellipse>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="360">
                                 <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
                             </Arc>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="0">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="0">
                                 <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
                                 <Stroke color="#ffffffff" thickness="6" cap="ROUND" />
                             </Arc>
@@ -91,10 +91,10 @@
                             <Ellipse x="0" y="0" width="100" height="100">
                                 <Fill color="#e63a2610" />
                             </Ellipse>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="360">
                                 <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
                             </Arc>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="0">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="0">
                                 <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
                                 <Stroke color="#fff5a04a" thickness="6" cap="ROUND" />
                             </Arc>
@@ -118,7 +118,7 @@
                             <Ellipse x="0" y="0" width="100" height="100">
                                 <Fill color="#e63a2610" />
                             </Ellipse>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="360">
                                 <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
                             </Arc>
                         </PartDraw>
@@ -154,10 +154,10 @@
                             <Ellipse x="0" y="0" width="100" height="100">
                                 <Fill color="#ff7aa7ff" />
                             </Ellipse>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="360">
                                 <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
                             </Arc>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="0">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="0">
                                 <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
                                 <Stroke color="#ffffffff" thickness="6" cap="ROUND" />
                             </Arc>
@@ -178,10 +178,10 @@
                             <Ellipse x="0" y="0" width="100" height="100">
                                 <Fill color="#e617233d" />
                             </Ellipse>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="360">
                                 <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
                             </Arc>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="0">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="0">
                                 <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
                                 <Stroke color="#ff7aa7ff" thickness="6" cap="ROUND" />
                             </Arc>
@@ -205,7 +205,7 @@
                             <Ellipse x="0" y="0" width="100" height="100">
                                 <Fill color="#e617233d" />
                             </Ellipse>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="360">
                                 <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
                             </Arc>
                         </PartDraw>
@@ -241,10 +241,10 @@
                             <Ellipse x="0" y="0" width="100" height="100">
                                 <Fill color="#ff4fd1c5" />
                             </Ellipse>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="360">
                                 <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
                             </Arc>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="0">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="0">
                                 <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
                                 <Stroke color="#ffffffff" thickness="6" cap="ROUND" />
                             </Arc>
@@ -265,10 +265,10 @@
                             <Ellipse x="0" y="0" width="100" height="100">
                                 <Fill color="#e60f2a27" />
                             </Ellipse>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="360">
                                 <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
                             </Arc>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="0">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="0">
                                 <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
                                 <Stroke color="#ff4fd1c5" thickness="6" cap="ROUND" />
                             </Arc>
@@ -292,7 +292,7 @@
                             <Ellipse x="0" y="0" width="100" height="100">
                                 <Fill color="#e60f2a27" />
                             </Ellipse>
-                            <Arc centerX="50" centerY="50" width="92" height="92" startAngle="0" endAngle="360">
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="360">
                                 <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
                             </Arc>
                         </PartDraw>

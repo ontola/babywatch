@@ -3,6 +3,8 @@
 
 use babywatch_core::backend::{p2p, BabyNode, Config, Invite};
 use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use babywatch_core::needs::{Basis, Need, NeedLevel};
 use babywatch_core::{
     apply, button_faces, derive_status, insights, press, BabyEvent, ButtonAction, EventKind,
@@ -165,11 +167,9 @@ pub struct BabyInfo {
     pub birth_ms: Option<i64>,
 }
 
-/// Houdt de events van één baby bij. De data staat in een lokale Atomic-store
-/// op dit apparaat en synct peer-to-peer met de andere apparaten van het gezin.
-#[frb(opaque)]
-pub struct BabyClient {
-    backend: Option<BabyNode>,
+/// Wat de app op het scherm zet. Staat los van de opslag en wordt nooit
+/// vastgehouden over netwerk- of schijfwerk heen: het scherm wacht nooit.
+struct Local {
     events: Vec<BabyEvent>,
     birth_ms: Option<i64>,
     /// Alleen direct na aanmaken of uitnodiging aannemen: de nieuwe agent-secret,
@@ -179,14 +179,51 @@ pub struct BabyClient {
     removed: Vec<BabyEvent>,
 }
 
+/// Houdt de events van één baby bij. De data staat in een lokale Atomic-store
+/// op dit apparaat en synct peer-to-peer met de andere apparaten van het gezin.
+///
+/// Alle methodes nemen `&self`: de brug houdt dan nooit een schrijfslot vast,
+/// dus een synchrone aanroep vanuit het scherm (zoals [`Self::dashboard`])
+/// kan nooit blijven hangen op een trage sync of opslag.
+#[frb(opaque)]
+pub struct BabyClient {
+    backend: Option<Arc<BabyNode>>,
+    local: Mutex<Local>,
+}
+
 fn err(e: impl ToString) -> String {
     e.to_string()
 }
 
+/// Opslagwerk mag nooit eindeloos duren; liever een foutmelding.
+async fn limit<T>(secs: u64, f: impl std::future::Future<Output = T>) -> Result<T, String> {
+    tokio::time::timeout(Duration::from_secs(secs), f)
+        .await
+        .map_err(|_| "duurde te lang".to_string())
+}
+
 impl BabyClient {
+    fn new(backend: Option<BabyNode>, events: Vec<BabyEvent>, birth_ms: Option<i64>, new_secret: Option<String>) -> Self {
+        BabyClient {
+            backend: backend.map(Arc::new),
+            local: Mutex::new(Local { events, birth_ms, new_secret, removed: vec![] }),
+        }
+    }
+
+    fn local(&self) -> std::sync::MutexGuard<'_, Local> {
+        self.local.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     async fn online(backend: BabyNode, birth_ms: Option<i64>, new_secret: Option<String>) -> Result<BabyClient, String> {
-        p2p::start(&backend, "Telefoon").await.map_err(err)?;
-        let mut client = BabyClient { backend: Some(backend), events: vec![], birth_ms, new_secret, removed: vec![] };
+        let client = BabyClient::new(Some(backend), vec![], birth_ms, new_secret);
+        // Iroh start op de achtergrond: zonder netwerk opent de app gewoon
+        // met wat er lokaal staat.
+        let node = client.backend.clone().unwrap();
+        tokio::spawn(async move {
+            if let Err(e) = p2p::start(&node, "Telefoon").await {
+                log::warn!("p2p start mislukt: {e}");
+            }
+        });
         client.refresh().await?;
         Ok(client)
     }
@@ -219,7 +256,8 @@ impl BabyClient {
         Self::online(node, birth_ms, Some(secret)).await
     }
 
-    /// Een apparaat dat al is ingericht.
+    /// Een apparaat dat al is ingericht. Opent alleen de lokale store; de
+    /// sync start daarna op de achtergrond.
     pub async fn open(
         data_dir: String,
         config_json: String,
@@ -227,14 +265,16 @@ impl BabyClient {
         birth_ms: Option<i64>,
     ) -> Result<BabyClient, String> {
         let config: Config = serde_json::from_str(&config_json).map_err(err)?;
-        let node = BabyNode::open(Path::new(&data_dir), &agent_secret, config).await.map_err(err)?;
+        let node = limit(15, BabyNode::open(Path::new(&data_dir), &agent_secret, config))
+            .await?
+            .map_err(err)?;
         Self::online(node, birth_ms, None).await
     }
 
     /// De agent-secret van een net aangemaakte ouder, één keer.
     #[frb(sync)]
-    pub fn take_new_secret(&mut self) -> Option<String> {
-        self.new_secret.take()
+    pub fn take_new_secret(&self) -> Option<String> {
+        self.local().new_secret.take()
     }
 
     /// De te bewaren config (drive, baby, ontologie, peers). Geen geheimen.
@@ -273,14 +313,6 @@ impl BabyClient {
         Ok(p2p::invite(b).map_err(err)?.to_link())
     }
 
-    /// Koppelt een ander apparaat (op node-ID) en synct meteen.
-    pub async fn pair(&mut self, node_id: String) -> Result<u32, String> {
-        let b = self.backend.as_mut().ok_or("demo-modus heeft geen gezin")?;
-        let n = p2p::pair(b, &node_id).await.map_err(err)?;
-        self.refresh().await?;
-        Ok(n as u32)
-    }
-
     /// Zonder gezin: alles blijft in het geheugen. Voor de eerste start en tests.
     #[frb(sync)]
     pub fn demo(now_ms: i64) -> BabyClient {
@@ -290,18 +322,17 @@ impl BabyClient {
             end_ms: e,
             ..BabyEvent::new(k, s)
         };
-        BabyClient {
-            backend: None,
-            new_secret: None,
-            removed: vec![],
-            birth_ms: Some(now_ms - 6 * 7 * 24 * 60 * MIN),
-            events: vec![
+        BabyClient::new(
+            None,
+            vec![
                 mk(EventKind::Feed, "f1", now_ms - 130 * MIN, Some(now_ms - 130 * MIN)),
                 mk(EventKind::Sleep, "s1", now_ms - 200 * MIN, Some(now_ms - 150 * MIN)),
                 mk(EventKind::Diaper, "d1", now_ms - 65 * MIN, Some(now_ms - 65 * MIN)),
                 mk(EventKind::Sleep, "s2", now_ms - 45 * MIN, None),
             ],
-        }
+            Some(now_ms - 6 * 7 * 24 * 60 * MIN),
+            None,
+        )
     }
 
     /// Een wachter op wijzigingen in de lokale store: eigen tikken, maar ook
@@ -313,36 +344,43 @@ impl BabyClient {
     }
 
     /// Naam en geboortedatum van de baby uit de gedeelde drive (leeg in demo).
-    pub async fn baby_info(&mut self) -> Option<BabyInfo> {
-        let b = self.backend.as_ref()?;
-        let (name, birth_ms) = b.baby_info().await.ok()?;
-        if self.birth_ms.is_none() {
-            self.birth_ms = birth_ms;
-        }
+    pub async fn baby_info(&self) -> Option<BabyInfo> {
+        let b = self.backend.clone()?;
+        let (name, birth_ms) = limit(3, b.baby_info()).await.ok()?.ok()?;
         Some(BabyInfo { name, birth_ms })
     }
 
-    /// Past naam en/of geboortedatum aan; synct naar de andere ouder.
-    pub async fn set_baby(&mut self, name: Option<String>, birth_ms: Option<i64>) -> Result<(), String> {
-        if birth_ms.is_some() {
-            self.birth_ms = birth_ms;
-        }
-        let Some(b) = &self.backend else { return Ok(()) };
-        b.set_baby(name.as_deref(), birth_ms).await.map_err(err)
+    /// Geboortedatum voor de richtwaarden (uit de drive of de instellingen).
+    #[frb(sync)]
+    pub fn set_birth_ms(&self, birth_ms: Option<i64>) {
+        self.local().birth_ms = birth_ms;
     }
 
-    pub async fn refresh(&mut self) -> Result<(), String> {
-        if let Some(b) = &self.backend {
-            self.events = b.recent_events(300).await.map_err(|e| e.to_string())?;
+    /// Past naam en/of geboortedatum aan; synct naar de andere ouder.
+    pub async fn set_baby(&self, name: Option<String>, birth_ms: Option<i64>) -> Result<(), String> {
+        if birth_ms.is_some() {
+            self.local().birth_ms = birth_ms;
         }
+        let Some(b) = self.backend.clone() else { return Ok(()) };
+        limit(5, b.set_baby(name.as_deref(), birth_ms)).await?.map_err(err)
+    }
+
+    /// Leest de events opnieuw uit de lokale store.
+    pub async fn refresh(&self) -> Result<(), String> {
+        let Some(b) = self.backend.clone() else { return Ok(()) };
+        let events = limit(10, b.recent_events(300)).await?.map_err(err)?;
+        self.local().events = events;
         Ok(())
     }
 
     #[frb(sync)]
     pub fn dashboard(&self, now_ms: i64) -> Dashboard {
-        let status = derive_status(&self.events);
-        let i = insights(&self.events, self.birth_ms, now_ms);
-        let mut events = self.events.clone();
+        let (mut events, birth_ms) = {
+            let l = self.local();
+            (l.events.clone(), l.birth_ms)
+        };
+        let status = derive_status(&events);
+        let i = insights(&events, birth_ms, now_ms);
         events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
         Dashboard {
             faces: button_faces(&status, now_ms)
@@ -376,82 +414,106 @@ impl BabyClient {
 
     /// Past de tijden van een event aan (tik op een regel in de tijdlijn).
     /// Voor voeding en luier is begin gelijk aan eind; geef dan `end_ms: None`
-    /// en het eind schuift mee.
-    pub async fn set_times(&mut self, id: String, start_ms: i64, end_ms: Option<i64>) -> Result<(), String> {
-        let Some(e) = self.events.iter_mut().find(|e| e.id == id) else { return Ok(()) };
-        let before = e.clone();
-        let instant = e.kind != EventKind::Sleep;
-        let end = if instant { Some(start_ms) } else { end_ms.or(e.end_ms) };
-        if let Some(end) = end {
-            if end < start_ms {
-                return Err("De eindtijd ligt voor de begintijd.".into());
-            }
-        }
-        e.start_ms = start_ms;
-        e.end_ms = end;
-        let send_end = if instant || end_ms.is_some() { end } else { None };
-        if let Some(b) = &self.backend {
-            if let Err(err) = b.set_times(&id, start_ms, send_end).await {
-                if let Some(e) = self.events.iter_mut().find(|e| e.id == id) {
-                    *e = before;
+    /// en het eind schuift mee. Het scherm ziet de nieuwe tijden meteen; lukt
+    /// opslaan niet, dan gaan ze terug.
+    pub async fn set_times(&self, id: String, start_ms: i64, end_ms: Option<i64>) -> Result<(), String> {
+        let (before, send_end) = {
+            let mut l = self.local();
+            let Some(e) = l.events.iter_mut().find(|e| e.id == id) else { return Ok(()) };
+            let before = e.clone();
+            let instant = e.kind != EventKind::Sleep;
+            let end = if instant { Some(start_ms) } else { end_ms.or(e.end_ms) };
+            if let Some(end) = end {
+                if end < start_ms {
+                    return Err("De eindtijd ligt voor de begintijd.".into());
                 }
-                return Err(err.to_string());
+            }
+            e.start_ms = start_ms;
+            e.end_ms = end;
+            l.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
+            (before, if instant || end_ms.is_some() { end } else { None })
+        };
+        let Some(b) = self.backend.clone() else { return Ok(()) };
+        let res = limit(10, b.set_times(&id, start_ms, send_end)).await.and_then(|r| r.map_err(err));
+        if res.is_err() {
+            let mut l = self.local();
+            if let Some(e) = l.events.iter_mut().find(|e| e.id == id) {
+                *e = before;
             }
         }
-        self.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
-        Ok(())
+        res
     }
 
     /// Verwijdert een event (één swipe). Gaat naar de prullenbak van de drive,
     /// zodat [`Self::restore`] het terug kan zetten.
-    pub async fn delete(&mut self, id: String) -> Result<(), String> {
-        let Some(pos) = self.events.iter().position(|e| e.id == id) else { return Ok(()) };
-        let event = self.events.remove(pos);
-        if let Some(b) = &self.backend {
-            if let Err(e) = b.delete_event(&id).await {
-                self.events.insert(pos, event);
-                return Err(e.to_string());
+    pub async fn delete(&self, id: String) -> Result<(), String> {
+        let event = {
+            let mut l = self.local();
+            let Some(pos) = l.events.iter().position(|e| e.id == id) else { return Ok(()) };
+            l.events.remove(pos)
+        };
+        if let Some(b) = self.backend.clone() {
+            let res = limit(10, b.delete_event(&id)).await.and_then(|r| r.map_err(err));
+            if let Err(e) = res {
+                let mut l = self.local();
+                l.events.push(event);
+                l.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
+                return Err(e);
             }
         }
-        self.removed.push(event);
+        self.local().removed.push(event);
         Ok(())
     }
 
     /// Ongedaan maken van [`Self::delete`].
-    pub async fn restore(&mut self, id: String) -> Result<(), String> {
-        let Some(pos) = self.removed.iter().position(|e| e.id == id) else { return Ok(()) };
-        let event = self.removed.remove(pos);
-        if let Some(b) = &self.backend {
-            b.restore_event(&id).await.map_err(err)?;
+    pub async fn restore(&self, id: String) -> Result<(), String> {
+        let event = {
+            let mut l = self.local();
+            let Some(pos) = l.removed.iter().position(|e| e.id == id) else { return Ok(()) };
+            l.removed.remove(pos)
+        };
+        if let Some(b) = self.backend.clone() {
+            let res = limit(10, b.restore_event(&id)).await.and_then(|r| r.map_err(err));
+            if let Err(e) = res {
+                self.local().removed.push(event);
+                return Err(e);
+            }
         }
-        self.events.push(event);
-        self.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
+        let mut l = self.local();
+        l.events.push(event);
+        l.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
         Ok(())
     }
 
-    /// Eén tik op een slimme knop. Schrijft naar de lokale store; de live-sync
-    /// brengt het naar de andere apparaten. Mislukt het, dan blijft alles zoals het was.
-    pub async fn press(&mut self, button: Button, now_ms: i64) -> Result<(), String> {
-        let action = press(button.into(), &derive_status(&self.events), now_ms);
-        let before = self.events.clone();
-        let mut local = action.clone();
-        if let ButtonAction::Create { event } = &mut local {
-            event.id = format!("local-{now_ms}");
-        }
-        apply(&mut self.events, &local);
-
-        let Some(backend) = &self.backend else { return Ok(()) };
-        match backend.perform(&action).await {
+    /// Eén tik op een slimme knop. Het scherm ziet hem meteen; daarna schrijft
+    /// hij naar de lokale store en brengt de live-sync hem naar de andere
+    /// apparaten. Mislukt het, dan gaat alles terug zoals het was.
+    pub async fn press(&self, button: Button, now_ms: i64) -> Result<(), String> {
+        let local_id = format!("local-{now_ms}");
+        let (action, before) = {
+            let mut l = self.local();
+            let action = press(button.into(), &derive_status(&l.events), now_ms);
+            let before = l.events.clone();
+            let mut local = action.clone();
+            if let ButtonAction::Create { event } = &mut local {
+                event.id = local_id.clone();
+            }
+            apply(&mut l.events, &local);
+            (action, before)
+        };
+        let Some(backend) = self.backend.clone() else { return Ok(()) };
+        match limit(10, backend.perform(&action)).await.and_then(|r| r.map_err(err)) {
             Ok(Some(subject)) => {
-                if let Some(e) = self.events.iter_mut().find(|e| e.id == format!("local-{now_ms}")) {
+                let mut l = self.local();
+                if let Some(e) = l.events.iter_mut().find(|e| e.id == local_id) {
                     e.id = subject;
                 }
                 Ok(())
             }
             Ok(None) => Ok(()),
-            Err(err) => {
-                self.events = before;
-                Err(err.to_string())
+            Err(e) => {
+                self.local().events = before;
+                Err(e)
             }
         }
     }

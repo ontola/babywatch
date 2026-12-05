@@ -75,21 +75,36 @@ object Channels {
                 }
             }
         }
+        BabyWidget.render(ctx)
+    }
+
+    fun unregister(ctx: Context) {
+        widget = null
+        BabyWidget.render(ctx)
     }
 
     /**
-     * Een tik op de widget naar Dart. Net na een koude start luistert Dart nog
-     * niet; probeer het dan even opnieuw.
+     * Een tik op de widget. Draait de app al, dan logt Dart hem stil op de
+     * achtergrond; anders opent de app en logt hij bij het starten.
      */
-    fun press(ctx: Context, button: String, attempt: Int = 0) {
-        BabyApp.engine(ctx)
-        val ch = widget ?: return
+    fun press(ctx: Context, button: String) {
+        val ch = widget
+        if (ch == null) {
+            open(ctx, button)
+            return
+        }
         ch.invokeMethod("press", button, object : MethodChannel.Result {
             override fun success(r: Any?) {}
-            override fun error(code: String, msg: String?, details: Any?) {}
-            override fun notImplemented() {
-                if (attempt < 30) main.postDelayed({ press(ctx, button, attempt + 1) }, 500)
-            }
+            override fun error(code: String, msg: String?, details: Any?) = open(ctx, button)
+            override fun notImplemented() = open(ctx, button)
         })
+    }
+
+    private fun open(ctx: Context, button: String) {
+        ctx.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("babywatch://press/$button"))
+                .setPackage(ctx.packageName)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
     }
 }

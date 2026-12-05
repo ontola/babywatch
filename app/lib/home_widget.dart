@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'src/rust/api/babywatch.dart';
@@ -43,7 +44,12 @@ class HomeWidget {
           'score': scores[b],
         },
     ];
-    final json = jsonEncode(buttons);
+    final String json;
+    try {
+      json = jsonEncode(buttons);
+    } catch (_) {
+      return;
+    }
     if (json == _last) return;
     _last = json;
     try {
@@ -52,6 +58,8 @@ class HomeWidget {
       // Geen widget-kant (oude build): niets aan de hand.
     } on MissingPluginException {
       // idem
+    } catch (e) {
+      debugPrint('widget: $e');
     }
   }
 }

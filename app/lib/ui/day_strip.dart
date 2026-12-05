@@ -339,7 +339,8 @@ class _RingPainter extends CustomPainter {
       Paint()..color = full ? color : Color.alphaBlend(color.withValues(alpha: 0.2), Colors.black),
     );
     final stroke = size.width * 0.06;
-    final rect = Rect.fromCircle(center: c, radius: r * 0.92);
+    // Ring precies tegen de buitenrand, zonder randje van de vulling erbuiten.
+    final rect = Rect.fromCircle(center: c, radius: r - stroke / 2);
     final ring = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke

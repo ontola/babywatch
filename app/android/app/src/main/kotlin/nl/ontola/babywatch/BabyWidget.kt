@@ -22,8 +22,6 @@ import org.json.JSONArray
  */
 class BabyWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        // Zorgt dat de engine draait, zodat de app de stand opnieuw stuurt.
-        BabyApp.engine(context)
         render(context)
     }
 
@@ -61,13 +59,22 @@ class BabyWidget : AppWidgetProvider() {
                     button(ctx, color, icon, o?.optString("text") ?: "--", o?.optDouble("score", 0.0) ?: 0.0),
                 )
                 views.setContentDescription(viewId, name)
-                val press = Intent(ctx, WidgetPressReceiver::class.java).putExtra("button", name)
-                views.setOnClickPendingIntent(
-                    viewId,
+                // App draait: stil loggen op de achtergrond. Anders opent de
+                // app en logt hij bij het starten.
+                val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                val pi = if (Channels.widget != null) {
                     PendingIntent.getBroadcast(
-                        ctx, i, press, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    ),
-                )
+                        ctx, i, Intent(ctx, WidgetPressReceiver::class.java).putExtra("button", name), flags,
+                    )
+                } else {
+                    PendingIntent.getActivity(
+                        ctx, i,
+                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse("babywatch://press/$name"))
+                            .setClass(ctx, MainActivity::class.java),
+                        flags,
+                    )
+                }
+                views.setOnClickPendingIntent(viewId, pi)
             }
             manager.updateAppWidget(ids, views)
         }
@@ -85,9 +92,11 @@ class BabyWidget : AppWidgetProvider() {
                     (Color.red(color) * 0.2).toInt(), (Color.green(color) * 0.2).toInt(), (Color.blue(color) * 0.2).toInt(),
                 )
             }
-            c.drawCircle(r, r, r, fill)
             val stroke = size * 0.06f
-            val ringR = r * 0.92f
+            val ringR = r - stroke / 2
+            // Ring precies tegen de buitenrand: geen dun randje van de vulling
+            // buiten de ring.
+            c.drawCircle(r, r, r, fill)
             val rect = RectF(r - ringR, r - ringR, r + ringR, r + ringR)
             val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE

@@ -7,7 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `atomic_lib_node_id`, `button`, `err`, `kind`, `level`, `need`, `online`
+// These functions are ignored because they are not marked as `pub`: `atomic_lib_node_id`, `button`, `err`, `kind`, `level`, `limit`, `local`, `need`, `new`, `online`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Local`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Is dit een uitnodigingslink? (Voor de deep link, zonder iets te starten.)
@@ -69,7 +70,8 @@ abstract class BabyClient implements RustOpaqueInterface {
   /// Het Iroh node-ID van deze telefoon, voor het horloge.
   String? nodeId();
 
-  /// Een apparaat dat al is ingericht.
+  /// Een apparaat dat al is ingericht. Opent alleen de lokale store; de
+  /// sync start daarna op de achtergrond.
   static Future<BabyClient> open({
     required String dataDir,
     required String configJson,
@@ -82,13 +84,12 @@ abstract class BabyClient implements RustOpaqueInterface {
     birthMs: birthMs,
   );
 
-  /// Koppelt een ander apparaat (op node-ID) en synct meteen.
-  Future<int> pair({required String nodeId});
-
-  /// Eén tik op een slimme knop. Schrijft naar de lokale store; de live-sync
-  /// brengt het naar de andere apparaten. Mislukt het, dan blijft alles zoals het was.
+  /// Eén tik op een slimme knop. Het scherm ziet hem meteen; daarna schrijft
+  /// hij naar de lokale store en brengt de live-sync hem naar de andere
+  /// apparaten. Mislukt het, dan gaat alles terug zoals het was.
   Future<void> press({required Button button, required PlatformInt64 nowMs});
 
+  /// Leest de events opnieuw uit de lokale store.
   Future<void> refresh();
 
   /// Ongedaan maken van [`Self::delete`].
@@ -97,9 +98,13 @@ abstract class BabyClient implements RustOpaqueInterface {
   /// Past naam en/of geboortedatum aan; synct naar de andere ouder.
   Future<void> setBaby({String? name, PlatformInt64? birthMs});
 
+  /// Geboortedatum voor de richtwaarden (uit de drive of de instellingen).
+  void setBirthMs({PlatformInt64? birthMs});
+
   /// Past de tijden van een event aan (tik op een regel in de tijdlijn).
   /// Voor voeding en luier is begin gelijk aan eind; geef dan `end_ms: None`
-  /// en het eind schuift mee.
+  /// en het eind schuift mee. Het scherm ziet de nieuwe tijden meteen; lukt
+  /// opslaan niet, dan gaan ze terug.
   Future<void> setTimes({
     required String id,
     required PlatformInt64 startMs,

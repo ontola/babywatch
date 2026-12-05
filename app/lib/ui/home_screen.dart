@@ -47,8 +47,10 @@ class HomeScreen extends StatelessWidget {
               ),
             ],
           ),
-          body: d == null
-              ? const Center(child: CircularProgressIndicator())
+          body: state.phase == StartPhase.failed
+              ? _StartFailed(state)
+              : d == null
+              ? const _Starting()
               : RefreshIndicator(
                   onRefresh: state.refresh,
                   child: ListView(
@@ -74,6 +76,44 @@ class HomeScreen extends StatelessWidget {
       },
     );
   }
+}
+
+/// Laadscherm tijdens het opstarten, zodat er nooit een leeg scherm staat.
+class _Starting extends StatelessWidget {
+  const _Starting();
+
+  @override
+  Widget build(BuildContext context) => const Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          CircularProgressIndicator(),
+          SizedBox(height: 16),
+          Text('Babywatch start op...', style: TextStyle(color: BabyColors.muted)),
+        ]),
+      );
+}
+
+/// Opstarten mislukt: zeg wat er mis ging en laat het opnieuw proberen.
+class _StartFailed extends StatelessWidget {
+  const _StartFailed(this.state);
+
+  final BabyState state;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.error_outline, size: 48, color: BabyColors.feed),
+            const SizedBox(height: 16),
+            const Text('Babywatch kon niet starten', style: TextStyle(fontSize: 18)),
+            const SizedBox(height: 8),
+            Text(state.startError ?? '', textAlign: TextAlign.center,
+                style: const TextStyle(color: BabyColors.muted)),
+            const SizedBox(height: 24),
+            FilledButton(onPressed: state.start, child: const Text('Opnieuw proberen')),
+          ]),
+        ),
+      );
 }
 
 String hm(int minutes) => '${minutes ~/ 60}u${(minutes % 60).toString().padLeft(2, '0')}';
@@ -145,22 +185,24 @@ class _TimeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Groot tikvlak (48 hoog) zonder Center of minHeight: binnen de trailing
+    // van een ListTile liep die layout vast en bleef het scherm leeg.
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48, minWidth: 56),
-        child: Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: const Color(0x14FFFFFF),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(text,
-                style: const TextStyle(
-                    color: Color(0xFFE6E8EC), fontFeatures: [FontFeature.tabularFigures()])),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: const Color(0x14FFFFFF),
+            borderRadius: BorderRadius.circular(8),
           ),
+          child: Text(text,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  color: Color(0xFFE6E8EC), fontFeatures: [FontFeature.tabularFigures()])),
         ),
       ),
     );

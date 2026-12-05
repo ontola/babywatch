@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/services.dart';
@@ -7,21 +8,48 @@ import 'package:material_ui/material_ui.dart';
 import 'home_widget.dart';
 import 'settings/join_screen.dart';
 import 'settings/settings.dart';
-import 'src/rust/api/babywatch.dart' show isInviteLink;
+import 'src/rust/api/babywatch.dart' show Button, isInviteLink;
 import 'src/rust/frb_generated.dart';
 import 'state.dart';
 import 'ui/home_screen.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
+  // Elke fout wordt gelogd en zichtbaar gemaakt; nooit een zwart scherm.
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    debugPrint('Onverwachte fout: $error $stack');
+    return true;
+  };
+  ErrorWidget.builder = (details) => Material(
+        color: BabyColors.surface,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text('Er ging iets mis bij het tekenen: ${details.exceptionAsString()}',
+                textAlign: TextAlign.center, style: const TextStyle(color: BabyColors.muted)),
+          ),
+        ),
+      );
   WidgetsFlutterBinding.ensureInitialized();
-  await RustLib.init();
-  final settings = await Settings.load();
-  final state = BabyState(settings);
-  await state.start();
-  HomeWidget.listen(state.press);
   SystemChrome.setSystemUIOverlayStyle(babySystemUi);
+  final BabyState state;
+  try {
+    await RustLib.init();
+    state = BabyState(await Settings.load());
+  } catch (e) {
+    runApp(MaterialApp(
+      theme: babywatchTheme(),
+      home: Scaffold(body: Center(child: Text('Babywatch kon niet starten: $e', textAlign: TextAlign.center))),
+    ));
+    return;
+  }
+  // Eerst het scherm (met laadscherm), dan pas de kern opstarten.
   runApp(BabywatchApp(state: state));
+  HomeWidget.listen(state.press);
+  await state.start();
 }
 
 class BabywatchApp extends StatefulWidget {
@@ -47,6 +75,13 @@ class _BabywatchAppState extends State<BabywatchApp> {
   }
 
   void _open(Uri uri) {
+    // Tik op de homescreenwidget terwijl de app niet draaide.
+    if (uri.scheme == 'babywatch' && uri.host == 'press') {
+      final name = uri.pathSegments.firstOrNull;
+      final b = Button.values.where((b) => b.name == name).firstOrNull;
+      if (b != null) widget.state.press(b);
+      return;
+    }
     final link = uri.toString();
     if (link == _handled || !isInviteLink(link: link)) return;
     _handled = link;

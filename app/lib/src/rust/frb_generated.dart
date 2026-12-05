@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => 321333344;
+  int get rustContentHash => -997848090;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -125,11 +125,6 @@ abstract class RustLibApi extends BaseApi {
     PlatformInt64? birthMs,
   });
 
-  Future<int> crateApiBabywatchBabyClientPair({
-    required BabyClient that,
-    required String nodeId,
-  });
-
   Future<void> crateApiBabywatchBabyClientPress({
     required BabyClient that,
     required Button button,
@@ -146,6 +141,11 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiBabywatchBabyClientSetBaby({
     required BabyClient that,
     String? name,
+    PlatformInt64? birthMs,
+  });
+
+  void crateApiBabywatchBabyClientSetBirthMs({
+    required BabyClient that,
     PlatformInt64? birthMs,
   });
 
@@ -276,7 +276,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
             that,
             serializer,
           );
@@ -415,7 +415,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
             that,
             serializer,
           );
@@ -564,44 +564,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<int> crateApiBabywatchBabyClientPair({
-    required BabyClient that,
-    required String nodeId,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
-            that,
-            serializer,
-          );
-          sse_encode_String(nodeId, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 12,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: sse_decode_String,
-        ),
-        constMeta: kCrateApiBabywatchBabyClientPairConstMeta,
-        argValues: [that, nodeId],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiBabywatchBabyClientPairConstMeta =>
-      const TaskConstMeta(
-        debugName: "BabyClient_pair",
-        argNames: ["that", "nodeId"],
-      );
-
-  @override
   Future<void> crateApiBabywatchBabyClientPress({
     required BabyClient that,
     required Button button,
@@ -611,7 +573,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
             that,
             serializer,
           );
@@ -620,7 +582,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 12,
             port: port_,
           );
         },
@@ -647,14 +609,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
             that,
             serializer,
           );
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 13,
             port: port_,
           );
         },
@@ -681,7 +643,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
             that,
             serializer,
           );
@@ -689,7 +651,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 14,
             port: port_,
           );
         },
@@ -720,7 +682,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
             that,
             serializer,
           );
@@ -729,7 +691,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 15,
             port: port_,
           );
         },
@@ -751,6 +713,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  void crateApiBabywatchBabyClientSetBirthMs({
+    required BabyClient that,
+    PlatformInt64? birthMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+            that,
+            serializer,
+          );
+          sse_encode_opt_box_autoadd_i_64(birthMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBabywatchBabyClientSetBirthMsConstMeta,
+        argValues: [that, birthMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBabywatchBabyClientSetBirthMsConstMeta =>
+      const TaskConstMeta(
+        debugName: "BabyClient_set_birth_ms",
+        argNames: ["that", "birthMs"],
+      );
+
+  @override
   Future<void> crateApiBabywatchBabyClientSetTimes({
     required BabyClient that,
     required String id,
@@ -761,7 +756,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
             that,
             serializer,
           );
@@ -798,7 +793,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
             that,
             serializer,
           );
@@ -973,15 +968,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ChangeWatcherImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  BabyClient
-  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return BabyClientImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -1298,18 +1284,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return ChangeWatcherImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  BabyClient
-  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return BabyClientImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -1705,19 +1679,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
-    BabyClient self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as BabyClientImpl).frbInternalSseEncode(move: false),
-      serializer,
-    );
-  }
-
-  @protected
-  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
     BabyClient self,
     SseSerializer serializer,
@@ -2096,12 +2057,9 @@ class BabyClientImpl extends RustOpaque implements BabyClient {
   String? nodeId() =>
       RustLib.instance.api.crateApiBabywatchBabyClientNodeId(that: this);
 
-  /// Koppelt een ander apparaat (op node-ID) en synct meteen.
-  Future<int> pair({required String nodeId}) => RustLib.instance.api
-      .crateApiBabywatchBabyClientPair(that: this, nodeId: nodeId);
-
-  /// Eén tik op een slimme knop. Schrijft naar de lokale store; de live-sync
-  /// brengt het naar de andere apparaten. Mislukt het, dan blijft alles zoals het was.
+  /// Eén tik op een slimme knop. Het scherm ziet hem meteen; daarna schrijft
+  /// hij naar de lokale store en brengt de live-sync hem naar de andere
+  /// apparaten. Mislukt het, dan gaat alles terug zoals het was.
   Future<void> press({required Button button, required PlatformInt64 nowMs}) =>
       RustLib.instance.api.crateApiBabywatchBabyClientPress(
         that: this,
@@ -2109,6 +2067,7 @@ class BabyClientImpl extends RustOpaque implements BabyClient {
         nowMs: nowMs,
       );
 
+  /// Leest de events opnieuw uit de lokale store.
   Future<void> refresh() =>
       RustLib.instance.api.crateApiBabywatchBabyClientRefresh(that: this);
 
@@ -2124,9 +2083,14 @@ class BabyClientImpl extends RustOpaque implements BabyClient {
         birthMs: birthMs,
       );
 
+  /// Geboortedatum voor de richtwaarden (uit de drive of de instellingen).
+  void setBirthMs({PlatformInt64? birthMs}) => RustLib.instance.api
+      .crateApiBabywatchBabyClientSetBirthMs(that: this, birthMs: birthMs);
+
   /// Past de tijden van een event aan (tik op een regel in de tijdlijn).
   /// Voor voeding en luier is begin gelijk aan eind; geef dan `end_ms: None`
-  /// en het eind schuift mee.
+  /// en het eind schuift mee. Het scherm ziet de nieuwe tijden meteen; lukt
+  /// opslaan niet, dan gaan ze terug.
   Future<void> setTimes({
     required String id,
     required PlatformInt64 startMs,

@@ -16,6 +16,8 @@ int nowMs() => DateTime.now().millisecondsSinceEpoch;
 /// Houdt de Rust-kern vast en tikt elke 20 seconden, zodat de tellers ("2:10")
 /// meelopen. De data staat in een lokale Atomic-store en synct peer-to-peer met
 /// de andere apparaten; elke minuut lezen we hem opnieuw.
+enum StartPhase { starting, ready, failed }
+
 class BabyState extends ChangeNotifier {
   BabyState(this.settings);
 
@@ -51,19 +53,41 @@ class BabyState extends ChangeNotifier {
     }
   }
 
+  /// Hoe ver het opstarten is. Het scherm toont altijd iets: een
+  /// laadscherm, de app, of een foutmelding met "Opnieuw proberen".
+  StartPhase phase = StartPhase.starting;
+  final _ready = Completer<void>();
+  String? startError;
+
+  /// Start de kern. Gooit nooit: een fout of time-out komt in [startError].
   Future<void> start() async {
-    await _acceptPending();
-    if (_client == null) await connect();
-    unawaited(checkWatch());
-    unawaited(checkCrying());
-    _tick = Timer.periodic(const Duration(seconds: 20), (_) {
+    if (phase == StartPhase.ready) return;
+    phase = StartPhase.starting;
+    startError = null;
+    notifyListeners();
+    try {
+      await _acceptPending();
+      if (_client == null) await connect();
+      phase = StartPhase.ready;
+      if (!_ready.isCompleted) _ready.complete();
+    } catch (e) {
+      debugPrint('start mislukt: $e');
+      phase = StartPhase.failed;
+      startError = e is TimeoutException ? 'Opstarten duurde te lang.' : '$e';
+      notifyListeners();
+      return;
+    }
+    unawaited(checkWatch().catchError((_) {}));
+    unawaited(checkCrying().catchError((_) {}));
+    _tick ??= Timer.periodic(const Duration(seconds: 20), (_) {
       _redraw();
-      checkCrying();
+      checkCrying().catchError((_) {});
     });
-    _sync = Timer.periodic(const Duration(minutes: 1), (_) {
+    _sync ??= Timer.periodic(const Duration(minutes: 1), (_) {
       refresh();
-      checkWatch();
+      checkWatch().catchError((_) {});
     });
+    notifyListeners();
   }
 
   /// Map voor de lokale Atomic-store van het gezin op deze telefoon. Elk
@@ -93,29 +117,37 @@ class BabyState extends ChangeNotifier {
     }
   }
 
+  /// Een `open` die nog loopt. Na een time-out wacht "Opnieuw proberen" op
+  /// dezelfde poging: een tweede open zou botsen op de al geopende store.
+  Future<BabyClient>? _opening;
+
   Future<void> connect() async {
     error = null;
-    debugPrint('BabywatchState: connect hasAtomic=${settings.hasAtomic} dir=${await dataDir()}');
-    if (settings.hasAtomic) {
-      try {
-        _client = await BabyClient.open(
-          dataDir: await dataDir(),
+    if (!settings.hasAtomic) {
+      _client = BabyClient.demo(nowMs: nowMs());
+      _redraw();
+      return;
+    }
+    final opening = _opening ??= dataDir().then((dir) => BabyClient.open(
+          dataDir: dir,
           configJson: settings.atomicConfigJson!,
           agentSecret: settings.agentSecret!,
           birthMs: settings.birthMs,
-        );
-        debugPrint('BabywatchState: opened, node ${_client?.nodeId()}');
-        unawaited(WearSync.keepSyncing());
-        unawaited(loadBaby());
-        unawaited(_watchChanges(_client!));
-      } catch (e) {
-        debugPrint('BabywatchState: open failed: $e');
-        error = 'Lokale opslag niet te openen: $e';
-        _client = BabyClient.demo(nowMs: nowMs());
-      }
-    } else {
-      _client = BabyClient.demo(nowMs: nowMs());
+        ));
+    final BabyClient c;
+    try {
+      c = await opening.timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      rethrow;
+    } catch (e) {
+      _opening = null;
+      throw 'Lokale opslag niet te openen: $e';
     }
+    _opening = null;
+    _client = c;
+    unawaited(WearSync.keepSyncing().catchError((_) {}));
+    unawaited(loadBaby());
+    unawaited(_watchChanges(c));
     _redraw();
   }
 
@@ -213,8 +245,12 @@ class BabyState extends ChangeNotifier {
   void _redraw() {
     final c = _client;
     if (c == null) return;
-    final d = dashboard = c.dashboard(nowMs: nowMs());
-    unawaited(HomeWidget.update(d));
+    try {
+      final d = dashboard = c.dashboard(nowMs: nowMs());
+      unawaited(HomeWidget.update(d).catchError((_) {}));
+    } catch (e) {
+      error = '$e';
+    }
     notifyListeners();
   }
 
@@ -228,7 +264,13 @@ class BabyState extends ChangeNotifier {
     if (w == null) return;
     _watcher = w;
     while (identical(_watcher, w) && identical(_client, c)) {
-      final changed = await w.next(timeoutMs: 30000);
+      final bool changed;
+      try {
+        changed = await w.next(timeoutMs: 30000);
+      } catch (_) {
+        await Future<void>.delayed(const Duration(seconds: 5));
+        continue;
+      }
       if (!changed || !identical(_client, c)) continue;
       // Een commit raakt vaak meerdere resources; even laten landen.
       await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -244,10 +286,16 @@ class BabyState extends ChangeNotifier {
   Future<void> loadBaby() async {
     final c = _client;
     if (c == null) return;
-    final info = await c.babyInfo();
+    final BabyInfo? info;
+    try {
+      info = await c.babyInfo();
+    } catch (_) {
+      return;
+    }
     if (info == null) return;
     baby = info;
     final b = info.birthMs;
+    if (b != null) c.setBirthMs(birthMs: b);
     if (b != null && b != settings.birthMs) {
       settings.birthMs = b;
       await settings.save();
@@ -273,6 +321,10 @@ class BabyState extends ChangeNotifier {
   }
 
   Future<void> press(Button button) async {
+    // Een tik op de widget bij een koude start: wacht tot de kern er is.
+    if (_client == null && phase != StartPhase.failed) {
+      await _ready.future.timeout(const Duration(seconds: 30), onTimeout: () {});
+    }
     final c = _client;
     if (c == null || busy) return;
     busy = true;

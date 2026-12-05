@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 321333344;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -997848090;
 
 // Section: executor
 
@@ -172,22 +172,21 @@ fn wire__crate__api__babywatch__BabyClient_baby_info_impl(
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
                                 vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, true,
+                                    &api_that, 0, false,
                                 )],
                             );
                         for i in decode_indices_ {
                             match i {
                                 0 => {
                                     api_that_guard =
-                                        Some(api_that.lockable_decode_async_ref_mut().await)
+                                        Some(api_that.lockable_decode_async_ref().await)
                                 }
                                 _ => unreachable!(),
                             }
                         }
-                        let mut api_that_guard = api_that_guard.unwrap();
+                        let api_that_guard = api_that_guard.unwrap();
                         let output_ok = Result::<_, ()>::Ok(
-                            crate::api::babywatch::BabyClient::baby_info(&mut *api_that_guard)
-                                .await,
+                            crate::api::babywatch::BabyClient::baby_info(&*api_that_guard).await,
                         )?;
                         Ok(output_ok)
                     })()
@@ -374,21 +373,21 @@ fn wire__crate__api__babywatch__BabyClient_delete_impl(
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
                                 vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, true,
+                                    &api_that, 0, false,
                                 )],
                             );
                         for i in decode_indices_ {
                             match i {
                                 0 => {
                                     api_that_guard =
-                                        Some(api_that.lockable_decode_async_ref_mut().await)
+                                        Some(api_that.lockable_decode_async_ref().await)
                                 }
                                 _ => unreachable!(),
                             }
                         }
-                        let mut api_that_guard = api_that_guard.unwrap();
+                        let api_that_guard = api_that_guard.unwrap();
                         let output_ok =
-                            crate::api::babywatch::BabyClient::delete(&mut *api_that_guard, api_id)
+                            crate::api::babywatch::BabyClient::delete(&*api_that_guard, api_id)
                                 .await?;
                         Ok(output_ok)
                     })()
@@ -568,66 +567,6 @@ fn wire__crate__api__babywatch__BabyClient_open_impl(
         },
     )
 }
-fn wire__crate__api__babywatch__BabyClient_pair_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "BabyClient_pair",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BabyClient>,
-            >>::sse_decode(&mut deserializer);
-            let api_node_id = <String>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| async move {
-                transform_result_sse::<_, String>(
-                    (move || async move {
-                        let mut api_that_guard = None;
-                        let decode_indices_ =
-                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
-                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, true,
-                                )],
-                            );
-                        for i in decode_indices_ {
-                            match i {
-                                0 => {
-                                    api_that_guard =
-                                        Some(api_that.lockable_decode_async_ref_mut().await)
-                                }
-                                _ => unreachable!(),
-                            }
-                        }
-                        let mut api_that_guard = api_that_guard.unwrap();
-                        let output_ok = crate::api::babywatch::BabyClient::pair(
-                            &mut *api_that_guard,
-                            api_node_id,
-                        )
-                        .await?;
-                        Ok(output_ok)
-                    })()
-                    .await,
-                )
-            }
-        },
-    )
-}
 fn wire__crate__api__babywatch__BabyClient_press_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -663,21 +602,21 @@ fn wire__crate__api__babywatch__BabyClient_press_impl(
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
                                 vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, true,
+                                    &api_that, 0, false,
                                 )],
                             );
                         for i in decode_indices_ {
                             match i {
                                 0 => {
                                     api_that_guard =
-                                        Some(api_that.lockable_decode_async_ref_mut().await)
+                                        Some(api_that.lockable_decode_async_ref().await)
                                 }
                                 _ => unreachable!(),
                             }
                         }
-                        let mut api_that_guard = api_that_guard.unwrap();
+                        let api_that_guard = api_that_guard.unwrap();
                         let output_ok = crate::api::babywatch::BabyClient::press(
-                            &mut *api_that_guard,
+                            &*api_that_guard,
                             api_button,
                             api_now_ms,
                         )
@@ -723,22 +662,21 @@ fn wire__crate__api__babywatch__BabyClient_refresh_impl(
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
                                 vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, true,
+                                    &api_that, 0, false,
                                 )],
                             );
                         for i in decode_indices_ {
                             match i {
                                 0 => {
                                     api_that_guard =
-                                        Some(api_that.lockable_decode_async_ref_mut().await)
+                                        Some(api_that.lockable_decode_async_ref().await)
                                 }
                                 _ => unreachable!(),
                             }
                         }
-                        let mut api_that_guard = api_that_guard.unwrap();
+                        let api_that_guard = api_that_guard.unwrap();
                         let output_ok =
-                            crate::api::babywatch::BabyClient::refresh(&mut *api_that_guard)
-                                .await?;
+                            crate::api::babywatch::BabyClient::refresh(&*api_that_guard).await?;
                         Ok(output_ok)
                     })()
                     .await,
@@ -781,24 +719,22 @@ fn wire__crate__api__babywatch__BabyClient_restore_impl(
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
                                 vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, true,
+                                    &api_that, 0, false,
                                 )],
                             );
                         for i in decode_indices_ {
                             match i {
                                 0 => {
                                     api_that_guard =
-                                        Some(api_that.lockable_decode_async_ref_mut().await)
+                                        Some(api_that.lockable_decode_async_ref().await)
                                 }
                                 _ => unreachable!(),
                             }
                         }
-                        let mut api_that_guard = api_that_guard.unwrap();
-                        let output_ok = crate::api::babywatch::BabyClient::restore(
-                            &mut *api_that_guard,
-                            api_id,
-                        )
-                        .await?;
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::babywatch::BabyClient::restore(&*api_that_guard, api_id)
+                                .await?;
                         Ok(output_ok)
                     })()
                     .await,
@@ -842,21 +778,21 @@ fn wire__crate__api__babywatch__BabyClient_set_baby_impl(
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
                                 vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, true,
+                                    &api_that, 0, false,
                                 )],
                             );
                         for i in decode_indices_ {
                             match i {
                                 0 => {
                                     api_that_guard =
-                                        Some(api_that.lockable_decode_async_ref_mut().await)
+                                        Some(api_that.lockable_decode_async_ref().await)
                                 }
                                 _ => unreachable!(),
                             }
                         }
-                        let mut api_that_guard = api_that_guard.unwrap();
+                        let api_that_guard = api_that_guard.unwrap();
                         let output_ok = crate::api::babywatch::BabyClient::set_baby(
-                            &mut *api_that_guard,
+                            &*api_that_guard,
                             api_name,
                             api_birth_ms,
                         )
@@ -866,6 +802,55 @@ fn wire__crate__api__babywatch__BabyClient_set_baby_impl(
                     .await,
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__babywatch__BabyClient_set_birth_ms_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BabyClient_set_birth_ms",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BabyClient>,
+            >>::sse_decode(&mut deserializer);
+            let api_birth_ms = <Option<i64>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Result::<_, ()>::Ok({
+                    crate::api::babywatch::BabyClient::set_birth_ms(&*api_that_guard, api_birth_ms);
+                })?;
+                Ok(output_ok)
+            })())
         },
     )
 }
@@ -905,21 +890,21 @@ fn wire__crate__api__babywatch__BabyClient_set_times_impl(
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
                                 vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, true,
+                                    &api_that, 0, false,
                                 )],
                             );
                         for i in decode_indices_ {
                             match i {
                                 0 => {
                                     api_that_guard =
-                                        Some(api_that.lockable_decode_async_ref_mut().await)
+                                        Some(api_that.lockable_decode_async_ref().await)
                                 }
                                 _ => unreachable!(),
                             }
                         }
-                        let mut api_that_guard = api_that_guard.unwrap();
+                        let api_that_guard = api_that_guard.unwrap();
                         let output_ok = crate::api::babywatch::BabyClient::set_times(
-                            &mut *api_that_guard,
+                            &*api_that_guard,
                             api_id,
                             api_start_ms,
                             api_end_ms,
@@ -963,18 +948,18 @@ fn wire__crate__api__babywatch__BabyClient_take_new_secret_impl(
                 let decode_indices_ =
                     flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
                         flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                            &api_that, 0, true,
+                            &api_that, 0, false,
                         ),
                     ]);
                 for i in decode_indices_ {
                     match i {
-                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref_mut()),
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
                         _ => unreachable!(),
                     }
                 }
-                let mut api_that_guard = api_that_guard.unwrap();
+                let api_that_guard = api_that_guard.unwrap();
                 let output_ok = Result::<_, ()>::Ok(
-                    crate::api::babywatch::BabyClient::take_new_secret(&mut *api_that_guard),
+                    crate::api::babywatch::BabyClient::take_new_secret(&*api_that_guard),
                 )?;
                 Ok(output_ok)
             })())
@@ -1554,15 +1539,14 @@ fn pde_ffi_dispatcher_primary_impl(
         ),
         7 => wire__crate__api__babywatch__BabyClient_delete_impl(port, ptr, rust_vec_len, data_len),
         11 => wire__crate__api__babywatch__BabyClient_open_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__babywatch__BabyClient_pair_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__babywatch__BabyClient_press_impl(port, ptr, rust_vec_len, data_len),
-        14 => {
+        12 => wire__crate__api__babywatch__BabyClient_press_impl(port, ptr, rust_vec_len, data_len),
+        13 => {
             wire__crate__api__babywatch__BabyClient_refresh_impl(port, ptr, rust_vec_len, data_len)
         }
-        15 => {
+        14 => {
             wire__crate__api__babywatch__BabyClient_restore_impl(port, ptr, rust_vec_len, data_len)
         }
-        16 => {
+        15 => {
             wire__crate__api__babywatch__BabyClient_set_baby_impl(port, ptr, rust_vec_len, data_len)
         }
         17 => wire__crate__api__babywatch__BabyClient_set_times_impl(
@@ -1593,6 +1577,9 @@ fn pde_ffi_dispatcher_sync_impl(
         8 => wire__crate__api__babywatch__BabyClient_demo_impl(ptr, rust_vec_len, data_len),
         9 => wire__crate__api__babywatch__BabyClient_invite_link_impl(ptr, rust_vec_len, data_len),
         10 => wire__crate__api__babywatch__BabyClient_node_id_impl(ptr, rust_vec_len, data_len),
+        16 => {
+            wire__crate__api__babywatch__BabyClient_set_birth_ms_impl(ptr, rust_vec_len, data_len)
+        }
         18 => wire__crate__api__babywatch__BabyClient_take_new_secret_impl(
             ptr,
             rust_vec_len,

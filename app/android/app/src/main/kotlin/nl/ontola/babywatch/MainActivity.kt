@@ -1,12 +1,26 @@
 package nl.ontola.babywatch
 
-import android.content.Context
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
-/** Toont de gedeelde engine uit [BabyApp]; die leeft door als het scherm dicht gaat. */
 class MainActivity : FlutterActivity() {
-    override fun provideFlutterEngine(context: Context): FlutterEngine = BabyApp.engine(context)
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        // Vanuit recente apps geeft Android de oude widget-tik opnieuw mee:
+        // die mag niet nog een keer loggen.
+        val fromHistory = intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if ((fromHistory || savedInstanceState != null) && intent.data?.host == "press") {
+            intent = android.content.Intent(this, MainActivity::class.java)
+        }
+        super.onCreate(savedInstanceState)
+    }
 
-    override fun shouldDestroyEngineWithHost(): Boolean = false
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        Channels.register(flutterEngine, applicationContext)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        Channels.unregister(applicationContext)
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
 }
