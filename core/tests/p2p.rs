@@ -33,6 +33,13 @@ async fn telefoon_en_horloge_syncen_peer_to_peer() {
         .expect("sync horloge met telefoon");
     assert!(got > 0, "horloge kreeg niets binnen");
 
+    // Uit de drive alleen is de hele config terug te vinden (zo werkt een uitnodiging).
+    let mut bare = watch.clone();
+    bare.config = babywatch_core::backend::Config { drive: watch.config.drive.clone(), ..Default::default() };
+    bare.discover_config().await.unwrap();
+    assert_eq!(bare.config.baby, phone.config.baby);
+    assert_eq!(bare.config.ontology, phone.config.ontology);
+
     let events = watch.recent_events(50).await.unwrap();
     assert_eq!(events.len(), 1, "voeding van de telefoon staat op het horloge");
     assert_eq!(events[0].amount_ml, Some(90));
@@ -69,4 +76,27 @@ async fn verwijderen_en_terugzetten() {
     let ev = node.recent_events(10).await.unwrap();
     assert_eq!(ev.len(), 1);
     assert_eq!(ev[0].id, id);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tijden_aanpassen() {
+    let tmp = std::env::temp_dir().join(format!("babywatch-times-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let (node, _) = BabyNode::create_family(&tmp, "Joep", "Baby", None).await.unwrap();
+    let id = node.create_event(&BabyEvent::new(EventKind::Sleep, 10_000)).await.unwrap();
+    node.set_times(&id, 8_000, Some(20_000)).await.unwrap();
+    let ev = node.recent_events(10).await.unwrap();
+    assert_eq!((ev[0].start_ms, ev[0].end_ms), (8_000, Some(20_000)));
+}
+
+#[test]
+fn uitnodiging_als_link() {
+    use babywatch_core::backend::Invite;
+    let inv = Invite { token: "eyJhIjoxfQ".into(), node_id: "ab".repeat(32), drive: "atomic:s_x".into() };
+    let link = inv.to_link();
+    assert!(link.starts_with("babywatch://join/"));
+    assert!(link.len() < 1500);
+    assert_eq!(Invite::parse(&link).unwrap(), inv);
+    assert_eq!(Invite::parse(&format!("https://example.org/join#{}", inv.to_ticket())).unwrap(), inv);
+    assert!(Invite::parse("onzin").is_err());
 }

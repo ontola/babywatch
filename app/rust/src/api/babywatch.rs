@@ -157,14 +157,14 @@ impl BabyClient {
         Self::online(node, birth_ms, Some(secret)).await
     }
 
-    /// De andere ouder: neemt een uitnodiging (de tekst uit de QR-code) aan.
+    /// De andere ouder: neemt een uitnodigingslink aan.
     pub async fn accept_invite(
         data_dir: String,
         parent_name: String,
-        invite_json: String,
+        invite_link: String,
         birth_ms: Option<i64>,
     ) -> Result<BabyClient, String> {
-        let invite: Invite = serde_json::from_str(&invite_json).map_err(err)?;
+        let invite = Invite::parse(&invite_link).map_err(err)?;
         let (node, secret) = p2p::accept_invite(Path::new(&data_dir), &parent_name, &invite)
             .await
             .map_err(err)?;
@@ -201,11 +201,11 @@ impl BabyClient {
         atomic_lib_node_id()
     }
 
-    /// Uitnodiging voor de andere ouder, als tekst voor een QR-code.
+    /// Uitnodigingslink voor de andere ouder (ongeveer 1 kB; past in een QR-code).
     #[frb(sync)]
-    pub fn invite_json(&self) -> Result<String, String> {
-        let b = self.backend.as_ref().ok_or("demo-modus heeft geen gezin")?;
-        serde_json::to_string(&p2p::invite(b).map_err(err)?).map_err(err)
+    pub fn invite_link(&self) -> Result<String, String> {
+        let b = self.backend.as_ref().ok_or("maak eerst een gezin aan")?;
+        Ok(p2p::invite(b).map_err(err)?.to_link())
     }
 
     /// Koppelt een ander apparaat (op node-ID) en synct meteen.
@@ -282,6 +282,34 @@ impl BabyClient {
         }
     }
 
+    /// Past de tijden van een event aan (tik op een regel in de tijdlijn).
+    /// Voor voeding en luier is begin gelijk aan eind; geef dan `end_ms: None`
+    /// en het eind schuift mee.
+    pub async fn set_times(&mut self, id: String, start_ms: i64, end_ms: Option<i64>) -> Result<(), String> {
+        let Some(e) = self.events.iter_mut().find(|e| e.id == id) else { return Ok(()) };
+        let before = e.clone();
+        let instant = e.kind != EventKind::Sleep;
+        let end = if instant { Some(start_ms) } else { end_ms.or(e.end_ms) };
+        if let Some(end) = end {
+            if end < start_ms {
+                return Err("De eindtijd ligt voor de begintijd.".into());
+            }
+        }
+        e.start_ms = start_ms;
+        e.end_ms = end;
+        let send_end = if instant || end_ms.is_some() { end } else { None };
+        if let Some(b) = &self.backend {
+            if let Err(err) = b.set_times(&id, start_ms, send_end).await {
+                if let Some(e) = self.events.iter_mut().find(|e| e.id == id) {
+                    *e = before;
+                }
+                return Err(err.to_string());
+            }
+        }
+        self.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
+        Ok(())
+    }
+
     /// Verwijdert een event (één swipe). Gaat naar de prullenbak van de drive,
     /// zodat [`Self::restore`] het terug kan zetten.
     pub async fn delete(&mut self, id: String) -> Result<(), String> {
@@ -341,7 +369,15 @@ fn atomic_lib_node_id() -> Option<String> {
     babywatch_core::backend::p2p::node_id()
 }
 
+/// Is dit een uitnodigingslink? (Voor de deep link, zonder iets te starten.)
+#[frb(sync)]
+pub fn is_invite_link(link: String) -> bool {
+    Invite::parse(&link).is_ok()
+}
+
 #[frb(init)]
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
+    // Iroh en quinn loggen anders duizenden regels per seconde naar logcat.
+    log::set_max_level(log::LevelFilter::Info);
 }

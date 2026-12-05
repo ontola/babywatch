@@ -10,18 +10,22 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored because they are not marked as `pub`: `atomic_lib_node_id`, `button`, `err`, `kind`, `level`, `need`, `online`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
+/// Is dit een uitnodigingslink? (Voor de deep link, zonder iets te starten.)
+bool isInviteLink({required String link}) =>
+    RustLib.instance.api.crateApiBabywatchIsInviteLink(link: link);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BabyClient>>
 abstract class BabyClient implements RustOpaqueInterface {
-  /// De andere ouder: neemt een uitnodiging (de tekst uit de QR-code) aan.
+  /// De andere ouder: neemt een uitnodigingslink aan.
   static Future<BabyClient> acceptInvite({
     required String dataDir,
     required String parentName,
-    required String inviteJson,
+    required String inviteLink,
     PlatformInt64? birthMs,
   }) => RustLib.instance.api.crateApiBabywatchBabyClientAcceptInvite(
     dataDir: dataDir,
     parentName: parentName,
-    inviteJson: inviteJson,
+    inviteLink: inviteLink,
     birthMs: birthMs,
   );
 
@@ -52,8 +56,8 @@ abstract class BabyClient implements RustOpaqueInterface {
   static BabyClient demo({required PlatformInt64 nowMs}) =>
       RustLib.instance.api.crateApiBabywatchBabyClientDemo(nowMs: nowMs);
 
-  /// Uitnodiging voor de andere ouder, als tekst voor een QR-code.
-  String inviteJson();
+  /// Uitnodigingslink voor de andere ouder (ongeveer 1 kB; past in een QR-code).
+  String inviteLink();
 
   /// Het Iroh node-ID van deze telefoon, voor het horloge.
   String? nodeId();
@@ -82,6 +86,15 @@ abstract class BabyClient implements RustOpaqueInterface {
 
   /// Ongedaan maken van [`Self::delete`].
   Future<void> restore({required String id});
+
+  /// Past de tijden van een event aan (tik op een regel in de tijdlijn).
+  /// Voor voeding en luier is begin gelijk aan eind; geef dan `end_ms: None`
+  /// en het eind schuift mee.
+  Future<void> setTimes({
+    required String id,
+    required PlatformInt64 startMs,
+    PlatformInt64? endMs,
+  });
 
   /// De agent-secret van een net aangemaakte ouder, één keer.
   String? takeNewSecret();

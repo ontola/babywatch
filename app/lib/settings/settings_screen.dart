@@ -1,9 +1,10 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../camera/camera_wizard.dart';
 import '../state.dart';
+import '../ui/theme.dart';
 
 /// Gezin koppelen (peer-to-peer, zonder server) en Home Assistant instellen.
 class SettingsScreen extends StatefulWidget {
@@ -19,7 +20,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final s = widget.state.settings;
   final _parent = TextEditingController();
   final _baby = TextEditingController();
-  final _invite = TextEditingController();
   bool _working = false;
   String? _message;
   late DateTime? _birth =
@@ -55,30 +55,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showInvite() {
-    final invite = widget.state.inviteJson();
-    if (invite == null) return;
+    final link = widget.state.inviteLink();
+    if (link == null) return;
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Uitnodiging'),
+        title: const Text('Andere ouder uitnodigen'),
         content: SizedBox(
           width: 280,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            QrImageView(data: invite, size: 260, backgroundColor: Colors.white),
-            const SizedBox(height: 12),
-            const Text(
-                'Laat de andere ouder deze code scannen, of kopieer de tekst. '
-                'Houd deze telefoon open tot het koppelen klaar is. 7 dagen geldig.'),
-          ]),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Stuur de link, bijvoorbeeld via WhatsApp. Of laat deze code scannen '
+                  'met de camera van de andere telefoon.'),
+              const SizedBox(height: 12),
+              QrImageView(data: link, size: 240, backgroundColor: Colors.white),
+              const SizedBox(height: 12),
+              const Text('Houd deze telefoon online tot het meedoen klaar is. 7 dagen geldig.',
+                  style: TextStyle(fontSize: 12)),
+            ]),
+          ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Clipboard.setData(ClipboardData(text: invite)),
-            child: const Text('Kopieer tekst'),
-          ),
-          TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Klaar'),
+          ),
+          FilledButton.icon(
+            onPressed: () => SharePlus.instance.share(ShareParams(
+              text: 'Doe mee met Babywatch: tik op de link op je telefoon.\n$link',
+              subject: 'Uitnodiging voor Babywatch',
+            )),
+            icon: const Icon(Icons.share),
+            label: const Text('Deel link'),
           ),
         ],
       ),
@@ -133,25 +141,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: const Text('Nieuw gezin aanmaken'),
       ),
       const SizedBox(height: 16),
-      const Text('Of: de andere ouder heeft je uitgenodigd'),
-      const SizedBox(height: 8),
-      TextField(
-        controller: _invite,
-        maxLines: 3,
-        decoration: const InputDecoration(
-          labelText: 'Uitnodiging (geplakte tekst)',
-          border: OutlineInputBorder(),
-        ),
-      ),
-      const SizedBox(height: 8),
-      OutlinedButton(
-        onPressed: _working
-            ? null
-            : () => _run(
-                () => widget.state.acceptInvite(_parent.text.trim(), _invite.text.trim()),
-                'Uitnodiging aangenomen.'),
-        child: const Text('Uitnodiging aannemen'),
-      ),
+      const Text('Uitgenodigd door de andere ouder? Tik dan op de link die je kreeg, '
+          'of scan de code met je camera.',
+          style: TextStyle(color: BabyColors.muted)),
     ];
   }
 

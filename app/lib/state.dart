@@ -51,7 +51,8 @@ class BabyState extends ChangeNotifier {
   }
 
   Future<void> start() async {
-    await connect();
+    await _acceptPending();
+    if (_client == null) await connect();
     unawaited(checkWatch());
     unawaited(checkCrying());
     _tick = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -64,9 +65,32 @@ class BabyState extends ChangeNotifier {
     });
   }
 
-  /// Map voor de lokale Atomic-store van deze telefoon.
-  static Future<String> dataDir() async =>
-      '${(await getApplicationSupportDirectory()).path}/atomic';
+  /// Map voor de lokale Atomic-store van het gezin op deze telefoon. Elk
+  /// gezin (aangemaakt of via een uitnodiging) krijgt een eigen, verse map.
+  Future<String> dataDir() async =>
+      '${(await getApplicationSupportDirectory()).path}/${settings.familyDir ?? 'atomic'}';
+
+  Future<String> _newDataDir() async {
+    settings.familyDir = 'gezin-${nowMs()}';
+    return dataDir();
+  }
+
+  /// Een uitnodiging die bij de vorige start binnenkwam terwijl deze telefoon
+  /// al in een gezin zat: nu, met een schone lei, aannemen.
+  Future<void> _acceptPending() async {
+    final link = settings.pendingInvite;
+    final name = settings.pendingName;
+    if (link == null || name == null) return;
+    settings
+      ..pendingInvite = null
+      ..pendingName = null;
+    await settings.save();
+    try {
+      await acceptInvite(name, link);
+    } catch (e) {
+      error = 'Meedoen met het gezin mislukte: $e';
+    }
+  }
 
   Future<void> connect() async {
     error = null;
@@ -91,7 +115,7 @@ class BabyState extends ChangeNotifier {
   /// Eerste telefoon van het gezin.
   Future<void> createFamily(String parentName, String babyName) async {
     final c = await BabyClient.createFamily(
-      dataDir: await dataDir(),
+      dataDir: await _newDataDir(),
       parentName: parentName,
       babyName: babyName,
       birthMs: settings.birthMs,
@@ -99,12 +123,26 @@ class BabyState extends ChangeNotifier {
     await _adopt(c);
   }
 
-  /// De andere ouder neemt de uitnodiging (tekst uit de QR-code) aan.
-  Future<void> acceptInvite(String parentName, String inviteJson) async {
+  /// Zit deze telefoon al in een echt gezin? Dan kan meedoen met een ander
+  /// gezin pas na een herstart (de p2p-node hoort bij één store).
+  bool get inFamily => settings.hasAtomic && connected;
+
+  /// De andere ouder neemt de uitnodigingslink aan.
+  Future<void> acceptInvite(String parentName, String link) async {
+    if (inFamily) {
+      settings
+        ..pendingInvite = link
+        ..pendingName = parentName
+        ..atomicConfigJson = null
+        ..agentSecret = null
+        ..linkedWatch = null;
+      await settings.save();
+      throw const RestartNeeded();
+    }
     final c = await BabyClient.acceptInvite(
-      dataDir: await dataDir(),
+      dataDir: await _newDataDir(),
       parentName: parentName,
-      inviteJson: inviteJson,
+      inviteLink: link,
       birthMs: settings.birthMs,
     );
     await _adopt(c);
@@ -120,10 +158,10 @@ class BabyState extends ChangeNotifier {
     _redraw();
   }
 
-  /// Uitnodiging voor de andere ouder, voor in een QR-code.
-  String? inviteJson() {
+  /// Uitnodigingslink voor de andere ouder (voor delen en in een QR-code).
+  String? inviteLink() {
     try {
-      return _client?.inviteJson();
+      return _client?.inviteLink();
     } catch (_) {
       return null;
     }
@@ -192,6 +230,20 @@ class BabyState extends ChangeNotifier {
     }
   }
 
+  /// Nieuwe tijden voor een entry. `endMs` alleen bij slaap.
+  Future<bool> setTimes(String id, int startMs, int? endMs) async {
+    try {
+      await _client?.setTimes(id: id, startMs: startMs, endMs: endMs);
+      error = null;
+      return true;
+    } catch (e) {
+      error = 'Niet opgeslagen: $e';
+      return false;
+    } finally {
+      _redraw();
+    }
+  }
+
   /// Net weggeswipet: meteen uit de lijst, nog voor de kern klaar is.
   final Set<String> hidden = {};
 
@@ -229,4 +281,11 @@ class BabyState extends ChangeNotifier {
     _sync?.cancel();
     super.dispose();
   }
+}
+
+/// Meedoen met een ander gezin vraagt een herstart van de app.
+class RestartNeeded implements Exception {
+  const RestartNeeded();
+  @override
+  String toString() => 'Start Babywatch opnieuw om mee te doen met het nieuwe gezin.';
 }

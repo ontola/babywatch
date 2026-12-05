@@ -4,6 +4,7 @@ import '../camera/camera_screen.dart';
 import '../settings/settings_screen.dart';
 import '../src/rust/api/babywatch.dart';
 import '../state.dart';
+import 'edit_times.dart';
 import 'need_meter.dart';
 import 'smart_button.dart';
 import 'theme.dart';
@@ -195,6 +196,7 @@ class _EventTile extends StatelessWidget {
       secondaryBackground: const _DeleteBackground(Alignment.centerRight),
       child: ListTile(
         contentPadding: EdgeInsets.zero,
+        onTap: () => editTimes(context, state, e),
         leading: Icon(icon, color: color),
         title: Text(label),
         trailing: Text(when, style: const TextStyle(color: BabyColors.muted)),

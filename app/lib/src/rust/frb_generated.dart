@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -244894589;
+  int get rustContentHash => 498988890;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -84,7 +84,7 @@ abstract class RustLibApi extends BaseApi {
   Future<BabyClient> crateApiBabywatchBabyClientAcceptInvite({
     required String dataDir,
     required String parentName,
-    required String inviteJson,
+    required String inviteLink,
     PlatformInt64? birthMs,
   });
 
@@ -109,7 +109,7 @@ abstract class RustLibApi extends BaseApi {
 
   BabyClient crateApiBabywatchBabyClientDemo({required PlatformInt64 nowMs});
 
-  String crateApiBabywatchBabyClientInviteJson({required BabyClient that});
+  String crateApiBabywatchBabyClientInviteLink({required BabyClient that});
 
   String? crateApiBabywatchBabyClientNodeId({required BabyClient that});
 
@@ -138,9 +138,18 @@ abstract class RustLibApi extends BaseApi {
     required String id,
   });
 
+  Future<void> crateApiBabywatchBabyClientSetTimes({
+    required BabyClient that,
+    required String id,
+    required PlatformInt64 startMs,
+    PlatformInt64? endMs,
+  });
+
   String? crateApiBabywatchBabyClientTakeNewSecret({required BabyClient that});
 
   Future<void> crateApiBabywatchInitApp();
+
+  bool crateApiBabywatchIsInviteLink({required String link});
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_BabyClient;
@@ -163,7 +172,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<BabyClient> crateApiBabywatchBabyClientAcceptInvite({
     required String dataDir,
     required String parentName,
-    required String inviteJson,
+    required String inviteLink,
     PlatformInt64? birthMs,
   }) {
     return handler.executeNormal(
@@ -172,7 +181,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(dataDir, serializer);
           sse_encode_String(parentName, serializer);
-          sse_encode_String(inviteJson, serializer);
+          sse_encode_String(inviteLink, serializer);
           sse_encode_opt_box_autoadd_i_64(birthMs, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -187,7 +196,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiBabywatchBabyClientAcceptInviteConstMeta,
-        argValues: [dataDir, parentName, inviteJson, birthMs],
+        argValues: [dataDir, parentName, inviteLink, birthMs],
         apiImpl: this,
       ),
     );
@@ -196,7 +205,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiBabywatchBabyClientAcceptInviteConstMeta =>
       const TaskConstMeta(
         debugName: "BabyClient_accept_invite",
-        argNames: ["dataDir", "parentName", "inviteJson", "birthMs"],
+        argNames: ["dataDir", "parentName", "inviteLink", "birthMs"],
       );
 
   @override
@@ -364,7 +373,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BabyClient_demo", argNames: ["nowMs"]);
 
   @override
-  String crateApiBabywatchBabyClientInviteJson({required BabyClient that}) {
+  String crateApiBabywatchBabyClientInviteLink({required BabyClient that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -379,16 +388,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_String,
         ),
-        constMeta: kCrateApiBabywatchBabyClientInviteJsonConstMeta,
+        constMeta: kCrateApiBabywatchBabyClientInviteLinkConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiBabywatchBabyClientInviteJsonConstMeta =>
+  TaskConstMeta get kCrateApiBabywatchBabyClientInviteLinkConstMeta =>
       const TaskConstMeta(
-        debugName: "BabyClient_invite_json",
+        debugName: "BabyClient_invite_link",
         argNames: ["that"],
       );
 
@@ -606,6 +615,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiBabywatchBabyClientSetTimes({
+    required BabyClient that,
+    required String id,
+    required PlatformInt64 startMs,
+    PlatformInt64? endMs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_i_64(startMs, serializer);
+          sse_encode_opt_box_autoadd_i_64(endMs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiBabywatchBabyClientSetTimesConstMeta,
+        argValues: [that, id, startMs, endMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBabywatchBabyClientSetTimesConstMeta =>
+      const TaskConstMeta(
+        debugName: "BabyClient_set_times",
+        argNames: ["that", "id", "startMs", "endMs"],
+      );
+
+  @override
   String? crateApiBabywatchBabyClientTakeNewSecret({required BabyClient that}) {
     return handler.executeSync(
       SyncTask(
@@ -615,7 +666,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -643,7 +694,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 16,
             port: port_,
           );
         },
@@ -660,6 +711,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiBabywatchInitAppConstMeta =>
       const TaskConstMeta(debugName: "init_app", argNames: []);
+
+  @override
+  bool crateApiBabywatchIsInviteLink({required String link}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(link, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBabywatchIsInviteLinkConstMeta,
+        argValues: [link],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBabywatchIsInviteLinkConstMeta =>
+      const TaskConstMeta(debugName: "is_invite_link", argNames: ["link"]);
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_BabyClient => wire
@@ -1370,9 +1444,9 @@ class BabyClientImpl extends RustOpaque implements BabyClient {
   Future<void> delete({required String id}) => RustLib.instance.api
       .crateApiBabywatchBabyClientDelete(that: this, id: id);
 
-  /// Uitnodiging voor de andere ouder, als tekst voor een QR-code.
-  String inviteJson() =>
-      RustLib.instance.api.crateApiBabywatchBabyClientInviteJson(that: this);
+  /// Uitnodigingslink voor de andere ouder (ongeveer 1 kB; past in een QR-code).
+  String inviteLink() =>
+      RustLib.instance.api.crateApiBabywatchBabyClientInviteLink(that: this);
 
   /// Het Iroh node-ID van deze telefoon, voor het horloge.
   String? nodeId() =>
@@ -1397,6 +1471,20 @@ class BabyClientImpl extends RustOpaque implements BabyClient {
   /// Ongedaan maken van [`Self::delete`].
   Future<void> restore({required String id}) => RustLib.instance.api
       .crateApiBabywatchBabyClientRestore(that: this, id: id);
+
+  /// Past de tijden van een event aan (tik op een regel in de tijdlijn).
+  /// Voor voeding en luier is begin gelijk aan eind; geef dan `end_ms: None`
+  /// en het eind schuift mee.
+  Future<void> setTimes({
+    required String id,
+    required PlatformInt64 startMs,
+    PlatformInt64? endMs,
+  }) => RustLib.instance.api.crateApiBabywatchBabyClientSetTimes(
+    that: this,
+    id: id,
+    startMs: startMs,
+    endMs: endMs,
+  );
 
   /// De agent-secret van een net aangemaakte ouder, één keer.
   String? takeNewSecret() =>

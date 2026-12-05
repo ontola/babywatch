@@ -45,13 +45,49 @@ pub struct Config {
     pub peers: Vec<String>,
 }
 
-/// Een uitnodiging voor de andere ouder, als tekst in een QR-code.
+/// Een uitnodiging voor de andere ouder. Bewust klein (ongeveer 1 kB), zodat hij
+/// in een link en een QR-code past: alleen het getekende invite-token, het
+/// apparaat dat hem kan inwisselen en de drive. De rest (baby, ontologie) staat
+/// in de drive zelf en komt na het syncen mee.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Invite {
+    #[serde(rename = "t")]
     pub token: String,
     /// Het apparaat dat de uitnodiging kan inwisselen.
+    #[serde(rename = "n")]
     pub node_id: String,
-    pub config: Config,
+    #[serde(rename = "d")]
+    pub drive: String,
+}
+
+/// Linkvorm van een uitnodiging: `babywatch://join/<ticket>`.
+pub const INVITE_LINK_PREFIX: &str = "babywatch://join/";
+
+impl Invite {
+    /// Het ticket: base64url van de JSON, zonder opvulling.
+    pub fn to_ticket(&self) -> String {
+        use base64::Engine;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(serde_json::to_vec(self).unwrap_or_default())
+    }
+
+    pub fn to_link(&self) -> String {
+        format!("{INVITE_LINK_PREFIX}{}", self.to_ticket())
+    }
+
+    /// Leest een ticket, een volledige link (ook een https-link met het
+    /// ticket na de laatste `/` of `#`), of de oude JSON-vorm.
+    pub fn parse(input: &str) -> Result<Invite> {
+        use base64::Engine;
+        let s = input.trim();
+        if s.starts_with('{') {
+            return serde_json::from_str(s).map_err(|e| BackendError::Other(e.to_string()));
+        }
+        let ticket = s.rsplit(['/', '#', '=']).next().unwrap_or(s);
+        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(ticket.trim_end_matches('='))
+            .map_err(|_| BackendError::Other("Dit is geen geldige uitnodiging.".into()))?;
+        serde_json::from_slice(&bytes).map_err(|_| BackendError::Other("Dit is geen geldige uitnodiging.".into()))
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -151,6 +187,53 @@ impl BabyNode {
         Ok(BabyNode { db, config })
     }
 
+    /// Leest de config (ontologie en baby) uit een gesynchroniseerde drive.
+    /// Zo hoeft een uitnodiging die niet mee te sturen.
+    pub async fn discover_config(&mut self) -> Result<()> {
+        let drive = self.config.drive.clone();
+        let find = |prop: &str, value: Value| {
+            let mut q = Query::new();
+            q.property = Some(prop.to_string());
+            q.value = Some(value);
+            q.include_nested = true;
+            q.include_external = true;
+            q.for_agent = ForAgent::Sudo;
+            q.drive = Some(drive.as_str().into());
+            q
+        };
+        let shortname = |r: &atomic_lib::Resource| r.get(URL_SHORTNAME).ok().map(|v| v.to_string());
+        let ontologies = self
+            .db
+            .query(&find(IS_A, Value::AtomicUrl(CLASS_ONTOLOGY.into())))
+            .await?;
+        let onto = ontologies
+            .resources
+            .into_iter()
+            .find(|r| shortname(r).as_deref() == Some(ONTOLOGY_SHORTNAME))
+            .ok_or("De babydata is nog niet binnen. Probeer het zo opnieuw.")?;
+        let mut urls = OntologyUrls { ontology: onto.get_subject().to_string(), ..Default::default() };
+        for (list, out) in [(URL_PROPERTIES, &mut urls.properties), (URL_CLASSES, &mut urls.classes)] {
+            if let Ok(v) = onto.get(list) {
+                for subject in v.to_subjects(None).unwrap_or_default() {
+                    if let Ok(r) = self.db.get_resource(&subject.as_str().into()).await {
+                        if let Some(n) = shortname(&r) {
+                            out.insert(n, subject.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        let baby_class = urls.class("baby").ok_or("De ontologie mist de class baby.")?.to_string();
+        let babies = self
+            .db
+            .query(&find(IS_A, Value::AtomicUrl(baby_class.into())))
+            .await?;
+        let baby = babies.resources.first().ok_or("Geen baby gevonden in de gezinsdata.")?;
+        self.config.baby = baby.get_subject().to_string();
+        self.config.ontology = urls;
+        Ok(())
+    }
+
     /// Opent een apparaat dat al eens gekoppeld is.
     pub async fn open(dir: &Path, agent_secret: &str, config: Config) -> Result<Self> {
         Self::join(dir, agent_secret, config).await
@@ -204,6 +287,25 @@ impl BabyNode {
             .to_string();
         let mut r = self.db.get_resource(&id.to_string().into()).await?;
         r.set_unsafe(end, Value::Timestamp(end_ms))?;
+        r.save_locally(&self.db).await?;
+        Ok(())
+    }
+
+    /// Past begin- en eindtijd van een event aan. `end_ms: None` laat de eindtijd
+    /// zoals hij is.
+    pub async fn set_times(&self, id: &str, start_ms: Millis, end_ms: Option<Millis>) -> Result<()> {
+        let prop = |n: &str| {
+            self.config
+                .ontology
+                .prop(n)
+                .map(str::to_string)
+                .ok_or_else(|| crate::mapping::MappingError::Missing(n.into()))
+        };
+        let mut r = self.db.get_resource(&id.to_string().into()).await?;
+        r.set_unsafe(prop("start")?, Value::Timestamp(start_ms))?;
+        if let Some(end) = end_ms {
+            r.set_unsafe(prop("end")?, Value::Timestamp(end))?;
+        }
         r.save_locally(&self.db).await?;
         Ok(())
     }
@@ -399,7 +501,7 @@ pub mod p2p {
         let token = atomic_lib::invite_token::InviteToken::new(node.config.drive.clone(), true, expires, &agent, None)?
             .encode()?;
         let node_id = peer::get_node_id().ok_or("start eerst de p2p-node")?.to_string();
-        Ok(Invite { token, node_id, config: node.config.clone() })
+        Ok(Invite { token, node_id, drive: node.config.drive.clone() })
     }
 
     /// De andere ouder: eigen agent maken, uitnodiging inwisselen bij het
@@ -408,8 +510,7 @@ pub mod p2p {
         let db = open_db(dir).await?;
         let (agent, _) = db.setup(parent_name).await?;
         let secret = agent.build_secret()?;
-        let mut config = invite.config.clone();
-        config.peers = vec![invite.node_id.clone()];
+        let config = Config { drive: invite.drive.clone(), peers: vec![invite.node_id.clone()], ..Default::default() };
         let mut node = BabyNode { db, config };
         start(&node, parent_name).await?;
         let endpoint = peer::endpoint().ok_or("Iroh draait niet")?;
@@ -418,6 +519,7 @@ pub mod p2p {
             .map_err(|e| format!("uitnodiging: {e:?}"))?;
         node.db().set_active_drive(&node.config.drive)?;
         pair(&mut node, &invite.node_id.clone()).await?;
+        node.discover_config().await?;
         Ok((node, secret))
     }
 }

@@ -53,7 +53,10 @@ void main() {
     expect(client.takeNewSecret(), isNotEmpty);
     expect(client.takeNewSecret(), isNull);
     expect(client.nodeId(), isNotEmpty);
-    expect(client.inviteJson(), contains('"token"'));
+    final link = client.inviteLink();
+    expect(link, startsWith('babywatch://join/'));
+    expect(link.length, lessThan(1500));
+    expect(isInviteLink(link: link), isTrue);
 
     final now = DateTime.now().millisecondsSinceEpoch;
     await client.press(button: Button.feed, nowMs: now);

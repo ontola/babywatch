@@ -338,6 +338,7 @@ version = "0.1.0"
 dependencies = [
  "babywatch_core",
  "flutter_rust_bridge",
+ "log",
  "serde_json",
 ]
 
@@ -346,6 +347,7 @@ name = "babywatch_core"
 version = "0.1.0"
 dependencies = [
  "atomic_lib",
+ "base64",
  "serde",
  "serde_json",
  "thiserror 2.0.18",

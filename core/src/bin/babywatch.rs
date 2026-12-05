@@ -4,8 +4,8 @@
 //! ```text
 //! babywatch init   <dir> <ouder> <baby-naam> [geboorte-ms]   nieuw gezin
 //! babywatch serve  <dir>                                     online blijven, druk op knoppen van andere apparaten zien
-//! babywatch invite <dir>                                     uitnodiging (JSON) voor de andere ouder, en online blijven
-//! babywatch accept <dir> <ouder> <invite.json>               uitnodiging aannemen op een nieuw apparaat
+//! babywatch invite <dir>                                     uitnodigingslink voor de andere ouder, en online blijven
+//! babywatch accept <dir> <ouder> <link|bestand>              uitnodiging aannemen op een nieuw apparaat
 //! babywatch link   <dir> <bron-dir> <node-id>                nog een apparaat van dezelfde ouder (zoals het horloge)
 //! babywatch status <dir>
 //! babywatch press  <dir> feed|sleep|diaper
@@ -108,12 +108,14 @@ async fn main() -> Res<()> {
         "invite" => {
             let node = load(&dir).await?;
             online(&node, "babywatch-cli").await?;
-            println!("{}", serde_json::to_string(&p2p::invite(&node)?)?);
+            println!("{}", p2p::invite(&node)?.to_link());
             serve(&node).await?;
         }
         "accept" if args.len() == 4 => {
             std::fs::create_dir_all(&dir)?;
-            let invite: Invite = serde_json::from_str(&std::fs::read_to_string(&args[3])?)?;
+            // Een link, of een bestand met de link erin.
+            let raw = std::fs::read_to_string(&args[3]).unwrap_or_else(|_| args[3].clone());
+            let invite = Invite::parse(&raw)?;
             let (node, secret) = p2p::accept_invite(&dir.join("db"), &args[2], &invite).await?;
             save(&dir, &node, Some(&secret))?;
             print_status(&node).await?;

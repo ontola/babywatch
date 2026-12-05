@@ -1,6 +1,11 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'settings/join_screen.dart';
 import 'settings/settings.dart';
+import 'src/rust/api/babywatch.dart' show isInviteLink;
 import 'src/rust/frb_generated.dart';
 import 'state.dart';
 import 'ui/home_screen.dart';
@@ -15,14 +20,48 @@ Future<void> main() async {
   runApp(BabywatchApp(state: state));
 }
 
-class BabywatchApp extends StatelessWidget {
+class BabywatchApp extends StatefulWidget {
   const BabywatchApp({super.key, required this.state});
 
   final BabyState state;
 
   @override
+  State<BabywatchApp> createState() => _BabywatchAppState();
+}
+
+/// Vangt uitnodigingslinks (`babywatch://join/...`) op, ook als de app er
+/// koud mee start, en opent dan het meedoen-scherm.
+class _BabywatchAppState extends State<BabywatchApp> {
+  final _navigator = GlobalKey<NavigatorState>();
+  StreamSubscription<Uri>? _links;
+  String? _handled;
+
+  @override
+  void initState() {
+    super.initState();
+    _links = AppLinks().uriLinkStream.listen(_open);
+  }
+
+  void _open(Uri uri) {
+    final link = uri.toString();
+    if (link == _handled || !isInviteLink(link: link)) return;
+    _handled = link;
+    _navigator.currentState?.push(MaterialPageRoute(
+      builder: (_) => JoinScreen(state: widget.state, link: link),
+    ));
+  }
+
+  @override
+  void dispose() {
+    _links?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
     return MaterialApp(
+      navigatorKey: _navigator,
       title: 'Babywatch',
       debugShowCheckedModeBanner: false,
       theme: babywatchTheme(),
