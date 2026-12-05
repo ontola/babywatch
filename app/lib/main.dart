@@ -4,6 +4,7 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'home_widget.dart';
 import 'settings/join_screen.dart';
 import 'settings/settings.dart';
 import 'src/rust/api/babywatch.dart' show isInviteLink;
@@ -18,6 +19,7 @@ Future<void> main() async {
   final settings = await Settings.load();
   final state = BabyState(settings);
   await state.start();
+  HomeWidget.listen(state.press);
   SystemChrome.setSystemUIOverlayStyle(babySystemUi);
   runApp(BabywatchApp(state: state));
 }

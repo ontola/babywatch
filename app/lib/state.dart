@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'camera/ha_connect.dart';
+import 'home_widget.dart';
 import 'settings/settings.dart';
 import 'settings/wear_sync.dart';
 import 'src/rust/api/babywatch.dart';
@@ -212,7 +213,8 @@ class BabyState extends ChangeNotifier {
   void _redraw() {
     final c = _client;
     if (c == null) return;
-    dashboard = c.dashboard(nowMs: nowMs());
+    final d = dashboard = c.dashboard(nowMs: nowMs());
+    unawaited(HomeWidget.update(d));
     notifyListeners();
   }
 

@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <application
         android:label="Babywatch"
-        android:name="${applicationName}"
+        android:name=".BabyApp"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">
         <activity
@@ -50,6 +50,21 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Peer-to-peer sync of the baby log with the user's own smartwatch" />
         </service>
+        <!-- Homescreenwidget met de drie ronde knoppen. -->
+        <receiver
+            android:name=".BabyWidget"
+            android:exported="true"
+            android:label="Babywatch">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/babywatch_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".WidgetPressReceiver"
+            android:exported="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
