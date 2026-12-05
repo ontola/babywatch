@@ -1,5 +1,7 @@
 package nl.ontola.babywatch
 
+import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import io.flutter.embedding.android.FlutterActivity
@@ -30,6 +32,21 @@ class MainActivity : FlutterActivity() {
                             .addOnSuccessListener { result.success(true) }
                             .addOnFailureListener { result.error("wear", it.message, null) }
                     }
+                    // Welke horloges zijn verbonden, en op welke staat Babywatch al?
+                    "watchStatus" -> Thread {
+                        val status = runCatching {
+                            val nodes = Tasks.await(Wearable.getNodeClient(this).connectedNodes)
+                            val cap = Tasks.await(
+                                Wearable.getCapabilityClient(this)
+                                    .getCapability("babywatch_watch", CapabilityClient.FILTER_ALL)
+                            )
+                            mapOf(
+                                "watches" to nodes.map { it.displayName },
+                                "installed" to cap.nodes.map { it.displayName },
+                            )
+                        }.getOrElse { mapOf("watches" to emptyList<String>(), "installed" to emptyList<String>()) }
+                        runOnUiThread { result.success(status) }
+                    }.start()
                     else -> result.notImplemented()
                 }
             }

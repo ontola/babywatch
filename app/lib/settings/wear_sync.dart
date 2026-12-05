@@ -29,4 +29,25 @@ class WearSync {
       return false;
     }
   }
+
+  /// Verbonden horloges en die waarop Babywatch al staat. Leeg buiten Android
+  /// of als Wear OS niet op de telefoon staat.
+  static Future<WatchStatus> status() async {
+    if (!Platform.isAndroid) return const WatchStatus([], []);
+    try {
+      final m = await _channel.invokeMapMethod<String, dynamic>('watchStatus');
+      List<String> names(String k) => ((m?[k] as List?) ?? []).cast<String>();
+      return WatchStatus(names('watches'), names('installed'));
+    } on PlatformException {
+      return const WatchStatus([], []);
+    } on MissingPluginException {
+      return const WatchStatus([], []);
+    }
+  }
+}
+
+class WatchStatus {
+  const WatchStatus(this.watches, this.installed);
+  final List<String> watches;
+  final List<String> installed;
 }

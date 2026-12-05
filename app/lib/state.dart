@@ -27,10 +27,16 @@ class BabyState extends ChangeNotifier {
 
   bool get connected => dashboard?.source == 'atomic';
 
+  WatchStatus watch = const WatchStatus([], []);
+
   Future<void> start() async {
     await connect();
+    unawaited(checkWatch());
     _tick = Timer.periodic(const Duration(seconds: 20), (_) => _redraw());
-    _sync = Timer.periodic(const Duration(minutes: 1), (_) => refresh());
+    _sync = Timer.periodic(const Duration(minutes: 1), (_) {
+      refresh();
+      checkWatch();
+    });
   }
 
   /// Map voor de lokale Atomic-store van deze telefoon.
@@ -100,6 +106,18 @@ class BabyState extends ChangeNotifier {
 
   String? get nodeId => _client?.nodeId();
 
+  /// Kijkt welke horloges er zijn en of Babywatch erop staat. Koppelt
+  /// vanzelf als de app net op een horloge is gezet.
+  Future<void> checkWatch() async {
+    watch = await WearSync.status();
+    if (settings.hasAtomic &&
+        watch.installed.isNotEmpty &&
+        !watch.installed.contains(settings.linkedWatch)) {
+      await sendToWatch();
+    }
+    notifyListeners();
+  }
+
   /// Het horloge krijgt dezelfde agent en synct met deze telefoon.
   Future<bool> sendToWatch() async {
     final id = nodeId;
@@ -107,7 +125,13 @@ class BabyState extends ChangeNotifier {
     if (id == null || cfg == null) return false;
     final watchConfig = jsonDecode(cfg) as Map<String, dynamic>;
     watchConfig['peers'] = [id];
-    return WearSync.send(settings, jsonEncode(watchConfig));
+    final ok = await WearSync.send(settings, jsonEncode(watchConfig));
+    if (ok && watch.installed.isNotEmpty) {
+      settings.linkedWatch = watch.installed.first;
+      await settings.save();
+      notifyListeners();
+    }
+    return ok;
   }
 
   void _redraw() {

@@ -47,8 +47,9 @@ class HomeScreen extends StatelessWidget {
                     children: [
                       if (d.source == 'demo')
                         const _Banner(
-                            'Demo: nog niet gekoppeld aan Atomic. Je logs blijven op dit toestel.'),
+                            'Voorbeelddata. Maak in Instellingen een gezin aan om echt te loggen.'),
                       if (state.error != null) _Banner(state.error!),
+                      _WatchCard(state),
                       Row(children: [
                         for (final f in d.faces)
                           Expanded(
@@ -184,6 +185,52 @@ class _EventTile extends StatelessWidget {
         leading: Icon(icon, color: color),
         title: Text(label),
         trailing: Text(when, style: const TextStyle(color: BabyColors.muted)),
+      ),
+    );
+  }
+}
+
+/// Wijst op de horloge-app: installeren, koppelen, of laten zien dat het
+/// horloge gekoppeld is.
+class _WatchCard extends StatelessWidget {
+  const _WatchCard(this.state);
+  final BabyState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = state.watch;
+    final linked = state.settings.linkedWatch;
+    final (String title, String body, Widget? action) = switch (w) {
+      _ when linked != null && w.installed.contains(linked) =>
+        ('Horloge gekoppeld', '$linked toont de knoppen en de camera op de watchface.', null),
+      _ when w.installed.isNotEmpty && state.settings.hasAtomic => (
+          'Horloge koppelen',
+          'Babywatch staat op ${w.installed.first}. Koppel het om daar te loggen.',
+          FilledButton.tonal(onPressed: state.sendToWatch, child: const Text('Koppelen')),
+        ),
+      _ when w.installed.isNotEmpty =>
+        ('Horloge gevonden', 'Maak eerst een gezin aan in Instellingen, dan koppelt je horloge vanzelf.', null),
+      _ when w.watches.isNotEmpty => (
+          'Ook op je horloge',
+          'Installeer Babywatch op ${w.watches.first} via de Play Store op je horloge. '
+              'Je krijgt een watchface met de knoppen en het camerabeeld; hij koppelt vanzelf.',
+          TextButton(onPressed: state.checkWatch, child: const Text('Opnieuw zoeken')),
+        ),
+      _ => (
+          'Heb je een Galaxy Watch?',
+          'Babywatch heeft een watchface met de drie knoppen en het camerabeeld.',
+          null,
+        ),
+    };
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: ListTile(
+        leading: Icon(linked != null && w.installed.contains(linked) ? Icons.watch : Icons.watch_outlined,
+            color: BabyColors.sleep),
+        title: Text(title),
+        subtitle: Text(body),
+        trailing: action,
+        isThreeLine: body.length > 60,
       ),
     );
   }

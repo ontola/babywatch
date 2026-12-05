@@ -12,6 +12,7 @@ class Settings {
     this.atomicConfigJson,
     this.agentSecret,
     this.birthMs,
+    this.linkedWatch,
     this.haUrl,
     this.haToken,
     this.cameraEntity,
@@ -23,6 +24,9 @@ class Settings {
   String? atomicConfigJson;
   String? agentSecret;
   int? birthMs;
+
+  /// Naam van het horloge waar de koppeling het laatst heen ging.
+  String? linkedWatch;
 
   /// Bijvoorbeeld `http://homeassistant.local:8123`.
   String? haUrl;
@@ -48,6 +52,7 @@ class Settings {
       atomicConfigJson: prefs.getString('atomicConfig'),
       agentSecret: await _secure.read(key: 'agentSecret'),
       birthMs: prefs.getInt('birthMs'),
+      linkedWatch: prefs.getString('linkedWatch'),
       haUrl: prefs.getString('haUrl'),
       haToken: await _secure.read(key: 'haToken'),
       cameraEntity: prefs.getString('cameraEntity'),
@@ -63,6 +68,7 @@ class Settings {
         v == null ? prefs.remove(k) : prefs.setString(k, v);
     await put('atomicConfig', atomicConfigJson);
     await put('haUrl', haUrl);
+    await put('linkedWatch', linkedWatch);
     await put('cameraEntity', cameraEntity);
     await put('crop', jsonEncode(crop.toJson()));
     if (birthMs == null) {
