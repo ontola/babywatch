@@ -1,15 +1,19 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:path_provider/path_provider.dart';
 
 import 'package:material_ui/material_ui.dart';
 
 import 'settings/settings.dart';
+import 'settings/wear_sync.dart';
 import 'src/rust/api/babywatch.dart';
 
 int nowMs() => DateTime.now().millisecondsSinceEpoch;
 
-/// Houdt de verbinding met de Rust-kern vast en tikt elke 20 seconden, zodat
-/// de tellers ("2:10") meelopen. Haalt elke minuut nieuwe events op, zodat je
-/// ziet wat je partner logde.
+/// Houdt de Rust-kern vast en tikt elke 20 seconden, zodat de tellers ("2:10")
+/// meelopen. De data staat in een lokale Atomic-store en synct peer-to-peer met
+/// de andere apparaten; elke minuut lezen we hem opnieuw.
 class BabyState extends ChangeNotifier {
   BabyState(this.settings);
 
@@ -29,23 +33,81 @@ class BabyState extends ChangeNotifier {
     _sync = Timer.periodic(const Duration(minutes: 1), (_) => refresh());
   }
 
+  /// Map voor de lokale Atomic-store van deze telefoon.
+  static Future<String> dataDir() async =>
+      '${(await getApplicationSupportDirectory()).path}/atomic';
+
   Future<void> connect() async {
     error = null;
     if (settings.hasAtomic) {
       try {
-        _client = await BabyClient.connect(
+        _client = await BabyClient.open(
+          dataDir: await dataDir(),
           configJson: settings.atomicConfigJson!,
           agentSecret: settings.agentSecret!,
           birthMs: settings.birthMs,
         );
       } catch (e) {
-        error = 'Atomic niet bereikbaar: $e';
+        error = 'Lokale opslag niet te openen: $e';
         _client = BabyClient.demo(nowMs: nowMs());
       }
     } else {
       _client = BabyClient.demo(nowMs: nowMs());
     }
     _redraw();
+  }
+
+  /// Eerste telefoon van het gezin.
+  Future<void> createFamily(String parentName, String babyName) async {
+    final c = await BabyClient.createFamily(
+      dataDir: await dataDir(),
+      parentName: parentName,
+      babyName: babyName,
+      birthMs: settings.birthMs,
+    );
+    await _adopt(c);
+  }
+
+  /// De andere ouder neemt de uitnodiging (tekst uit de QR-code) aan.
+  Future<void> acceptInvite(String parentName, String inviteJson) async {
+    final c = await BabyClient.acceptInvite(
+      dataDir: await dataDir(),
+      parentName: parentName,
+      inviteJson: inviteJson,
+      birthMs: settings.birthMs,
+    );
+    await _adopt(c);
+  }
+
+  Future<void> _adopt(BabyClient c) async {
+    _client = c;
+    settings
+      ..agentSecret = c.takeNewSecret() ?? settings.agentSecret
+      ..atomicConfigJson = c.configJson();
+    await settings.save();
+    await sendToWatch();
+    _redraw();
+  }
+
+  /// Uitnodiging voor de andere ouder, voor in een QR-code.
+  String? inviteJson() {
+    try {
+      return _client?.inviteJson();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? get nodeId => _client?.nodeId();
+
+  /// Het horloge krijgt dezelfde agent en synct met deze telefoon.
+  Future<bool> sendToWatch() async {
+    final id = nodeId;
+    final cfg = settings.atomicConfigJson;
+    if (id == null || cfg == null) return false;
+    final watchConfig = jsonDecode(cfg) as Map<String, dynamic>;
+    watchConfig['peers'] = [id];
+    return WearSync.send(settings, jsonEncode(watchConfig));
   }
 
   void _redraw() {

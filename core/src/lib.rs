@@ -5,7 +5,7 @@
 //! - [`model`]: events, status en de slimme knoppen. Puur en getest.
 //! - [`ontology`]: de `babytracking`-ontologie voor Atomic Data.
 //! - [`mapping`]: events naar en van JSON-AD.
-//! - [`backend`]: lezen en schrijven via `atomic_lib` (Loro-commits).
+//! - [`backend`]: lokale Atomic-store per apparaat, peer-to-peer sync via Iroh.
 
 pub mod mapping;
 pub mod model;

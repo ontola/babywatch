@@ -1,83 +1,155 @@
-//! Kleine CLI om Babywatch op een Atomic Server in te richten en te testen.
+//! Kleine CLI om Babywatch zonder server te testen. Elk `<dir>` is één apparaat
+//! met een eigen lokale Atomic-store; apparaten syncen peer-to-peer via Iroh.
 //!
 //! ```text
-//! babywatch setup  <server-url> <parent-subject> <baby-naam> [geboorte-ms]   (secret via BABYWATCH_SECRET)
-//! babywatch status <config.json>
-//! babywatch press  <config.json> feed|sleep|diaper
+//! babywatch init   <dir> <ouder> <baby-naam> [geboorte-ms]   nieuw gezin
+//! babywatch serve  <dir>                                     online blijven, druk op knoppen van andere apparaten zien
+//! babywatch invite <dir>                                     uitnodiging (JSON) voor de andere ouder, en online blijven
+//! babywatch accept <dir> <ouder> <invite.json>               uitnodiging aannemen op een nieuw apparaat
+//! babywatch link   <dir> <bron-dir> <node-id>                nog een apparaat van dezelfde ouder (zoals het horloge)
+//! babywatch status <dir>
+//! babywatch press  <dir> feed|sleep|diaper
 //! ```
+//!
+//! De agent-secret staat in `<dir>/secret` (alleen voor deze test-CLI; de apps
+//! bewaren hem in de veilige opslag).
 
-use babywatch_core::backend::{AtomicBackend, Config};
+use babywatch_core::backend::{p2p, BabyNode, Config, Invite};
 use babywatch_core::{button_faces, derive_status, insights, press, SmartButton};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64
 }
 
 fn usage() -> ! {
-    eprintln!("gebruik: babywatch setup <server-url> <parent> <naam> [geboorte-ms] | status <config.json> | press <config.json> feed|sleep|diaper");
+    eprintln!("gebruik: babywatch init|serve|invite|accept|link|status|press ... (zie de bron voor details)");
     std::process::exit(2)
 }
 
-fn load(path: &str) -> Config {
-    let raw = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("kan {path} niet lezen: {e}"));
-    serde_json::from_str(&raw).expect("ongeldige config")
+fn save(dir: &Path, node: &BabyNode, secret: Option<&str>) -> Res<()> {
+    std::fs::write(dir.join("babywatch.json"), serde_json::to_string_pretty(&node.config)?)?;
+    if let Some(s) = secret {
+        let path = dir.join("secret");
+        std::fs::write(&path, s)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+        }
+    }
+    Ok(())
+}
+
+async fn load(dir: &Path) -> Res<BabyNode> {
+    let config: Config = serde_json::from_str(&std::fs::read_to_string(dir.join("babywatch.json"))?)?;
+    let secret = std::fs::read_to_string(dir.join("secret"))?;
+    Ok(BabyNode::open(&dir.join("db"), secret.trim(), config).await?)
+}
+
+async fn print_status(node: &BabyNode) -> Res<()> {
+    let events = node.recent_events(300).await?;
+    let now = now_ms();
+    for face in button_faces(&derive_status(&events), now) {
+        println!("{:7} {:>5}  {}", face.icon, face.elapsed, face.description);
+    }
+    let i = insights(&events, None, now);
+    println!(
+        "geslapen: {} min in 6 uur, {} min in 24 uur",
+        i.slept_last_6h_ms / 60_000,
+        i.slept_last_24h_ms / 60_000
+    );
+    Ok(())
+}
+
+async fn online(node: &BabyNode, name: &str) -> Res<String> {
+    let id = p2p::start(node, name).await?;
+    eprintln!("node-ID: {id}");
+    let n = p2p::sync_now(node).await;
+    if n > 0 {
+        eprintln!("{n} resources binnengehaald");
+    }
+    Ok(id)
+}
+
+async fn serve(node: &BabyNode) -> Res<()> {
+    let mut last = usize::MAX;
+    loop {
+        let n = node.recent_events(300).await?.len();
+        if n != last {
+            print_status(node).await?;
+            println!("--");
+            last = n;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Res<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
-        Some("setup") if args.len() >= 4 => {
-            let secret = std::env::var("BABYWATCH_SECRET").map_err(|_| "zet BABYWATCH_SECRET op je agent-secret")?;
-            let mut backend = AtomicBackend::connect(Config {
-                server_url: args[1].clone(),
-                agent_secret: secret,
-                baby: String::new(),
-                ontology: Default::default(),
-            })
-            .await?;
-            let urls = backend.setup_ontology(&args[2]).await?;
-            backend.config.ontology = urls;
+    let dir = args.get(1).map(PathBuf::from).unwrap_or_else(|| usage());
+    match args[0].as_str() {
+        "init" if args.len() >= 4 => {
+            std::fs::create_dir_all(&dir)?;
             let birth = args.get(4).and_then(|s| s.parse().ok());
-            let baby = backend.create_baby(&args[2], &args[3], birth).await?;
-            backend.config.baby = baby;
-            let mut out = serde_json::to_value(&backend.config)?;
-            // De secret hoort in de veilige opslag van elk apparaat, niet in dit bestand.
-            out["agent_secret"] = serde_json::Value::String(String::new());
-            println!("{}", serde_json::to_string_pretty(&out)?);
+            let (node, secret) = BabyNode::create_family(&dir.join("db"), &args[2], &args[3], birth).await?;
+            save(&dir, &node, Some(&secret))?;
+            println!("gezin aangemaakt, drive {}", node.config.drive);
         }
-        Some("status") if args.len() == 2 => {
-            let mut cfg = load(&args[1]);
-            if cfg.agent_secret.is_empty() {
-                cfg.agent_secret = std::env::var("BABYWATCH_SECRET")?;
-            }
-            let backend = AtomicBackend::connect(cfg).await?;
-            let events = backend.recent_events(200).await?;
-            let now = now_ms();
-            for face in button_faces(&derive_status(&events), now) {
-                println!("{:7} {:>5}  {}", face.icon, face.elapsed, face.description);
-            }
-            println!("{}", serde_json::to_string_pretty(&insights(&events, None, now))?);
+        "serve" => {
+            let node = load(&dir).await?;
+            online(&node, "babywatch-cli").await?;
+            serve(&node).await?;
         }
-        Some("press") if args.len() == 3 => {
-            let mut cfg = load(&args[1]);
-            if cfg.agent_secret.is_empty() {
-                cfg.agent_secret = std::env::var("BABYWATCH_SECRET")?;
-            }
+        "invite" => {
+            let node = load(&dir).await?;
+            online(&node, "babywatch-cli").await?;
+            println!("{}", serde_json::to_string(&p2p::invite(&node)?)?);
+            serve(&node).await?;
+        }
+        "accept" if args.len() == 4 => {
+            std::fs::create_dir_all(&dir)?;
+            let invite: Invite = serde_json::from_str(&std::fs::read_to_string(&args[3])?)?;
+            let (node, secret) = p2p::accept_invite(&dir.join("db"), &args[2], &invite).await?;
+            save(&dir, &node, Some(&secret))?;
+            print_status(&node).await?;
+        }
+        "link" if args.len() == 4 => {
+            std::fs::create_dir_all(&dir)?;
+            let src = PathBuf::from(&args[2]);
+            let config: Config = serde_json::from_str(&std::fs::read_to_string(src.join("babywatch.json"))?)?;
+            let secret = std::fs::read_to_string(src.join("secret"))?;
+            let mut node = BabyNode::join(&dir.join("db"), secret.trim(), config).await?;
+            node.config.peers.clear();
+            p2p::start(&node, "babywatch-cli").await?;
+            let n = p2p::pair(&mut node, &args[3]).await?;
+            save(&dir, &node, Some(secret.trim()))?;
+            println!("{n} resources binnengehaald");
+            print_status(&node).await?;
+        }
+        "status" => print_status(&load(&dir).await?).await?,
+        "press" if args.len() == 3 => {
+            let node = load(&dir).await?;
             let button = match args[2].as_str() {
                 "feed" => SmartButton::Feed,
                 "sleep" => SmartButton::Sleep,
                 "diaper" => SmartButton::Diaper,
                 _ => usage(),
             };
-            let backend = AtomicBackend::connect(cfg).await?;
-            let events = backend.recent_events(200).await?;
+            if !node.config.peers.is_empty() {
+                online(&node, "babywatch-cli").await?;
+            }
+            let events = node.recent_events(300).await?;
             let action = press(button, &derive_status(&events), now_ms());
-            let created = backend.perform(&action).await?;
-            println!("{}", serde_json::to_string_pretty(&action)?);
-            if let Some(s) = created {
-                println!("opgeslagen als {s}");
+            node.perform(&action).await?;
+            println!("{}", serde_json::to_string(&action)?);
+            if !node.config.peers.is_empty() {
+                // Even online blijven zodat de live-sync het doorgeeft.
+                tokio::time::sleep(Duration::from_secs(3)).await;
             }
         }
         _ => usage(),

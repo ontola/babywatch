@@ -41,4 +41,28 @@ void main() {
     expect(d.faces[0].elapsed, '0:00');
     expect(d.feed.level, Level.calm);
   }, skip: available ? false : 'bouw eerst rust/ met cargo build');
+
+  test('gezin aanmaken: lokale store, zonder server', () async {
+    final dir = await Directory.systemTemp.createTemp('babywatch');
+    final client = await BabyClient.createFamily(
+      dataDir: '${dir.path}/atomic',
+      parentName: 'Joep',
+      babyName: 'Baby',
+      birthMs: null,
+    );
+    expect(client.takeNewSecret(), isNotEmpty);
+    expect(client.takeNewSecret(), isNull);
+    expect(client.nodeId(), isNotEmpty);
+    expect(client.inviteJson(), contains('"token"'));
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await client.press(button: Button.feed, nowMs: now);
+    await client.refresh();
+    final d = client.dashboard(nowMs: now);
+    expect(d.source, 'atomic');
+    expect(d.events.length, 1);
+    expect(d.events.first.kind, 'feed');
+    expect(d.events.first.id, startsWith('atomic:'));
+  }, timeout: const Timeout(Duration(minutes: 1)),
+      skip: available ? false : 'bouw eerst rust/ met cargo build');
 }

@@ -1,7 +1,7 @@
 //! Kotlin-API voor het horloge, via UniFFI. Zelfde gedrag als de Flutter-brug:
 //! de watchface roept `dashboard` aan voor de complicaties en `press` bij een tik.
 
-use crate::backend::{AtomicBackend, Config};
+use crate::backend::{p2p, BabyNode, Config};
 use crate::needs::NeedLevel;
 use crate::{apply, button_faces, derive_status, insights, press, BabyEvent, ButtonAction, SmartButton};
 use std::sync::Arc;
@@ -67,7 +67,7 @@ fn level(l: NeedLevel) -> WatchLevel {
 }
 
 struct Inner {
-    backend: AtomicBackend,
+    backend: BabyNode,
     events: Vec<BabyEvent>,
 }
 
@@ -79,15 +79,22 @@ pub struct WatchCore {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl WatchCore {
+    /// Opent de lokale store van het horloge in `data_dir` en start Iroh. De
+    /// config (met het node-ID van de telefoon in `peers`) en de agent-secret
+    /// komen via de Wear Data Layer van de telefoon.
     #[uniffi::constructor]
     pub async fn connect(
+        data_dir: String,
         config_json: String,
         agent_secret: String,
         birth_ms: Option<i64>,
     ) -> Result<Arc<Self>, WatchError> {
-        let mut config: Config = serde_json::from_str(&config_json).map_err(fail)?;
-        config.agent_secret = agent_secret;
-        let backend = AtomicBackend::connect(config).await.map_err(fail)?;
+        let config: Config = serde_json::from_str(&config_json).map_err(fail)?;
+        let backend = BabyNode::open(std::path::Path::new(&data_dir), &agent_secret, config)
+            .await
+            .map_err(fail)?;
+        p2p::start(&backend, "Horloge").await.map_err(fail)?;
+        p2p::sync_now(&backend).await;
         let events = backend.recent_events(300).await.map_err(fail)?;
         Ok(Arc::new(WatchCore {
             inner: Mutex::new(Inner { backend, events }),
@@ -95,8 +102,11 @@ impl WatchCore {
         }))
     }
 
+    /// Leest de lokale store opnieuw; wat andere apparaten loggen komt daar
+    /// via de live-sync vanzelf in. Synct eerst met peers die nog niet live zijn.
     pub async fn refresh(&self) -> Result<(), WatchError> {
         let mut inner = self.inner.lock().await;
+        p2p::sync_now(&inner.backend).await;
         inner.events = inner.backend.recent_events(300).await.map_err(fail)?;
         Ok(())
     }

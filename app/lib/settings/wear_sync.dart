@@ -9,11 +9,13 @@ import 'settings.dart';
 class WearSync {
   static const _channel = MethodChannel('babywatch/wear');
 
-  static Future<bool> send(Settings s) async {
+  /// `watchConfig` is de gezinsconfig met het node-ID van deze telefoon als
+  /// peer: het horloge heeft een eigen lokale store en synct daarmee.
+  static Future<bool> send(Settings s, String watchConfig) async {
     if (!Platform.isAndroid || !s.hasAtomic) return false;
     try {
       return await _channel.invokeMethod<bool>('sendConfig', {
-            'config': s.atomicConfigJson,
+            'config': watchConfig,
             'secret': s.agentSecret,
             'birthMs': s.birthMs,
             // Voor de camera-achtergrond van de watchface (ontwerp C).

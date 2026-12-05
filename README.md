@@ -2,7 +2,8 @@
 
 Babytracking voor twee ouders met een Galaxy Watch. Op je pols zie je de tijd
 en drie slimme knoppen: fles, maan of zon, en luier. Elke knop toont hoe lang
-het geleden is en logt met één tik. Alles komt in je eigen Atomic Server.
+het geleden is en logt met één tik. Alles staat in Atomic Data, lokaal op elk
+apparaat, en synct peer-to-peer. Er is geen server nodig.
 
 - **Horloge:** watchface C2 (Watch Face Format): het camerabeeld van het
   bedje als achtergrond, de tijd, en drie ronde slimme knoppen. De ring rond
@@ -13,14 +14,18 @@ het geleden is en logt met één tik. Alles komt in je eigen Atomic Server.
   een tijdlijn en de camera.
 - **Camera:** de Reolink via Home Assistant, alleen lokaal, automatisch
   ingezoomd op het bedje.
-- **Data:** een eigen `babytracking`-ontologie in Atomic Data. Elke log is
-  een getekende commit van de ouder die hem invoerde.
+- **Data:** een eigen `babytracking`-ontologie in Atomic Data. Elk apparaat
+  (beide telefoons en beide horloges) heeft een eigen lokale store (`atomic_lib`
+  met redb) en synct via Iroh rechtstreeks met de andere apparaten: op
+  hetzelfde wifi via mDNS, anders via een Iroh-relay. Elke log is een getekende
+  Loro-commit van de ouder die hem invoerde. Een altijd-aan node, zoals
+  atomic.place, kan meedoen als extra peer, maar hoeft niet.
 
 ## Opbouw
 
 | Map | Wat | Taal |
 | --- | --- | --- |
-| `core/` | De kern: datamodel, slimme knoppen, behoefte-score, ontologie, Atomic-sync via `atomic_lib` | Rust |
+| `core/` | De kern: datamodel, slimme knoppen, behoefte-score, ontologie, lokale Atomic-store en P2P-sync via `atomic_lib` | Rust |
 | `app/` | Telefoon-app; praat met de kern via flutter_rust_bridge (`app/rust/`) | Flutter |
 | `wear/app/` | Horloge-app: complicaties, tik-afhandeling, ontvangt de koppeling van de telefoon; praat met de kern via UniFFI | Kotlin |
 | `wear/watchface/` | De watchface zelf, zonder code | WFF-XML |
@@ -49,18 +54,32 @@ dan gebruikt hij richtwaarden per leeftijd (voeding 2,5 tot 4 uur, wakkertijd
 
 ## Inrichten
 
-1. **Ontologie en baby aanmaken** op je Atomic Server:
-   ```sh
-   cd core
-   BABYWATCH_SECRET=<agent-secret> cargo run -- setup https://jouw-server <parent-subject> "Naam" [geboorte-ms] > babywatch.json
-   ```
-   `babywatch.json` bevat de subjects van de ontologie en de baby, zonder secret.
-2. **Telefoon:** plak `babywatch.json` en je eigen agent-secret in
-   Instellingen. Elke ouder gebruikt een eigen agent, zodat je ziet wie wat logde.
-   Opslaan stuurt de koppeling ook naar je horloge.
-3. **Horloge:** installeer de horloge-app en de watchface, kies de
-   Babywatch-watchface. De knoppen staan er al op.
+1. **Eerste telefoon:** Instellingen, vul je naam en die van de baby in en
+   tik op *Nieuw gezin aanmaken*. De app maakt een agent, een eigen drive
+   (alleen leesbaar voor het gezin), de ontologie en de baby, allemaal lokaal.
+   De agent-secret gaat naar de veilige opslag.
+2. **Horloge:** installeer de horloge-app en de watchface en tik op
+   *Horloge koppelen*. Het horloge krijgt dezelfde agent en het node-ID van
+   de telefoon via de Wear Data Layer, haalt de drive binnen en synct daarna
+   live mee.
+3. **Andere ouder:** tik op *Andere ouder uitnodigen*. De andere telefoon
+   neemt de uitnodiging aan (de tekst uit de QR-code plakken). Die maakt een
+   eigen agent, krijgt schrijfrechten op de drive van de eerste telefoon en
+   synct. Daarna koppelt die ouder op dezelfde manier het eigen horloge.
 4. **Camera:** zie `homeassistant/README.md`.
+
+### Uitproberen zonder telefoon
+
+Elke map is één apparaat:
+
+```sh
+cd core
+cargo run -- init   /tmp/bw/joep Joep Baby          # gezin aanmaken
+cargo run -- invite /tmp/bw/joep > invite.json      # blijft online, toont node-ID
+cargo run -- accept /tmp/bw/partner Partner invite.json
+cargo run -- press  /tmp/bw/partner sleep           # verschijnt live bij joep
+cargo run -- link   /tmp/bw/horloge /tmp/bw/joep <node-ID>
+```
 
 ## Ontwikkelen
 
@@ -74,7 +93,10 @@ cd wear && ./gradlew assembleDebug          # horloge (Android SDK, NDK en cargo
 Na een wijziging in `app/rust/src/api/`: `flutter_rust_bridge_codegen generate`
 in `app/`.
 
-### Let op: loro vastgepind
+### Let op: lockfile van atomic-server
 
-`atomic_lib` 0.41.2 compileert niet met `loro` 1.20.0 (recursielimiet bij
-`Send`). De lockfiles pinnen daarom `loro` 1.19.1. Bouw met `--locked`.
+`atomic_lib` 0.41.2 met de features `db-redb` en `iroh` compileert alleen met
+dezelfde versies als in de lockfile van atomic-server (onder meer `loro`
+1.12.0); nieuwere `loro`-versies lopen tegen de recursielimiet aan. De
+lockfiles in `core/` en `app/rust/` zijn daarom op die van atomic-server
+gebaseerd. Bouw met `--locked`.

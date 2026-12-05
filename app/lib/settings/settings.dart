@@ -18,7 +18,8 @@ class Settings {
     this.crop = CropRect.full,
   });
 
-  /// De JSON die `babywatch setup` uitspuugt.
+  /// Drive, baby en ontologie van het gezin (geen geheimen). Wordt bij het
+  /// aanmaken of aannemen van een uitnodiging gevuld.
   String? atomicConfigJson;
   String? agentSecret;
   int? birthMs;

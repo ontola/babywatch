@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../settings/settings.dart';
-import '../settings/wear_sync.dart';
+import '../state.dart';
 import '../ui/theme.dart';
 import 'auto_crop.dart';
 import 'crop.dart';
@@ -12,9 +12,10 @@ import 'ha_camera.dart';
 
 /// Camerabeeld, ingezoomd op de baby. Ververst elke seconde via Home Assistant.
 class CameraScreen extends StatefulWidget {
-  const CameraScreen({super.key, required this.settings});
+  const CameraScreen({super.key, required this.state});
 
-  final Settings settings;
+  final BabyState state;
+  Settings get settings => state.settings;
 
   @override
   State<CameraScreen> createState() => _CameraScreenState();
@@ -72,7 +73,7 @@ class _CameraScreenState extends State<CameraScreen> {
               if (result != null) {
                 widget.settings.crop = result;
                 await widget.settings.save();
-                await WearSync.send(widget.settings);
+                await widget.state.sendToWatch();
                 setState(() {});
               }
             },

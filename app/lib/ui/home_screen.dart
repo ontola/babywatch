@@ -28,7 +28,7 @@ class HomeScreen extends StatelessWidget {
                   tooltip: 'Camera',
                   icon: const Icon(Icons.videocam_outlined),
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => CameraScreen(settings: state.settings))),
+                      builder: (_) => CameraScreen(state: state))),
                 ),
               IconButton(
                 tooltip: 'Instellingen',

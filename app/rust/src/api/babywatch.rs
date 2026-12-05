@@ -1,7 +1,8 @@
 //! De API die de Flutter-app ziet. Dunne laag over `babywatch_core`:
 //! alle logica (slimme knoppen, behoefte-score, Atomic-sync) zit in de kern.
 
-use babywatch_core::backend::{AtomicBackend, Config};
+use babywatch_core::backend::{p2p, BabyNode, Config, Invite};
+use std::path::Path;
 use babywatch_core::needs::{Basis, Need, NeedLevel};
 use babywatch_core::{
     apply, button_faces, derive_status, insights, press, BabyEvent, ButtonAction, EventKind,
@@ -75,7 +76,7 @@ pub struct Dashboard {
     pub diaper_ago_minutes: Option<i64>,
     /// Nieuwste eerst.
     pub events: Vec<EventDto>,
-    /// Waar staat de data: "atomic" of "demo".
+    /// Waar staat de data: "atomic" (lokale store, peer-to-peer gesynct) of "demo".
     pub source: String,
 }
 
@@ -116,31 +117,104 @@ fn kind(k: EventKind) -> String {
     .into()
 }
 
-/// Houdt de events van één baby bij en praat met Atomic (of draait in demo-modus).
+/// Houdt de events van één baby bij. De data staat in een lokale Atomic-store
+/// op dit apparaat en synct peer-to-peer met de andere apparaten van het gezin.
 #[frb(opaque)]
 pub struct BabyClient {
-    backend: Option<AtomicBackend>,
+    backend: Option<BabyNode>,
     events: Vec<BabyEvent>,
     birth_ms: Option<i64>,
+    /// Alleen direct na aanmaken of uitnodiging aannemen: de nieuwe agent-secret,
+    /// zodat de app hem in de veilige opslag kan zetten.
+    new_secret: Option<String>,
+}
+
+fn err(e: impl ToString) -> String {
+    e.to_string()
 }
 
 impl BabyClient {
-    /// Verbindt met Atomic. `config_json` komt uit `babywatch setup`; de secret
-    /// staat los in de veilige opslag van het apparaat.
-    pub async fn connect(
-        config_json: String,
-        agent_secret: String,
-        birth_ms: Option<i64>,
-    ) -> Result<BabyClient, String> {
-        let mut config: Config = serde_json::from_str(&config_json).map_err(|e| e.to_string())?;
-        config.agent_secret = agent_secret;
-        let backend = AtomicBackend::connect(config).await.map_err(|e| e.to_string())?;
-        let mut client = BabyClient { backend: Some(backend), events: vec![], birth_ms };
+    async fn online(backend: BabyNode, birth_ms: Option<i64>, new_secret: Option<String>) -> Result<BabyClient, String> {
+        p2p::start(&backend, "Telefoon").await.map_err(err)?;
+        let mut client = BabyClient { backend: Some(backend), events: vec![], birth_ms, new_secret };
         client.refresh().await?;
         Ok(client)
     }
 
-    /// Zonder server: alles blijft op dit apparaat. Voor de eerste start en tests.
+    /// Eerste apparaat van het gezin: maakt agent, drive, ontologie en baby
+    /// aan in `data_dir`. Haal daarna de secret op met [`Self::take_new_secret`].
+    pub async fn create_family(
+        data_dir: String,
+        parent_name: String,
+        baby_name: String,
+        birth_ms: Option<i64>,
+    ) -> Result<BabyClient, String> {
+        let (node, secret) = BabyNode::create_family(Path::new(&data_dir), &parent_name, &baby_name, birth_ms)
+            .await
+            .map_err(err)?;
+        Self::online(node, birth_ms, Some(secret)).await
+    }
+
+    /// De andere ouder: neemt een uitnodiging (de tekst uit de QR-code) aan.
+    pub async fn accept_invite(
+        data_dir: String,
+        parent_name: String,
+        invite_json: String,
+        birth_ms: Option<i64>,
+    ) -> Result<BabyClient, String> {
+        let invite: Invite = serde_json::from_str(&invite_json).map_err(err)?;
+        let (node, secret) = p2p::accept_invite(Path::new(&data_dir), &parent_name, &invite)
+            .await
+            .map_err(err)?;
+        Self::online(node, birth_ms, Some(secret)).await
+    }
+
+    /// Een apparaat dat al is ingericht.
+    pub async fn open(
+        data_dir: String,
+        config_json: String,
+        agent_secret: String,
+        birth_ms: Option<i64>,
+    ) -> Result<BabyClient, String> {
+        let config: Config = serde_json::from_str(&config_json).map_err(err)?;
+        let node = BabyNode::open(Path::new(&data_dir), &agent_secret, config).await.map_err(err)?;
+        Self::online(node, birth_ms, None).await
+    }
+
+    /// De agent-secret van een net aangemaakte ouder, één keer.
+    #[frb(sync)]
+    pub fn take_new_secret(&mut self) -> Option<String> {
+        self.new_secret.take()
+    }
+
+    /// De te bewaren config (drive, baby, ontologie, peers). Geen geheimen.
+    #[frb(sync)]
+    pub fn config_json(&self) -> Option<String> {
+        self.backend.as_ref().and_then(|b| serde_json::to_string(&b.config).ok())
+    }
+
+    /// Het Iroh node-ID van deze telefoon, voor het horloge.
+    #[frb(sync)]
+    pub fn node_id(&self) -> Option<String> {
+        atomic_lib_node_id()
+    }
+
+    /// Uitnodiging voor de andere ouder, als tekst voor een QR-code.
+    #[frb(sync)]
+    pub fn invite_json(&self) -> Result<String, String> {
+        let b = self.backend.as_ref().ok_or("demo-modus heeft geen gezin")?;
+        serde_json::to_string(&p2p::invite(b).map_err(err)?).map_err(err)
+    }
+
+    /// Koppelt een ander apparaat (op node-ID) en synct meteen.
+    pub async fn pair(&mut self, node_id: String) -> Result<u32, String> {
+        let b = self.backend.as_mut().ok_or("demo-modus heeft geen gezin")?;
+        let n = p2p::pair(b, &node_id).await.map_err(err)?;
+        self.refresh().await?;
+        Ok(n as u32)
+    }
+
+    /// Zonder gezin: alles blijft in het geheugen. Voor de eerste start en tests.
     #[frb(sync)]
     pub fn demo(now_ms: i64) -> BabyClient {
         const MIN: i64 = 60_000;
@@ -151,6 +225,7 @@ impl BabyClient {
         };
         BabyClient {
             backend: None,
+            new_secret: None,
             birth_ms: Some(now_ms - 6 * 7 * 24 * 60 * MIN),
             events: vec![
                 mk(EventKind::Feed, "f1", now_ms - 130 * MIN, Some(now_ms - 130 * MIN)),
@@ -204,8 +279,8 @@ impl BabyClient {
         }
     }
 
-    /// Eén tik op een slimme knop. Werkt meteen lokaal bij en schrijft daarna
-    /// naar Atomic. Mislukt het schrijven, dan wordt de lokale wijziging teruggedraaid.
+    /// Eén tik op een slimme knop. Schrijft naar de lokale store; de live-sync
+    /// brengt het naar de andere apparaten. Mislukt het, dan blijft alles zoals het was.
     pub async fn press(&mut self, button: Button, now_ms: i64) -> Result<(), String> {
         let action = press(button.into(), &derive_status(&self.events), now_ms);
         let before = self.events.clone();
@@ -230,6 +305,10 @@ impl BabyClient {
             }
         }
     }
+}
+
+fn atomic_lib_node_id() -> Option<String> {
+    babywatch_core::backend::p2p::node_id()
 }
 
 #[frb(init)]

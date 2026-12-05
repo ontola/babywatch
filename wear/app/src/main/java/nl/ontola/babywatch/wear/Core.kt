@@ -56,8 +56,8 @@ class ConfigStore(context: Context) {
 }
 
 /**
- * Eén gedeelde verbinding met de Rust-kern voor het hele horloge-proces.
- * Haalt hooguit eens per minuut nieuwe events op, zodat de batterij heel blijft.
+ * Eén gedeelde Rust-kern voor het hele horloge-proces. De data staat lokaal;
+ * de kern synct via Iroh met de telefoon. Hooguit eens per minuut opnieuw lezen.
  */
 object Core {
     private val lock = Mutex()
@@ -73,7 +73,9 @@ object Core {
         core?.let { return it }
         val store = ConfigStore(context)
         if (!store.isSetUp) return null
-        return WatchCore.connect(store.configJson!!, store.secret!!, store.birthMs).also {
+        // Eigen lokale Atomic-store op het horloge; synct peer-to-peer met de telefoon.
+        val dataDir = context.filesDir.resolve("atomic").absolutePath
+        return WatchCore.connect(dataDir, store.configJson!!, store.secret!!, store.birthMs).also {
             core = it
             lastRefresh = System.currentTimeMillis()
         }

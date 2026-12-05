@@ -7,34 +7,77 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `button`, `kind`, `level`, `need`
+// These functions are ignored because they are not marked as `pub`: `atomic_lib_node_id`, `button`, `err`, `kind`, `level`, `need`, `online`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BabyClient>>
 abstract class BabyClient implements RustOpaqueInterface {
-  /// Verbindt met Atomic. `config_json` komt uit `babywatch setup`; de secret
-  /// staat los in de veilige opslag van het apparaat.
-  static Future<BabyClient> connect({
-    required String configJson,
-    required String agentSecret,
+  /// De andere ouder: neemt een uitnodiging (de tekst uit de QR-code) aan.
+  static Future<BabyClient> acceptInvite({
+    required String dataDir,
+    required String parentName,
+    required String inviteJson,
     PlatformInt64? birthMs,
-  }) => RustLib.instance.api.crateApiBabywatchBabyClientConnect(
-    configJson: configJson,
-    agentSecret: agentSecret,
+  }) => RustLib.instance.api.crateApiBabywatchBabyClientAcceptInvite(
+    dataDir: dataDir,
+    parentName: parentName,
+    inviteJson: inviteJson,
+    birthMs: birthMs,
+  );
+
+  /// De te bewaren config (drive, baby, ontologie, peers). Geen geheimen.
+  String? configJson();
+
+  /// Eerste apparaat van het gezin: maakt agent, drive, ontologie en baby
+  /// aan in `data_dir`. Haal daarna de secret op met [`Self::take_new_secret`].
+  static Future<BabyClient> createFamily({
+    required String dataDir,
+    required String parentName,
+    required String babyName,
+    PlatformInt64? birthMs,
+  }) => RustLib.instance.api.crateApiBabywatchBabyClientCreateFamily(
+    dataDir: dataDir,
+    parentName: parentName,
+    babyName: babyName,
     birthMs: birthMs,
   );
 
   Dashboard dashboard({required PlatformInt64 nowMs});
 
-  /// Zonder server: alles blijft op dit apparaat. Voor de eerste start en tests.
+  /// Zonder gezin: alles blijft in het geheugen. Voor de eerste start en tests.
   static BabyClient demo({required PlatformInt64 nowMs}) =>
       RustLib.instance.api.crateApiBabywatchBabyClientDemo(nowMs: nowMs);
 
-  /// Eén tik op een slimme knop. Werkt meteen lokaal bij en schrijft daarna
-  /// naar Atomic. Mislukt het schrijven, dan wordt de lokale wijziging teruggedraaid.
+  /// Uitnodiging voor de andere ouder, als tekst voor een QR-code.
+  String inviteJson();
+
+  /// Het Iroh node-ID van deze telefoon, voor het horloge.
+  String? nodeId();
+
+  /// Een apparaat dat al is ingericht.
+  static Future<BabyClient> open({
+    required String dataDir,
+    required String configJson,
+    required String agentSecret,
+    PlatformInt64? birthMs,
+  }) => RustLib.instance.api.crateApiBabywatchBabyClientOpen(
+    dataDir: dataDir,
+    configJson: configJson,
+    agentSecret: agentSecret,
+    birthMs: birthMs,
+  );
+
+  /// Koppelt een ander apparaat (op node-ID) en synct meteen.
+  Future<int> pair({required String nodeId});
+
+  /// Eén tik op een slimme knop. Schrijft naar de lokale store; de live-sync
+  /// brengt het naar de andere apparaten. Mislukt het, dan blijft alles zoals het was.
   Future<void> press({required Button button, required PlatformInt64 nowMs});
 
   Future<void> refresh();
+
+  /// De agent-secret van een net aangemaakte ouder, één keer.
+  String? takeNewSecret();
 }
 
 enum Button { feed, sleep, diaper }
@@ -50,7 +93,7 @@ class Dashboard {
   /// Nieuwste eerst.
   final List<EventDto> events;
 
-  /// Waar staat de data: "atomic" of "demo".
+  /// Waar staat de data: "atomic" (lokale store, peer-to-peer gesynct) of "demo".
   final String source;
 
   const Dashboard({

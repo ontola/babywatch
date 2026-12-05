@@ -1,17 +1,22 @@
-//! Praat met een Atomic Server via `atomic_lib`. Commits zijn Loro-updates;
-//! `atomic_lib` bouwt en ondertekent die, wij leveren alleen de properties.
+//! Lokale Atomic-node per apparaat. Alles wordt eerst lokaal opgeslagen (een
+//! redb-bestand) en daarna peer-to-peer gesynct via Iroh: telefoons en horloges
+//! van het gezin praten rechtstreeks met elkaar. Een server is niet nodig; een
+//! altijd-aan node zoals atomic.place kan gewoon als extra peer meedoen.
+//!
+//! Alle babydata staat in één eigen drive. Wie die drive kan lezen en schrijven
+//! regelt Atomic zelf: de eigen apparaten van een ouder delen diens agent, de
+//! andere ouder komt erbij met een uitnodiging (invite-token).
 
-use crate::mapping::{event_to_props, events_from_body, PropValue, IS_A, PARENT};
+use crate::mapping::{event_from_json_ad, event_to_props, PropValue, IS_A, PARENT};
 use crate::model::{BabyEvent, ButtonAction, Millis};
 use crate::ontology::{OntologyUrls, CLASSES, ONTOLOGY_SHORTNAME, PROPERTIES};
-use atomic_lib::agents::Agent;
+use atomic_lib::agents::ForAgent;
+use atomic_lib::commit::{Commit, CommitBuilder, CommitOpts};
+use atomic_lib::storelike::Query;
 use atomic_lib::values::SubResource;
-use atomic_lib::{Resource, Store, Storelike, Value};
+use atomic_lib::{Db, Storelike, Value};
 use serde::{Deserialize, Serialize};
-
-/// Een nieuwe resource zonder subject: de server geeft hem bij de genesis-commit
-/// een `atomic:`-subject.
-const NEW_SUBJECT: &str = "did:ad:placeholder";
+use std::path::Path;
 
 const URL_SHORTNAME: &str = "https://atomicdata.dev/properties/shortname";
 const URL_DESCRIPTION: &str = "https://atomicdata.dev/properties/description";
@@ -21,21 +26,32 @@ const URL_RECOMMENDS: &str = "https://atomicdata.dev/properties/recommends";
 const URL_PROPERTIES: &str = "https://atomicdata.dev/properties/properties";
 const URL_CLASSES: &str = "https://atomicdata.dev/properties/classes";
 const URL_NAME: &str = "https://atomicdata.dev/properties/name";
+const URL_READ: &str = "https://atomicdata.dev/properties/read";
 const CLASS_PROPERTY: &str = "https://atomicdata.dev/classes/Property";
 const CLASS_CLASS: &str = "https://atomicdata.dev/classes/Class";
 const CLASS_ONTOLOGY: &str = "https://atomicdata.dev/class/ontology";
 
-/// Alles wat een apparaat nodig heeft om te loggen. Wordt na `setup` als JSON
-/// op telefoon en horloge bewaard (de agent-secret in de veilige opslag).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Wat elk apparaat van het gezin deelt. Geen geheimen: de agent-secret gaat
+/// apart, naar de veilige opslag.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Config {
-    /// Bijvoorbeeld `https://atomic.example.nl`.
-    pub server_url: String,
-    /// Base64 agent-secret uit de Atomic-app (per ouder een eigen agent).
-    pub agent_secret: String,
+    /// De drive met alle babydata.
+    pub drive: String,
     /// Subject van de Baby-resource.
     pub baby: String,
     pub ontology: OntologyUrls,
+    /// Iroh node-ID's van andere apparaten om mee te syncen.
+    #[serde(default)]
+    pub peers: Vec<String>,
+}
+
+/// Een uitnodiging voor de andere ouder, als tekst in een QR-code.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Invite {
+    pub token: String,
+    /// Het apparaat dat de uitnodiging kan inwisselen.
+    pub node_id: String,
+    pub config: Config,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -44,13 +60,25 @@ pub enum BackendError {
     Atomic(String),
     #[error(transparent)]
     Mapping(#[from] crate::mapping::MappingError),
-    #[error("ongeldig antwoord van de server: {0}")]
-    Body(String),
+    #[error("{0}")]
+    Other(String),
 }
 
 impl From<atomic_lib::errors::AtomicError> for BackendError {
     fn from(e: atomic_lib::errors::AtomicError) -> Self {
         BackendError::Atomic(e.to_string())
+    }
+}
+
+impl From<String> for BackendError {
+    fn from(e: String) -> Self {
+        BackendError::Other(e)
+    }
+}
+
+impl From<&str> for BackendError {
+    fn from(e: &str) -> Self {
+        BackendError::Other(e.to_string())
     }
 }
 
@@ -70,38 +98,98 @@ fn to_value(v: PropValue) -> Value {
     }
 }
 
-pub struct AtomicBackend {
-    store: Store,
-    agent: Agent,
+/// Opent (of maakt) de lokale database in `dir`.
+pub async fn open_db(dir: &Path) -> Result<Db> {
+    let uploads = dir.join("uploads");
+    std::fs::create_dir_all(&uploads).map_err(|e| e.to_string())?;
+    Ok(Db::init_redb_file(dir, None, &uploads).await?)
+}
+
+/// Eén apparaat: lokale store plus de babyconfiguratie.
+#[derive(Clone)]
+pub struct BabyNode {
+    db: Db,
     pub config: Config,
 }
 
-impl AtomicBackend {
-    pub async fn connect(config: Config) -> Result<Self> {
-        let store = Store::init().await?;
-        store.set_base_url(config.server_url.trim_end_matches('/'));
-        let agent = Agent::from_secret(&config.agent_secret)?;
-        store.set_default_agent(agent.clone());
-        Ok(AtomicBackend { store, agent, config })
+impl BabyNode {
+    /// Eerste apparaat van het gezin: maakt een agent, de babydrive, de
+    /// ontologie en de baby. Geeft de node en de agent-secret terug.
+    pub async fn create_family(
+        dir: &Path,
+        parent_name: &str,
+        baby_name: &str,
+        birth_ms: Option<Millis>,
+    ) -> Result<(Self, String)> {
+        let db = open_db(dir).await?;
+        let (agent, _private) = db.setup(parent_name).await?;
+        let secret = agent.build_secret()?;
+        let drive = db.create_drive(&format!("Babywatch {baby_name}")).await?;
+        // Alleen deze ouder mag lezen, niet iedereen (de standaard).
+        let mut d = db.get_resource(&drive.as_str().into()).await?;
+        d.set_unsafe(
+            URL_READ.into(),
+            Value::ResourceArray(vec![SubResource::Subject(agent.subject.clone())]),
+        )?;
+        d.save_locally(&db).await?;
+
+        let mut node = BabyNode {
+            db,
+            config: Config { drive: drive.clone(), ..Default::default() },
+        };
+        node.config.ontology = node.setup_ontology(&drive).await?;
+        node.config.baby = node.create_baby(&drive, baby_name, birth_ms).await?;
+        Ok((node, secret))
     }
 
-    /// Subject van de ingelogde ouder.
-    pub fn agent_subject(&self) -> String {
-        self.agent.subject.to_string()
+    /// Nog een apparaat van dezelfde ouder (het horloge): zelfde agent, de
+    /// data komt via sync binnen.
+    pub async fn join(dir: &Path, agent_secret: &str, config: Config) -> Result<Self> {
+        let db = open_db(dir).await?;
+        db.load_agent_from_secret(agent_secret).await?;
+        db.set_active_drive(&config.drive)?;
+        Ok(BabyNode { db, config })
+    }
+
+    /// Opent een apparaat dat al eens gekoppeld is.
+    pub async fn open(dir: &Path, agent_secret: &str, config: Config) -> Result<Self> {
+        Self::join(dir, agent_secret, config).await
+    }
+
+    pub fn db(&self) -> &Db {
+        &self.db
+    }
+
+    /// Subject van de ouder die op dit apparaat logt.
+    pub fn agent_subject(&self) -> Result<String> {
+        Ok(self.db.get_default_agent()?.subject.to_string())
     }
 
     async fn create(&self, props: Vec<(String, PropValue)>) -> Result<String> {
-        let mut r = Resource::new(NEW_SUBJECT.into());
+        let agent = self.db.get_default_agent()?;
+        let mut builder = CommitBuilder::new("placeholder".into());
         for (p, v) in props {
-            r.set_unsafe(p, to_value(v))?;
+            builder.set(p, to_value(v));
         }
-        Ok(r.save_remote(&self.store).await?)
+        let commit = Commit::create_did(builder, &agent, &self.db).await?;
+        let subject = commit.subject.to_string();
+        let opts = CommitOpts {
+            validate_signature: true,
+            validate_timestamp: false,
+            validate_rights: false,
+            update_index: true,
+            ..CommitOpts::no_validations_no_index()
+        };
+        self.db.apply_commit(commit, &opts).await?;
+        Ok(subject)
     }
 
     /// Slaat een nieuw event op en geeft het subject terug.
     pub async fn create_event(&self, event: &BabyEvent) -> Result<String> {
         let mut e = event.clone();
-        e.author.get_or_insert_with(|| self.agent_subject());
+        if e.author.is_none() {
+            e.author = Some(self.agent_subject()?);
+        }
         let props = event_to_props(&e, &self.config.ontology, &self.config.baby)?;
         self.create(props).await
     }
@@ -114,9 +202,9 @@ impl AtomicBackend {
             .prop("end")
             .ok_or_else(|| crate::mapping::MappingError::Missing("end".into()))?
             .to_string();
-        let mut r = self.store.get_resource(&id.to_string().into()).await?;
+        let mut r = self.db.get_resource(&id.to_string().into()).await?;
         r.set_unsafe(end, Value::Timestamp(end_ms))?;
-        r.save_remote(&self.store).await?;
+        r.save_locally(&self.db).await?;
         Ok(())
     }
 
@@ -131,30 +219,39 @@ impl AtomicBackend {
         }
     }
 
-    /// De laatste events van deze baby, nieuwste eerst.
+    /// De laatste events van deze baby uit de lokale store, nieuwste eerst.
     pub async fn recent_events(&self, limit: usize) -> Result<Vec<BabyEvent>> {
         let start = self
             .config
             .ontology
             .prop("start")
             .ok_or_else(|| crate::mapping::MappingError::Missing("start".into()))?;
-        let url = format!(
-            "{}/query?property={}&value={}&sort_by={}&sort_desc=true&include_nested=true&page_size={}",
-            self.config.server_url.trim_end_matches('/'),
-            enc(PARENT),
-            enc(&self.config.baby),
-            enc(start),
-            limit
-        );
-        let body = atomic_lib::client::fetch_body(&url, "application/ad+json", Some(&self.agent)).await?;
-        let json: serde_json::Value =
-            serde_json::from_str(&body).map_err(|e| BackendError::Body(e.to_string()))?;
-        Ok(events_from_body(&json, &self.config.ontology))
+        let mut q = Query::new_prop_val(PARENT, &self.config.baby);
+        q.value = Some(Value::AtomicUrl(self.config.baby.clone().into()));
+        q.sort_by = Some(start.to_string());
+        q.sort_desc = true;
+        q.limit = Some(limit);
+        q.include_nested = true;
+        q.include_external = true;
+        q.for_agent = ForAgent::Sudo;
+        q.drive = Some(self.config.drive.as_str().into());
+        let result = self.db.query(&q).await?;
+        let mut events: Vec<BabyEvent> = result
+            .resources
+            .iter()
+            .filter_map(|r| {
+                let json = r.to_json_ad(None).ok()?;
+                let mut obj: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&json).ok()?;
+                obj.insert("@id".into(), r.get_subject().to_string().into());
+                event_from_json_ad(&obj, &self.config.ontology)
+            })
+            .collect();
+        events.sort_by(|a, b| b.start_ms.cmp(&a.start_ms));
+        Ok(events)
     }
 
-    /// Maakt de ontologie aan onder `parent` (bijvoorbeeld je drive) en geeft de
-    /// subjects terug. Eenmalig, met `babywatch setup`.
-    pub async fn setup_ontology(&self, parent: &str) -> Result<OntologyUrls> {
+    /// Maakt de ontologie aan in de drive en geeft de subjects terug.
+    async fn setup_ontology(&self, parent: &str) -> Result<OntologyUrls> {
         let mut urls = OntologyUrls {
             ontology: self
                 .create(vec![
@@ -201,7 +298,7 @@ impl AtomicBackend {
         }
 
         // Koppel alles aan de ontologie, zodat hij in de Atomic-browser leesbaar is.
-        let mut onto = self.store.get_resource(&urls.ontology.clone().into()).await?;
+        let mut onto = self.db.get_resource(&urls.ontology.clone().into()).await?;
         onto.set_unsafe(
             URL_PROPERTIES.into(),
             to_value(PropValue::UrlArray(urls.properties.values().cloned().collect())),
@@ -210,12 +307,11 @@ impl AtomicBackend {
             URL_CLASSES.into(),
             to_value(PropValue::UrlArray(urls.classes.values().cloned().collect())),
         )?;
-        onto.save_remote(&self.store).await?;
+        onto.save_locally(&self.db).await?;
         Ok(urls)
     }
 
-    /// Maakt de Baby-resource aan.
-    pub async fn create_baby(&self, parent: &str, name: &str, birth_ms: Option<Millis>) -> Result<String> {
+    async fn create_baby(&self, parent: &str, name: &str, birth_ms: Option<Millis>) -> Result<String> {
         let class = self
             .config
             .ontology
@@ -233,22 +329,82 @@ impl AtomicBackend {
     }
 }
 
-/// Minimale percent-encoding voor query-parameters.
-fn enc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
-            _ => out.push_str(&format!("%{:02X}", b)),
-        }
-    }
-    out
-}
+/// Peer-to-peer: Iroh starten, peers onthouden en syncen. Eén node per proces
+/// (atomic_lib houdt het endpoint globaal bij).
+pub mod p2p {
+    use super::*;
+    use atomic_lib::sync::peer;
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn encodes_urls() {
-        assert_eq!(super::enc("https://a.b/c?d"), "https%3A%2F%2Fa.b%2Fc%3Fd");
+    /// Het node-ID van dit apparaat, als Iroh draait.
+    pub fn node_id() -> Option<String> {
+        peer::get_node_id().map(str::to_string)
+    }
+
+    /// Start de Iroh-node van dit apparaat. Daarna verbindt atomic_lib zelf
+    /// met bekende peers en pusht het elke lokale wijziging live door.
+    /// Geeft het (vaste) node-ID terug.
+    pub async fn start(node: &BabyNode, device_name: &str) -> Result<String> {
+        if let Some(id) = peer::get_node_id() {
+            return Ok(id.to_string());
+        }
+        peer::set_device_name(node.db(), device_name);
+        let (id, router) = peer::start(node.db().clone()).await.map_err(|e| e.to_string())?;
+        // De router moet blijven leven; atomic_lib bewaart zelf een kloon.
+        std::mem::forget(router);
+        for p in &node.config.peers {
+            peer::add_known_peer_for_drive(node.db(), p, "", &node.config.drive);
+        }
+        Ok(id.to_string())
+    }
+
+    /// Voegt een apparaat toe en synct er meteen mee. Geeft het aantal
+    /// binnengehaalde resources terug.
+    pub async fn pair(node: &mut BabyNode, peer_node_id: &str) -> Result<usize> {
+        peer::add_known_peer_for_drive(node.db(), peer_node_id, "", &node.config.drive);
+        if !node.config.peers.iter().any(|p| p == peer_node_id) {
+            node.config.peers.push(peer_node_id.to_string());
+        }
+        let out = peer::sync_drive_with_peer_outcome(peer_node_id, &node.config.drive, node.db()).await?;
+        Ok(out.count)
+    }
+
+    /// Synct nu met alle bekende peers die bereikbaar zijn.
+    pub async fn sync_now(node: &BabyNode) -> usize {
+        let mut n = 0;
+        for p in &node.config.peers {
+            if let Ok(c) = peer::sync_drive_with_peer_if_needed(p, &node.config.drive, node.db()).await {
+                n += c;
+            }
+        }
+        n
+    }
+
+    /// Een uitnodiging voor de andere ouder (schrijfrechten, 7 dagen geldig).
+    pub fn invite(node: &BabyNode) -> Result<Invite> {
+        let agent = node.db().get_default_agent()?;
+        let expires = atomic_lib::utils::now() + 7 * 24 * 3600 * 1000;
+        let token = atomic_lib::invite_token::InviteToken::new(node.config.drive.clone(), true, expires, &agent, None)?
+            .encode()?;
+        let node_id = peer::get_node_id().ok_or("start eerst de p2p-node")?.to_string();
+        Ok(Invite { token, node_id, config: node.config.clone() })
+    }
+
+    /// De andere ouder: eigen agent maken, uitnodiging inwisselen bij het
+    /// apparaat van de uitnodiger en de drive syncen.
+    pub async fn accept_invite(dir: &Path, parent_name: &str, invite: &Invite) -> Result<(BabyNode, String)> {
+        let db = open_db(dir).await?;
+        let (agent, _) = db.setup(parent_name).await?;
+        let secret = agent.build_secret()?;
+        let mut config = invite.config.clone();
+        config.peers = vec![invite.node_id.clone()];
+        let mut node = BabyNode { db, config };
+        start(&node, parent_name).await?;
+        let endpoint = peer::endpoint().ok_or("Iroh draait niet")?;
+        atomic_lib::sync::invite::redeem_at(endpoint, node.db(), &invite.node_id, &invite.token)
+            .await
+            .map_err(|e| format!("uitnodiging: {e:?}"))?;
+        node.db().set_active_drive(&node.config.drive)?;
+        pair(&mut node, &invite.node_id.clone()).await?;
+        Ok((node, secret))
     }
 }
