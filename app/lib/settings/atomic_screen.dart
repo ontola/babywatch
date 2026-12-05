@@ -20,7 +20,7 @@ class AtomicScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Atomic')),
       body: sdk.Theme(
-        data: _sdkTheme,
+        data: babySdkTheme,
         child: sdk.Material(
           type: sdk.MaterialType.transparency,
           child: AtomicUserPanel(backend: BabyAtomicBackend(state)),
@@ -34,7 +34,7 @@ class AtomicScreen extends StatelessWidget {
 /// is één drive; meer drives of van gezin wisselen kan hier niet.
 /// Hetzelfde donkere Babywatch-thema, maar dan voor het Material uit de
 /// Flutter SDK waar atomic_flutter op leunt.
-final _sdkTheme = sdk.ThemeData(
+final babySdkTheme = sdk.ThemeData(
   brightness: sdk.Brightness.dark,
   scaffoldBackgroundColor: BabyColors.surface,
   colorScheme: const sdk.ColorScheme.dark(

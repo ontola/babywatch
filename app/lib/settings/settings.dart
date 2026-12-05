@@ -21,7 +21,11 @@ class Settings {
     this.cameraEntity,
     this.cryEntity,
     this.crop = CropRect.full,
+    this.browsing = false,
   });
+
+  /// Gekozen voor "eerst rondkijken": voorbeelddata in plaats van het welkomscherm.
+  bool browsing;
 
   /// Drive, baby en ontologie van het gezin (geen geheimen). Wordt bij het
   /// aanmaken of aannemen van een uitnodiging gevuld.
@@ -74,6 +78,7 @@ class Settings {
       haToken: await _secure.read(key: 'haToken'),
       cameraEntity: prefs.getString('cameraEntity'),
       cryEntity: prefs.getString('cryEntity'),
+      browsing: prefs.getBool('browsing') ?? false,
       crop: cropJson == null
           ? CropRect.full
           : CropRect.fromJson(jsonDecode(cropJson) as Map<String, dynamic>),
@@ -93,6 +98,7 @@ class Settings {
     await put('cameraEntity', cameraEntity);
     await put('cryEntity', cryEntity);
     await put('crop', jsonEncode(crop.toJson()));
+    await prefs.setBool('browsing', browsing);
     if (birthMs == null) {
       await prefs.remove('birthMs');
     } else {

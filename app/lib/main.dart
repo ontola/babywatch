@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:app_links/app_links.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as sdk show DefaultMaterialLocalizations;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -101,6 +103,9 @@ class _BabywatchAppState extends State<BabywatchApp> {
     final state = widget.state;
     return MaterialApp(
       navigatorKey: _navigator,
+      // atomic_flutter (inloggen, Atomic-menu) gebruikt het Material uit de
+      // Flutter SDK en zoekt diens teksten.
+      localizationsDelegates: const [sdk.DefaultMaterialLocalizations.delegate],
       title: 'Babywatch',
       debugShowCheckedModeBanner: false,
       theme: babywatchTheme(),

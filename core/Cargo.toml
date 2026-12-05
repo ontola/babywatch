@@ -22,7 +22,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"
 thiserror = "2"
-atomic_lib = { version = "0.41.2", optional = true, features = ["db-redb", "iroh"] }
+log = "0.4"
+atomic_lib = { version = "0.41.2", optional = true, features = ["db-redb", "iroh", "discovery"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"], optional = true }
 uniffi = { version = "0.33", features = ["tokio"], optional = true }
 

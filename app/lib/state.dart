@@ -152,10 +152,41 @@ class BabyState extends ChangeNotifier {
     _redraw();
   }
 
+  /// Ingelogd met een Atomic-account maar nog geen gezin gekozen: de
+  /// identiteit van dat account, voor een nieuw gezin of een uitnodiging.
+  String? accountSecret;
+
+  /// Het adres van dat account, om te laten zien als wie je bent ingelogd.
+  String? accountAddress;
+
+  /// Toont het welkomscherm in plaats van de app.
+  bool get welcome => phase == StartPhase.ready && !settings.hasAtomic && !settings.browsing;
+
+  /// Toch eerst rondkijken met voorbeelddata, of terug naar het welkomscherm.
+  Future<void> setBrowsing(bool on) async {
+    settings.browsing = on;
+    await settings.save();
+    notifyListeners();
+  }
+
+  /// Een nieuw apparaat van een ouder die al in een gezin zit: zoekt met de
+  /// sleutel de andere apparaten op en haalt het gezin daar vandaan.
+  Future<void> restoreFamily(String secret) async {
+    if (inFamily) throw 'Deze telefoon zit al in een gezin.';
+    final c = await BabyClient.restoreFamily(
+      dataDir: await _newDataDir(),
+      agentSecret: secret,
+      birthMs: settings.birthMs,
+    );
+    accountSecret = null;
+    await _adopt(c);
+  }
+
   /// Eerste telefoon van het gezin.
   Future<void> createFamily(String parentName, String babyName) async {
     final c = await BabyClient.createFamily(
       dataDir: await _newDataDir(),
+      agentSecret: accountSecret,
       parentName: parentName,
       babyName: babyName,
       birthMs: settings.birthMs,
@@ -181,6 +212,7 @@ class BabyState extends ChangeNotifier {
     }
     final c = await BabyClient.acceptInvite(
       dataDir: await _newDataDir(),
+      agentSecret: accountSecret,
       parentName: parentName,
       inviteLink: link,
       birthMs: settings.birthMs,
@@ -190,6 +222,8 @@ class BabyState extends ChangeNotifier {
 
   Future<void> _adopt(BabyClient c) async {
     _client = c;
+    accountSecret = null;
+    settings.browsing = false;
     settings
       ..agentSecret = c.takeNewSecret() ?? settings.agentSecret
       ..atomicConfigJson = c.configJson();

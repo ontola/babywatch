@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => -736648430;
+  int get rustContentHash => 1109762871;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -82,6 +82,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 abstract class RustLibApi extends BaseApi {
   Future<BabyClient> crateApiBabywatchBabyClientAcceptInvite({
     required String dataDir,
+    String? agentSecret,
     required String parentName,
     required String inviteLink,
     PlatformInt64? birthMs,
@@ -99,6 +100,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<BabyClient> crateApiBabywatchBabyClientCreateFamily({
     required String dataDir,
+    String? agentSecret,
     required String parentName,
     required String babyName,
     PlatformInt64? birthMs,
@@ -149,6 +151,12 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiBabywatchBabyClientRestore({
     required BabyClient that,
     required String id,
+  });
+
+  Future<BabyClient> crateApiBabywatchBabyClientRestoreFamily({
+    required String dataDir,
+    required String agentSecret,
+    PlatformInt64? birthMs,
   });
 
   Future<void> crateApiBabywatchBabyClientSetBaby({
@@ -218,6 +226,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<BabyClient> crateApiBabywatchBabyClientAcceptInvite({
     required String dataDir,
+    String? agentSecret,
     required String parentName,
     required String inviteLink,
     PlatformInt64? birthMs,
@@ -227,6 +236,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(dataDir, serializer);
+          sse_encode_opt_String(agentSecret, serializer);
           sse_encode_String(parentName, serializer);
           sse_encode_String(inviteLink, serializer);
           sse_encode_opt_box_autoadd_i_64(birthMs, serializer);
@@ -243,7 +253,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiBabywatchBabyClientAcceptInviteConstMeta,
-        argValues: [dataDir, parentName, inviteLink, birthMs],
+        argValues: [dataDir, agentSecret, parentName, inviteLink, birthMs],
         apiImpl: this,
       ),
     );
@@ -252,7 +262,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiBabywatchBabyClientAcceptInviteConstMeta =>
       const TaskConstMeta(
         debugName: "BabyClient_accept_invite",
-        argNames: ["dataDir", "parentName", "inviteLink", "birthMs"],
+        argNames: [
+          "dataDir",
+          "agentSecret",
+          "parentName",
+          "inviteLink",
+          "birthMs",
+        ],
       );
 
   @override
@@ -383,6 +399,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<BabyClient> crateApiBabywatchBabyClientCreateFamily({
     required String dataDir,
+    String? agentSecret,
     required String parentName,
     required String babyName,
     PlatformInt64? birthMs,
@@ -392,6 +409,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(dataDir, serializer);
+          sse_encode_opt_String(agentSecret, serializer);
           sse_encode_String(parentName, serializer);
           sse_encode_String(babyName, serializer);
           sse_encode_opt_box_autoadd_i_64(birthMs, serializer);
@@ -408,7 +426,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiBabywatchBabyClientCreateFamilyConstMeta,
-        argValues: [dataDir, parentName, babyName, birthMs],
+        argValues: [dataDir, agentSecret, parentName, babyName, birthMs],
         apiImpl: this,
       ),
     );
@@ -417,7 +435,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiBabywatchBabyClientCreateFamilyConstMeta =>
       const TaskConstMeta(
         debugName: "BabyClient_create_family",
-        argNames: ["dataDir", "parentName", "babyName", "birthMs"],
+        argNames: [
+          "dataDir",
+          "agentSecret",
+          "parentName",
+          "babyName",
+          "birthMs",
+        ],
       );
 
   @override
@@ -813,6 +837,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<BabyClient> crateApiBabywatchBabyClientRestoreFamily({
+    required String dataDir,
+    required String agentSecret,
+    PlatformInt64? birthMs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dataDir, serializer);
+          sse_encode_String(agentSecret, serializer);
+          sse_encode_opt_box_autoadd_i_64(birthMs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 19,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiBabywatchBabyClientRestoreFamilyConstMeta,
+        argValues: [dataDir, agentSecret, birthMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBabywatchBabyClientRestoreFamilyConstMeta =>
+      const TaskConstMeta(
+        debugName: "BabyClient_restore_family",
+        argNames: ["dataDir", "agentSecret", "birthMs"],
+      );
+
+  @override
   Future<void> crateApiBabywatchBabyClientSetBaby({
     required BabyClient that,
     String? name,
@@ -831,7 +893,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 20,
             port: port_,
           );
         },
@@ -866,7 +928,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_opt_box_autoadd_i_64(birthMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -899,7 +961,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(name, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -939,7 +1001,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 23,
             port: port_,
           );
         },
@@ -970,7 +1032,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -1001,7 +1063,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -1038,7 +1100,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 26,
             port: port_,
           );
         },
@@ -1068,7 +1130,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 27,
             port: port_,
           );
         },
@@ -1093,7 +1155,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(link, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,

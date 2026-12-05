@@ -30,6 +30,10 @@ const URL_READ: &str = "https://atomicdata.dev/properties/read";
 const CLASS_PROPERTY: &str = "https://atomicdata.dev/classes/Property";
 const CLASS_CLASS: &str = "https://atomicdata.dev/classes/Class";
 const CLASS_ONTOLOGY: &str = "https://atomicdata.dev/class/ontology";
+const CLASS_BOOKMARK: &str = "https://atomicdata.dev/class/Bookmark";
+const URL_BOOKMARK_URL: &str = "https://atomicdata.dev/property/url";
+/// Naam van de verwijzing naar de gezinsdrive in de privé drive van een ouder.
+const FAMILY_POINTER: &str = "Babywatch-gezin";
 
 /// Wat elk apparaat van het gezin deelt. Geen geheimen: de agent-secret gaat
 /// apart, naar de veilige opslag.
@@ -151,6 +155,25 @@ pub async fn open_db(dir: &Path) -> Result<Db> {
     Ok(db)
 }
 
+/// De ouder op dit apparaat: een bestaande (uit een secret) of een nieuwe.
+/// Zorgt in beide gevallen dat de privé drive er lokaal is; die is afgeleid
+/// van de sleutel, dus op elk apparaat dezelfde.
+async fn identity(db: &Db, agent_secret: Option<&str>, parent_name: &str) -> Result<(atomic_lib::agents::Agent, String)> {
+    match agent_secret {
+        Some(secret) => {
+            let loaded = db.load_agent_from_secret(secret).await?;
+            let home = db.ensure_private_drive().await?;
+            db.set_active_drive(&home)?;
+            Ok((loaded.agent, secret.to_string()))
+        }
+        None => {
+            let (agent, _private) = db.setup(parent_name).await?;
+            let secret = agent.build_secret()?;
+            Ok((agent, secret))
+        }
+    }
+}
+
 /// Eén apparaat: lokale store plus de babyconfiguratie.
 #[derive(Clone)]
 pub struct BabyNode {
@@ -167,9 +190,20 @@ impl BabyNode {
         baby_name: &str,
         birth_ms: Option<Millis>,
     ) -> Result<(Self, String)> {
+        Self::create_family_as(dir, None, parent_name, baby_name, birth_ms).await
+    }
+
+    /// Als [`Self::create_family`], maar met een bestaande ouder-identiteit
+    /// (bijvoorbeeld van een Atomic-account) in plaats van een nieuwe.
+    pub async fn create_family_as(
+        dir: &Path,
+        agent_secret: Option<&str>,
+        parent_name: &str,
+        baby_name: &str,
+        birth_ms: Option<Millis>,
+    ) -> Result<(Self, String)> {
         let db = open_db(dir).await?;
-        let (agent, _private) = db.setup(parent_name).await?;
-        let secret = agent.build_secret()?;
+        let (agent, secret) = identity(&db, agent_secret, parent_name).await?;
         let drive = db.create_drive(&format!("Babywatch {baby_name}")).await?;
         // Alleen deze ouder mag lezen, niet iedereen (de standaard).
         let mut d = db.get_resource(&drive.as_str().into()).await?;
@@ -251,6 +285,51 @@ impl BabyNode {
 
     pub fn db(&self) -> &Db {
         &self.db
+    }
+
+    /// De eigen, privé drive van deze ouder (afgeleid van de sleutel), als
+    /// die op dit apparaat staat.
+    fn home(&self) -> Option<String> {
+        let home = self.db.private_drive_subject().ok()?;
+        self.db.has_stored_resource(&home.as_str().into()).then_some(home)
+    }
+
+    /// Welke gezinsdrive de verwijzing in de privé drive `home` noemt.
+    async fn family_pointer(db: &Db, home: &str) -> Option<String> {
+        let mut q = Query::new();
+        q.property = Some(IS_A.to_string());
+        q.value = Some(Value::AtomicUrl(CLASS_BOOKMARK.into()));
+        q.include_nested = true;
+        q.include_external = true;
+        q.for_agent = ForAgent::Sudo;
+        q.drive = Some(home.into());
+        let found = db.query(&q).await.ok()?;
+        found.resources.into_iter().find_map(|r| {
+            let name = r.get(URL_NAME).ok()?.to_string();
+            (name == FAMILY_POINTER).then(|| r.get(URL_BOOKMARK_URL).ok().map(|v| v.to_string()))?
+        })
+    }
+
+    /// Zet in de privé drive van deze ouder een verwijzing naar de
+    /// gezinsdrive. Daarmee vindt een nieuw apparaat met dezelfde sleutel
+    /// het gezin terug. Doet niets als die er al staat.
+    pub async fn remember_family(&self) -> Result<()> {
+        let Some(home) = self.home() else { return Ok(()) };
+        if self.config.drive.is_empty() {
+            return Ok(());
+        }
+        if Self::family_pointer(&self.db, &home).await.as_deref() == Some(self.config.drive.as_str()) {
+            return Ok(());
+        }
+        self.db
+            .create_resource(
+                CLASS_BOOKMARK,
+                &home,
+                FAMILY_POINTER,
+                Some(vec![(URL_BOOKMARK_URL, Value::String(self.config.drive.clone()))]),
+            )
+            .await?;
+        Ok(())
     }
 
     /// Subject van de ouder die op dit apparaat logt.
@@ -548,7 +627,94 @@ pub mod p2p {
         for p in &node.config.peers {
             peer::add_known_peer_for_drive(node.db(), p, "", &node.config.drive);
         }
+        if let Err(e) = node.remember_family().await {
+            log::warn!("verwijzing naar het gezin niet bewaard: {e}");
+        }
+        announce(node, id.to_string());
         Ok(id.to_string())
+    }
+
+    /// Meldt via de pkarr-relay dat dit apparaat de privé drive en de
+    /// gezinsdrive heeft. Zo vindt een nieuw apparaat van dezelfde ouder
+    /// (na inloggen) dit apparaat. Elk half uur opnieuw.
+    fn announce(node: &BabyNode, id: String) {
+        let drives: Vec<String> =
+            [node.home(), Some(node.config.drive.clone())].into_iter().flatten().filter(|d| !d.is_empty()).collect();
+        tokio::spawn(async move {
+            loop {
+                for d in &drives {
+                    if let Err(e) = atomic_lib::discovery::publish_node_id(d, &id).await {
+                        log::warn!("aanmelden bij de relay mislukt: {e}");
+                    }
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(30 * 60)).await;
+            }
+        });
+    }
+
+    /// Een nieuw apparaat van een ouder die al in een gezin zit: met alleen
+    /// de sleutel (agent-secret) zoekt het de andere apparaten van deze ouder
+    /// op, haalt de privé drive op, leest daarin welk gezin het is en synct
+    /// dat. Lukt alleen als er een ander apparaat van deze ouder online is.
+    pub async fn restore(dir: &Path, agent_secret: &str, device_name: &str) -> Result<BabyNode> {
+        let db = open_db(dir).await?;
+        db.load_agent_from_secret(agent_secret).await?;
+        let home = db.private_drive_subject()?;
+        // Eerst zoeken, dan pas Iroh starten: zonder treffer blijft dit
+        // apparaat schoon en kan het daarna nog een nieuw gezin maken.
+        let found = atomic_lib::discovery::resolve_other_node_ids(&home, node_id().as_deref())
+            .await
+            .unwrap_or_default();
+        if found.is_empty() {
+            return Err("Geen ander apparaat van je gevonden. Open Babywatch op een telefoon waar je al in het gezin zit en probeer het opnieuw.".into());
+        }
+        let mut node = BabyNode { db, config: Config::default() };
+        start(&node, device_name).await?;
+        let me = node_id();
+        let ids: Vec<String> = found.into_iter().filter(|id| Some(id) != me.as_ref()).collect();
+        let mut family = None;
+        for id in &ids {
+            match peer::sync_drive_with_peer_outcome(id, &home, node.db()).await {
+                Ok(_) => {
+                    family = BabyNode::family_pointer(node.db(), &home).await;
+                    if family.is_some() {
+                        break;
+                    }
+                }
+                Err(e) => log::warn!("privé drive niet van {id}: {e}"),
+            }
+        }
+        let drive = family.ok_or("Je andere apparaten zijn niet bereikbaar of weten nog niet welk gezin het is. Werk Babywatch daar bij, open de app en probeer het opnieuw.")?;
+        node.config.drive = drive;
+        node.db().set_active_drive(&node.config.drive)?;
+        let mut synced = false;
+        for id in ids.clone() {
+            match pair(&mut node, &id).await {
+                Ok(n) => {
+                    log::info!("gezin van {id}: {n} resources");
+                    synced = true
+                }
+                Err(e) => log::warn!("gezin niet van {id}: {e}"),
+            }
+        }
+        if !synced {
+            return Err("Het gezin is gevonden, maar syncen lukte niet. Probeer het zo opnieuw.".into());
+        }
+        // De drive komt soms in delen binnen: blijf even syncen tot de baby er is.
+        let mut tries = 0;
+        loop {
+            match node.discover_config().await {
+                Ok(()) => break,
+                Err(e) if tries >= 10 => return Err(e),
+                Err(_) => {
+                    tries += 1;
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                    sync_now(&node).await;
+                }
+            }
+        }
+        announce(&node, me.unwrap_or_default());
+        Ok(node)
     }
 
     /// Voegt een apparaat toe en synct er meteen mee. Geeft het aantal
@@ -586,9 +752,18 @@ pub mod p2p {
     /// De andere ouder: eigen agent maken, uitnodiging inwisselen bij het
     /// apparaat van de uitnodiger en de drive syncen.
     pub async fn accept_invite(dir: &Path, parent_name: &str, invite: &Invite) -> Result<(BabyNode, String)> {
+        accept_invite_as(dir, None, parent_name, invite).await
+    }
+
+    /// Als [`accept_invite`], met een bestaande ouder-identiteit.
+    pub async fn accept_invite_as(
+        dir: &Path,
+        agent_secret: Option<&str>,
+        parent_name: &str,
+        invite: &Invite,
+    ) -> Result<(BabyNode, String)> {
         let db = open_db(dir).await?;
-        let (agent, _) = db.setup(parent_name).await?;
-        let secret = agent.build_secret()?;
+        let (_agent, secret) = identity(&db, agent_secret, parent_name).await?;
         let config = Config { drive: invite.drive.clone(), peers: vec![invite.node_id.clone()], ..Default::default() };
         let mut node = BabyNode { db, config };
         start(&node, parent_name).await?;

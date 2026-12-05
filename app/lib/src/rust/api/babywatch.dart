@@ -20,11 +20,13 @@ abstract class BabyClient implements RustOpaqueInterface {
   /// De andere ouder: neemt een uitnodigingslink aan.
   static Future<BabyClient> acceptInvite({
     required String dataDir,
+    String? agentSecret,
     required String parentName,
     required String inviteLink,
     PlatformInt64? birthMs,
   }) => RustLib.instance.api.crateApiBabywatchBabyClientAcceptInvite(
     dataDir: dataDir,
+    agentSecret: agentSecret,
     parentName: parentName,
     inviteLink: inviteLink,
     birthMs: birthMs,
@@ -48,11 +50,13 @@ abstract class BabyClient implements RustOpaqueInterface {
   /// aan in `data_dir`. Haal daarna de secret op met [`Self::take_new_secret`].
   static Future<BabyClient> createFamily({
     required String dataDir,
+    String? agentSecret,
     required String parentName,
     required String babyName,
     PlatformInt64? birthMs,
   }) => RustLib.instance.api.crateApiBabywatchBabyClientCreateFamily(
     dataDir: dataDir,
+    agentSecret: agentSecret,
     parentName: parentName,
     babyName: babyName,
     birthMs: birthMs,
@@ -107,6 +111,19 @@ abstract class BabyClient implements RustOpaqueInterface {
 
   /// Ongedaan maken van [`Self::delete`].
   Future<void> restore({required String id});
+
+  /// Een nieuw apparaat van een ouder die al in een gezin zit: zoekt met
+  /// alleen de sleutel de andere apparaten van deze ouder op en haalt het
+  /// gezin daar vandaan. Er moet één ervan online zijn.
+  static Future<BabyClient> restoreFamily({
+    required String dataDir,
+    required String agentSecret,
+    PlatformInt64? birthMs,
+  }) => RustLib.instance.api.crateApiBabywatchBabyClientRestoreFamily(
+    dataDir: dataDir,
+    agentSecret: agentSecret,
+    birthMs: birthMs,
+  );
 
   /// Past naam en/of geboortedatum aan; synct naar de andere ouder.
   Future<void> setBaby({String? name, PlatformInt64? birthMs});

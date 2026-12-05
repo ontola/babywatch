@@ -232,28 +232,41 @@ impl BabyClient {
     /// aan in `data_dir`. Haal daarna de secret op met [`Self::take_new_secret`].
     pub async fn create_family(
         data_dir: String,
+        agent_secret: Option<String>,
         parent_name: String,
         baby_name: String,
         birth_ms: Option<i64>,
     ) -> Result<BabyClient, String> {
-        let (node, secret) = BabyNode::create_family(Path::new(&data_dir), &parent_name, &baby_name, birth_ms)
-            .await
-            .map_err(err)?;
+        let (node, secret) =
+            BabyNode::create_family_as(Path::new(&data_dir), agent_secret.as_deref(), &parent_name, &baby_name, birth_ms)
+                .await
+                .map_err(err)?;
         Self::online(node, birth_ms, Some(secret)).await
     }
 
     /// De andere ouder: neemt een uitnodigingslink aan.
     pub async fn accept_invite(
         data_dir: String,
+        agent_secret: Option<String>,
         parent_name: String,
         invite_link: String,
         birth_ms: Option<i64>,
     ) -> Result<BabyClient, String> {
         let invite = Invite::parse(&invite_link).map_err(err)?;
-        let (node, secret) = p2p::accept_invite(Path::new(&data_dir), &parent_name, &invite)
+        let (node, secret) = p2p::accept_invite_as(Path::new(&data_dir), agent_secret.as_deref(), &parent_name, &invite)
             .await
             .map_err(err)?;
         Self::online(node, birth_ms, Some(secret)).await
+    }
+
+    /// Een nieuw apparaat van een ouder die al in een gezin zit: zoekt met
+    /// alleen de sleutel de andere apparaten van deze ouder op en haalt het
+    /// gezin daar vandaan. Er moet één ervan online zijn.
+    pub async fn restore_family(data_dir: String, agent_secret: String, birth_ms: Option<i64>) -> Result<BabyClient, String> {
+        let node = limit(120, p2p::restore(Path::new(&data_dir), &agent_secret, "Telefoon"))
+            .await?
+            .map_err(err)?;
+        Self::online(node, birth_ms, Some(agent_secret)).await
     }
 
     /// Een apparaat dat al is ingericht. Opent alleen de lokale store; de

@@ -283,6 +283,7 @@ dependencies = [
  "iroh",
  "loro",
  "miniz_oxide",
+ "pkarr",
  "rand 0.8.6",
  "redb",
  "regex",
@@ -348,6 +349,7 @@ version = "0.1.0"
 dependencies = [
  "atomic_lib",
  "base64",
+ "log",
  "serde",
  "serde_json",
  "thiserror 2.0.18",

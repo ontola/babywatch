@@ -7,6 +7,7 @@
 //! babywatch invite <dir>                                     uitnodigingslink voor de andere ouder, en online blijven
 //! babywatch accept <dir> <ouder> <link|bestand>              uitnodiging aannemen op een nieuw apparaat
 //! babywatch link   <dir> <bron-dir> <node-id>                nog een apparaat van dezelfde ouder (zoals het horloge)
+//! babywatch restore <dir> <bron-dir>                        alleen met de sleutel van bron-dir: gezin terugvinden via de relay
 //! babywatch status <dir>
 //! babywatch press  <dir> feed|sleep|diaper
 //! ```
@@ -133,6 +134,14 @@ async fn main() -> Res<()> {
             println!("{n} resources binnengehaald");
             print_status(&node).await?;
         }
+        "restore" if args.len() == 3 => {
+            std::fs::create_dir_all(&dir)?;
+            let secret = std::fs::read_to_string(PathBuf::from(&args[2]).join("secret"))?;
+            let node = p2p::restore(&dir.join("db"), secret.trim(), "babywatch-cli").await?;
+            save(&dir, &node, Some(secret.trim()))?;
+            println!("hersteld, drive {}", node.config.drive);
+            print_status(&node).await?;
+        }
         "status" => print_status(&load(&dir).await?).await?,
         "press" if args.len() == 3 => {
             let node = load(&dir).await?;
@@ -156,5 +165,7 @@ async fn main() -> Res<()> {
         }
         _ => usage(),
     }
+    // Schrijfwerk van de store loopt deels op de achtergrond: even laten afronden.
+    tokio::time::sleep(Duration::from_secs(2)).await;
     Ok(())
 }

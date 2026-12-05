@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -736648430;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1109762871;
 
 // Section: executor
 
@@ -69,6 +69,7 @@ fn wire__crate__api__babywatch__BabyClient_accept_invite_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_data_dir = <String>::sse_decode(&mut deserializer);
+            let api_agent_secret = <Option<String>>::sse_decode(&mut deserializer);
             let api_parent_name = <String>::sse_decode(&mut deserializer);
             let api_invite_link = <String>::sse_decode(&mut deserializer);
             let api_birth_ms = <Option<i64>>::sse_decode(&mut deserializer);
@@ -78,6 +79,7 @@ fn wire__crate__api__babywatch__BabyClient_accept_invite_impl(
                     (move || async move {
                         let output_ok = crate::api::babywatch::BabyClient::accept_invite(
                             api_data_dir,
+                            api_agent_secret,
                             api_parent_name,
                             api_invite_link,
                             api_birth_ms,
@@ -315,6 +317,7 @@ fn wire__crate__api__babywatch__BabyClient_create_family_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_data_dir = <String>::sse_decode(&mut deserializer);
+            let api_agent_secret = <Option<String>>::sse_decode(&mut deserializer);
             let api_parent_name = <String>::sse_decode(&mut deserializer);
             let api_baby_name = <String>::sse_decode(&mut deserializer);
             let api_birth_ms = <Option<i64>>::sse_decode(&mut deserializer);
@@ -324,6 +327,7 @@ fn wire__crate__api__babywatch__BabyClient_create_family_impl(
                     (move || async move {
                         let output_ok = crate::api::babywatch::BabyClient::create_family(
                             api_data_dir,
+                            api_agent_secret,
                             api_parent_name,
                             api_baby_name,
                             api_birth_ms,
@@ -928,6 +932,49 @@ fn wire__crate__api__babywatch__BabyClient_restore_impl(
                         let output_ok =
                             crate::api::babywatch::BabyClient::restore(&*api_that_guard, api_id)
                                 .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__babywatch__BabyClient_restore_family_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BabyClient_restore_family",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_data_dir = <String>::sse_decode(&mut deserializer);
+            let api_agent_secret = <String>::sse_decode(&mut deserializer);
+            let api_birth_ms = <Option<i64>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::babywatch::BabyClient::restore_family(
+                            api_data_dir,
+                            api_agent_secret,
+                            api_birth_ms,
+                        )
+                        .await?;
                         Ok(output_ok)
                     })()
                     .await,
@@ -1800,19 +1847,25 @@ fn pde_ffi_dispatcher_primary_impl(
         18 => {
             wire__crate__api__babywatch__BabyClient_restore_impl(port, ptr, rust_vec_len, data_len)
         }
-        19 => {
-            wire__crate__api__babywatch__BabyClient_set_baby_impl(port, ptr, rust_vec_len, data_len)
-        }
-        22 => wire__crate__api__babywatch__BabyClient_set_times_impl(
+        19 => wire__crate__api__babywatch__BabyClient_restore_family_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        25 => {
+        20 => {
+            wire__crate__api__babywatch__BabyClient_set_baby_impl(port, ptr, rust_vec_len, data_len)
+        }
+        23 => wire__crate__api__babywatch__BabyClient_set_times_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        26 => {
             wire__crate__api__babywatch__ChangeWatcher_next_impl(port, ptr, rust_vec_len, data_len)
         }
-        26 => wire__crate__api__babywatch__init_app_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__babywatch__init_app_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1837,23 +1890,23 @@ fn pde_ffi_dispatcher_sync_impl(
         }
         13 => wire__crate__api__babywatch__BabyClient_node_id_impl(ptr, rust_vec_len, data_len),
         17 => wire__crate__api__babywatch__BabyClient_remove_peer_impl(ptr, rust_vec_len, data_len),
-        20 => {
+        21 => {
             wire__crate__api__babywatch__BabyClient_set_birth_ms_impl(ptr, rust_vec_len, data_len)
         }
-        21 => wire__crate__api__babywatch__BabyClient_set_device_name_impl(
+        22 => wire__crate__api__babywatch__BabyClient_set_device_name_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        23 => wire__crate__api__babywatch__BabyClient_take_new_secret_impl(
+        24 => wire__crate__api__babywatch__BabyClient_take_new_secret_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        24 => {
+        25 => {
             wire__crate__api__babywatch__BabyClient_watch_changes_impl(ptr, rust_vec_len, data_len)
         }
-        27 => wire__crate__api__babywatch__is_invite_link_impl(ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__babywatch__is_invite_link_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

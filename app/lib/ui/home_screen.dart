@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../camera/camera_card.dart';
 import '../camera/cry_timeline.dart';
 import '../settings/settings_screen.dart';
+import '../settings/welcome_screen.dart';
 import '../src/rust/api/babywatch.dart';
 import '../state.dart';
 import 'baby_icons.dart';
@@ -20,6 +21,7 @@ class HomeScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: state,
       builder: (context, _) {
+        if (state.welcome) return WelcomeScreen(state: state);
         final d = state.dashboard;
         final linked = state.settings.linkedWatch;
         final watchLinked = linked != null && state.watch.installed.contains(linked);
@@ -58,8 +60,11 @@ class HomeScreen extends StatelessWidget {
                     padding: const EdgeInsets.all(16),
                     children: [
                       if (d.source == 'demo')
-                        const _Banner(
-                            'Voorbeelddata. Maak in Instellingen een gezin aan om echt te loggen.'),
+                        GestureDetector(
+                          onTap: () => state.setBrowsing(false),
+                          child: const _Banner(
+                              'Voorbeelddata. Tik hier om in te loggen of een gezin te beginnen.'),
+                        ),
                       if (state.error != null) _Banner(state.error!),
                       CameraCard(state: state),
                       CryHistory(
