@@ -44,6 +44,10 @@ abstract class BabyClient implements RustOpaqueInterface {
 
   Dashboard dashboard({required PlatformInt64 nowMs});
 
+  /// Verwijdert een event (één swipe). Gaat naar de prullenbak van de drive,
+  /// zodat [`Self::restore`] het terug kan zetten.
+  Future<void> delete({required String id});
+
   /// Zonder gezin: alles blijft in het geheugen. Voor de eerste start en tests.
   static BabyClient demo({required PlatformInt64 nowMs}) =>
       RustLib.instance.api.crateApiBabywatchBabyClientDemo(nowMs: nowMs);
@@ -75,6 +79,9 @@ abstract class BabyClient implements RustOpaqueInterface {
   Future<void> press({required Button button, required PlatformInt64 nowMs});
 
   Future<void> refresh();
+
+  /// Ongedaan maken van [`Self::delete`].
+  Future<void> restore({required String id});
 
   /// De agent-secret van een net aangemaakte ouder, één keer.
   String? takeNewSecret();

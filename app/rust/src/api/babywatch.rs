@@ -127,6 +127,8 @@ pub struct BabyClient {
     /// Alleen direct na aanmaken of uitnodiging aannemen: de nieuwe agent-secret,
     /// zodat de app hem in de veilige opslag kan zetten.
     new_secret: Option<String>,
+    /// Weggeswipete events, zodat "Ongedaan maken" ook in demo-modus werkt.
+    removed: Vec<BabyEvent>,
 }
 
 fn err(e: impl ToString) -> String {
@@ -136,7 +138,7 @@ fn err(e: impl ToString) -> String {
 impl BabyClient {
     async fn online(backend: BabyNode, birth_ms: Option<i64>, new_secret: Option<String>) -> Result<BabyClient, String> {
         p2p::start(&backend, "Telefoon").await.map_err(err)?;
-        let mut client = BabyClient { backend: Some(backend), events: vec![], birth_ms, new_secret };
+        let mut client = BabyClient { backend: Some(backend), events: vec![], birth_ms, new_secret, removed: vec![] };
         client.refresh().await?;
         Ok(client)
     }
@@ -226,6 +228,7 @@ impl BabyClient {
         BabyClient {
             backend: None,
             new_secret: None,
+            removed: vec![],
             birth_ms: Some(now_ms - 6 * 7 * 24 * 60 * MIN),
             events: vec![
                 mk(EventKind::Feed, "f1", now_ms - 130 * MIN, Some(now_ms - 130 * MIN)),
@@ -277,6 +280,33 @@ impl BabyClient {
                 .collect(),
             source: if self.backend.is_some() { "atomic" } else { "demo" }.into(),
         }
+    }
+
+    /// Verwijdert een event (één swipe). Gaat naar de prullenbak van de drive,
+    /// zodat [`Self::restore`] het terug kan zetten.
+    pub async fn delete(&mut self, id: String) -> Result<(), String> {
+        let Some(pos) = self.events.iter().position(|e| e.id == id) else { return Ok(()) };
+        let event = self.events.remove(pos);
+        if let Some(b) = &self.backend {
+            if let Err(e) = b.delete_event(&id).await {
+                self.events.insert(pos, event);
+                return Err(e.to_string());
+            }
+        }
+        self.removed.push(event);
+        Ok(())
+    }
+
+    /// Ongedaan maken van [`Self::delete`].
+    pub async fn restore(&mut self, id: String) -> Result<(), String> {
+        let Some(pos) = self.removed.iter().position(|e| e.id == id) else { return Ok(()) };
+        let event = self.removed.remove(pos);
+        if let Some(b) = &self.backend {
+            b.restore_event(&id).await.map_err(err)?;
+        }
+        self.events.push(event);
+        self.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
+        Ok(())
     }
 
     /// Eén tik op een slimme knop. Schrijft naar de lokale store; de live-sync

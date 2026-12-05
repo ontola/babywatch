@@ -143,6 +143,37 @@ class BabyState extends ChangeNotifier {
     }
   }
 
+  /// Net weggeswipet: meteen uit de lijst, nog voor de kern klaar is.
+  final Set<String> hidden = {};
+
+  /// Eén swipe: weg. Geeft false als het niet lukte.
+  Future<bool> delete(String id) async {
+    final c = _client;
+    if (c == null) return false;
+    hidden.add(id);
+    try {
+      await c.delete(id: id);
+      error = null;
+      return true;
+    } catch (e) {
+      error = 'Niet verwijderd: $e';
+      return false;
+    } finally {
+      hidden.remove(id);
+      _redraw();
+    }
+  }
+
+  Future<void> restore(String id) async {
+    try {
+      await _client?.restore(id: id);
+      error = null;
+    } catch (e) {
+      error = 'Niet teruggezet: $e';
+    }
+    _redraw();
+  }
+
   @override
   void dispose() {
     _tick?.cancel();

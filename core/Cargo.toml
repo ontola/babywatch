@@ -33,3 +33,11 @@ required-features = ["atomic"]
 name = "uniffi-bindgen"
 path = "uniffi-bindgen.rs"
 required-features = ["ffi", "uniffi/cli"]
+
+# atomic_lib met Iroh is groot; zonder debuginfo past de Android-build op een
+# standaard CI-runner en blijven de .so-bestanden klein.
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true

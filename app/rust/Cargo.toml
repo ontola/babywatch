@@ -13,3 +13,11 @@ serde_json = "1"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+
+# atomic_lib met Iroh is groot; zonder debuginfo past de Android-build op een
+# standaard CI-runner en blijven de .so-bestanden klein.
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true

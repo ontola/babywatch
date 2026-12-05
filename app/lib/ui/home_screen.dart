@@ -80,7 +80,8 @@ class HomeScreen extends StatelessWidget {
                       Text('Vandaag',
                           style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 8),
-                      for (final e in d.events.take(20)) _EventTile(e),
+                      for (final e in d.events.where((e) => !state.hidden.contains(e.id)).take(20))
+                        _EventTile(e, state),
                     ],
                   ),
                 ),
@@ -134,9 +135,28 @@ class _Stat extends StatelessWidget {
   }
 }
 
+/// Eén regel in de tijdlijn. Wegswipen verwijdert hem meteen; een melding
+/// biedt "Ongedaan maken" voor als het per ongeluk was.
 class _EventTile extends StatelessWidget {
-  const _EventTile(this.e);
+  const _EventTile(this.e, this.state);
   final EventDto e;
+  final BabyState state;
+
+  Future<void> _deleted(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await state.delete(e.id)) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: const Text('Entry verwijderd'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 5),
+        action: SnackBarAction(
+          label: 'Ongedaan maken',
+          onPressed: () => state.restore(e.id),
+        ),
+      ));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -154,11 +174,32 @@ class _EventTile extends StatelessWidget {
             ? 'sinds ${t(start)}'
             : '${t(start)} tot ${t(DateTime.fromMillisecondsSinceEpoch(end.toInt()))}'
         : t(start);
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, color: color),
-      title: Text(label),
-      trailing: Text(when, style: const TextStyle(color: BabyColors.muted)),
+    return Dismissible(
+      key: ValueKey(e.id),
+      onDismissed: (_) => _deleted(context),
+      background: const _DeleteBackground(Alignment.centerLeft),
+      secondaryBackground: const _DeleteBackground(Alignment.centerRight),
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(icon, color: color),
+        title: Text(label),
+        trailing: Text(when, style: const TextStyle(color: BabyColors.muted)),
+      ),
+    );
+  }
+}
+
+class _DeleteBackground extends StatelessWidget {
+  const _DeleteBackground(this.alignment);
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.red.withValues(alpha: 0.25),
+      alignment: alignment,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: const Icon(Icons.delete_outline, color: Colors.redAccent),
     );
   }
 }

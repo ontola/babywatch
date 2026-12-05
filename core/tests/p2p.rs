@@ -55,3 +55,18 @@ async fn telefoon_en_horloge_syncen_peer_to_peer() {
     assert_eq!(ev[0].kind, EventKind::Sleep);
     assert_eq!(ev[0].note.as_deref(), Some("op het horloge gelogd"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn verwijderen_en_terugzetten() {
+    let tmp = std::env::temp_dir().join(format!("babywatch-trash-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let (node, _) = BabyNode::create_family(&tmp, "Joep", "Baby", None).await.unwrap();
+    let id = node.create_event(&BabyEvent::new(EventKind::Diaper, 5_000)).await.unwrap();
+    assert_eq!(node.recent_events(10).await.unwrap().len(), 1);
+    node.delete_event(&id).await.unwrap();
+    assert!(node.recent_events(10).await.unwrap().is_empty(), "verwijderd event staat er nog");
+    node.restore_event(&id).await.unwrap();
+    let ev = node.recent_events(10).await.unwrap();
+    assert_eq!(ev.len(), 1);
+    assert_eq!(ev[0].id, id);
+}

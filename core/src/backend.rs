@@ -208,6 +208,19 @@ impl BabyNode {
         Ok(())
     }
 
+    /// Verwijdert een event: naar de prullenbak van de drive, zodat het met
+    /// [`Self::restore_event`] terug kan. Synct als gewone commit.
+    pub async fn delete_event(&self, id: &str) -> Result<()> {
+        atomic_lib::trash::trash(&self.db, id, &self.config.drive).await?;
+        Ok(())
+    }
+
+    /// Haalt een verwijderd event terug uit de prullenbak.
+    pub async fn restore_event(&self, id: &str) -> Result<()> {
+        atomic_lib::trash::restore(&self.db, id, &self.config.drive).await?;
+        Ok(())
+    }
+
     /// Voert een knopactie uit. Geeft het subject van een nieuw event terug.
     pub async fn perform(&self, action: &ButtonAction) -> Result<Option<String>> {
         match action {
