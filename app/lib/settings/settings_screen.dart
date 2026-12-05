@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../camera/camera_wizard.dart';
 import '../state.dart';
 
 /// Gezin koppelen (peer-to-peer, zonder server) en Home Assistant instellen.
@@ -21,20 +22,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _invite = TextEditingController();
   bool _working = false;
   String? _message;
-  late final _haUrl = TextEditingController(text: s.haUrl);
-  late final _haToken = TextEditingController(text: s.haToken);
-  late final _entity = TextEditingController(text: s.cameraEntity);
   late DateTime? _birth =
       s.birthMs == null ? null : DateTime.fromMillisecondsSinceEpoch(s.birthMs!);
 
-  String? _v(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
-
   Future<void> _save() async {
-    s
-      ..birthMs = _birth?.millisecondsSinceEpoch
-      ..haUrl = _v(_haUrl)
-      ..haToken = _v(_haToken)
-      ..cameraEntity = _v(_entity);
+    s.birthMs = _birth?.millisecondsSinceEpoch;
     await s.save();
     await widget.state.sendToWatch();
     if (mounted) Navigator.of(context).pop();
@@ -54,6 +46,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } finally {
       if (mounted) setState(() => _working = false);
     }
+  }
+
+  Future<void> _openWizard() async {
+    await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => CameraWizard(state: widget.state)));
+    if (mounted) setState(() {});
   }
 
   void _showInvite() {
@@ -185,34 +183,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
         ),
         const SizedBox(height: 24),
-        Text('Camera via Home Assistant', style: Theme.of(context).textTheme.titleMedium),
+        Text('Camera', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        TextField(
-          controller: _haUrl,
-          decoration: const InputDecoration(
-            labelText: 'Home Assistant-adres',
-            hintText: 'http://homeassistant.local:8123',
-            border: OutlineInputBorder(),
+        if (s.hasCamera)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.videocam_outlined),
+            title: Text(s.cameraEntity!),
+            subtitle: Text(s.cryEntity == null
+                ? 'Via Home Assistant'
+                : 'Via Home Assistant, met huildetectie'),
+            trailing: TextButton(onPressed: _openWizard, child: const Text('Opnieuw koppelen')),
+          )
+        else
+          FilledButton.tonalIcon(
+            onPressed: _openWizard,
+            icon: const Icon(Icons.videocam_outlined),
+            label: const Text('Camera koppelen'),
           ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _haToken,
-          obscureText: true,
-          decoration: const InputDecoration(
-            labelText: 'Long-lived access token',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _entity,
-          decoration: const InputDecoration(
-            labelText: 'Camera-entity',
-            hintText: 'camera.kinderkamer_fluent',
-            border: OutlineInputBorder(),
-          ),
-        ),
         const SizedBox(height: 24),
         FilledButton(onPressed: _save, child: const Text('Opslaan')),
       ]),

@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'camera/ha_connect.dart';
 import 'settings/settings.dart';
 import 'settings/wear_sync.dart';
 import 'src/rust/api/babywatch.dart';
@@ -29,10 +30,34 @@ class BabyState extends ChangeNotifier {
 
   WatchStatus watch = const WatchStatus([], []);
 
+  /// Huilt de baby volgens de Reolink-huildetectie? `null`: onbekend of geen sensor.
+  bool? crying;
+
+  /// Na het koppelen van een (andere) camera.
+  void cameraChanged() {
+    crying = null;
+    unawaited(checkCrying());
+    notifyListeners();
+  }
+
+  Future<void> checkCrying() async {
+    final s = settings;
+    if (!s.hasCamera || s.cryEntity == null) return;
+    final now = await isCrying(s.haUrl!, s.haToken!, s.cryEntity!);
+    if (now != crying) {
+      crying = now;
+      notifyListeners();
+    }
+  }
+
   Future<void> start() async {
     await connect();
     unawaited(checkWatch());
-    _tick = Timer.periodic(const Duration(seconds: 20), (_) => _redraw());
+    unawaited(checkCrying());
+    _tick = Timer.periodic(const Duration(seconds: 20), (_) {
+      _redraw();
+      checkCrying();
+    });
     _sync = Timer.periodic(const Duration(minutes: 1), (_) {
       refresh();
       checkWatch();

@@ -4,16 +4,30 @@ Babywatch praat niet zelf met de Reolink-camera. Home Assistant doet dat al,
 en de app haalt beelden op via de lokale HA-API. Dat werkt alleen thuis, en dat
 is ook de bedoeling.
 
-## Wat je nodig hebt
+## Koppelen
 
-1. De [Reolink-integratie](https://www.home-assistant.io/integrations/reolink/)
-   met je camera erin. Die levert een `camera.`-entity, bijvoorbeeld
-   `camera.kinderkamer_fluent`, plus sensoren voor beweging (en bij sommige
-   modellen geluid of huilen).
-2. Een long-lived access token: in HA via je profiel, tabblad Beveiliging,
-   onderaan "Langlevende toegangstokens".
-3. In de Babywatch-app onder Instellingen: het HA-adres
-   (bijvoorbeeld `http://homeassistant.local:8123`), het token en de entity.
+Alleen de [Reolink-integratie](https://www.home-assistant.io/integrations/reolink/)
+moet in HA staan. Daarna in de app: Instellingen, *Camera koppelen*:
+
+1. **Zoeken.** De app vindt Home Assistant zelf op het thuiswifi (mDNS
+   `_home-assistant._tcp`, plus `homeassistant.local:8123`). Een adres
+   intypen kan nog als terugvaloptie.
+2. **Inloggen.** Het gewone inlogscherm van HA opent in de app. Babywatch
+   gebruikt de IndieAuth-flow van HA met een loopback-adres op de telefoon als
+   `client_id` (met PKCE), en maakt daarna zelf een langlevend token
+   "Babywatch" aan. Intrekken kan in je HA-profiel onder Beveiliging.
+3. **Camera kiezen** op beeld. Heeft de camera huildetectie, dan zie je dat
+   erbij staan.
+4. **Uitsnede** op het bedje (zie hieronder).
+
+Het token en de camera gaan daarna vanzelf mee naar het horloge.
+
+## Huildetectie
+
+Reolink-camera's met huildetectie krijgen in HA een `binary_sensor` (zoals
+`binary_sensor.kinderkamer_baby_crying`). De app zoekt die bij de gekozen
+camera. Huilt de baby, dan toont de telefoon bovenaan "Baby huilt" en krijgt
+het camerabeeld op de watchface een rode rand.
 
 De app ververst elke seconde een snapshot via `/api/camera_proxy/<entity>` en
 toont alleen de uitsnede rond het bedje. HA gebruikt daarvoor de ingebouwde

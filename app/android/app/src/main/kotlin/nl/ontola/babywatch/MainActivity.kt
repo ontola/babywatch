@@ -24,6 +24,7 @@ class MainActivity : FlutterActivity() {
                             dataMap.putString("haUrl", call.argument<String>("haUrl") ?: "")
                             dataMap.putString("haToken", call.argument<String>("haToken") ?: "")
                             dataMap.putString("cameraEntity", call.argument<String>("cameraEntity") ?: "")
+                            dataMap.putString("cryEntity", call.argument<String>("cryEntity") ?: "")
                             val crop = call.argument<List<Number>>("crop") ?: listOf(0, 0, 1, 1)
                             dataMap.putFloatArray("crop", crop.map { it.toFloat() }.toFloatArray())
                             dataMap.putLong("sentAt", System.currentTimeMillis())

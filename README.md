@@ -66,7 +66,9 @@ dan gebruikt hij richtwaarden per leeftijd (voeding 2,5 tot 4 uur, wakkertijd
    neemt de uitnodiging aan (de tekst uit de QR-code plakken). Die maakt een
    eigen agent, krijgt schrijfrechten op de drive van de eerste telefoon en
    synct. Daarna koppelt die ouder op dezelfde manier het eigen horloge.
-4. **Camera:** zie `homeassistant/README.md`.
+4. **Camera:** Instellingen, *Camera koppelen*. De app vindt Home Assistant,
+   je logt in op het scherm van HA en kiest de camera op beeld. Zie
+   `homeassistant/README.md`.
 
 ### Uitproberen zonder telefoon
 

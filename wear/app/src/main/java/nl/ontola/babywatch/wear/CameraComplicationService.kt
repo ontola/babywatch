@@ -4,6 +4,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.Icon
 import androidx.wear.watchface.complications.data.ComplicationData
 import androidx.wear.watchface.complications.data.ComplicationType
@@ -21,6 +24,8 @@ import java.net.URL
  * Achtergrond van watchface C: een recente snapshot van de babycamera via
  * Home Assistant, ingezoomd op de uitsnede die op de telefoon is ingesteld.
  * Ververst elke 5 minuten (het minimum voor complicaties) en na een tik.
+ * Meldt de huildetectie van de Reolink dat de baby huilt, dan krijgt het
+ * beeld een rode rand.
  */
 class CameraComplicationService : SuspendingComplicationDataSourceService() {
 
@@ -47,10 +52,39 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
         try {
             if (conn.responseCode != 200) return null
             val full = conn.inputStream.use { BitmapFactory.decodeStream(it) } ?: return null
-            return cropSquare(full, store.crop, SIZE)
+            val square = cropSquare(full, store.crop, SIZE)
+            return if (isCrying(store)) withCryRing(square) else square
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun isCrying(store: ConfigStore): Boolean {
+        val entity = store.cryEntity ?: return false
+        val conn = (URL("${store.haUrl!!.trimEnd('/')}/api/states/$entity").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 3_000
+            readTimeout = 3_000
+            setRequestProperty("Authorization", "Bearer ${store.haToken}")
+        }
+        return try {
+            conn.responseCode == 200 &&
+                conn.inputStream.bufferedReader().use { it.readText() }.contains(Regex("\"state\"\\s*:\\s*\"on\""))
+        } catch (_: Exception) {
+            false
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun withCryRing(src: Bitmap): Bitmap {
+        val out = src.copy(Bitmap.Config.ARGB_8888, true)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 18f
+            color = Color.parseColor("#FFFF5A5A")
+        }
+        Canvas(out).drawCircle(SIZE / 2f, SIZE / 2f, SIZE / 2f - 9f, paint)
+        return out
     }
 
     companion object {

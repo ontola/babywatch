@@ -22,6 +22,7 @@ class WearSync {
             'haUrl': s.haUrl,
             'haToken': s.haToken,
             'cameraEntity': s.cameraEntity,
+            'cryEntity': s.cryEntity,
             'crop': [s.crop.x, s.crop.y, s.crop.width, s.crop.height],
           }) ??
           false;

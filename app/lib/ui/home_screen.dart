@@ -49,6 +49,19 @@ class HomeScreen extends StatelessWidget {
                         const _Banner(
                             'Voorbeelddata. Maak in Instellingen een gezin aan om echt te loggen.'),
                       if (state.error != null) _Banner(state.error!),
+                      if (state.crying == true)
+                        Card(
+                          color: Colors.red.withValues(alpha: 0.2),
+                          margin: const EdgeInsets.only(bottom: 16),
+                          child: ListTile(
+                            leading: const Icon(Icons.hearing, color: Colors.redAccent),
+                            title: const Text('Baby huilt'),
+                            subtitle: const Text('Volgens de huildetectie van de camera'),
+                            trailing: const Icon(Icons.videocam_outlined),
+                            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => CameraScreen(state: state))),
+                          ),
+                        ),
                       _WatchCard(state),
                       Row(children: [
                         for (final f in d.faces)

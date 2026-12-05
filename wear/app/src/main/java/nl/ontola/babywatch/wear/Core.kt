@@ -43,6 +43,11 @@ class ConfigStore(context: Context) {
         get() = prefs.getString("cameraEntity", null)
         set(v) = prefs.edit().putString("cameraEntity", v).apply()
 
+    /** Huilsensor van de Reolink in Home Assistant, als die er is. */
+    var cryEntity: String?
+        get() = prefs.getString("cryEntity", null)?.takeIf { it.isNotEmpty() }
+        set(v) = prefs.edit().putString("cryEntity", v).apply()
+
     /** Uitsnede als fracties: x, y, breedte, hoogte. */
     var crop: FloatArray
         get() = prefs.getString("crop", null)?.split(",")?.mapNotNull { it.toFloatOrNull() }

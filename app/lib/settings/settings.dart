@@ -16,6 +16,7 @@ class Settings {
     this.haUrl,
     this.haToken,
     this.cameraEntity,
+    this.cryEntity,
     this.crop = CropRect.full,
   });
 
@@ -34,6 +35,9 @@ class Settings {
 
   /// Bijvoorbeeld `camera.kinderkamer_fluent`.
   String? cameraEntity;
+
+  /// Huilsensor van dezelfde Reolink, bijvoorbeeld `binary_sensor.kinderkamer_baby_crying`.
+  String? cryEntity;
   CropRect crop;
 
   bool get hasAtomic =>
@@ -56,6 +60,7 @@ class Settings {
       haUrl: prefs.getString('haUrl'),
       haToken: await _secure.read(key: 'haToken'),
       cameraEntity: prefs.getString('cameraEntity'),
+      cryEntity: prefs.getString('cryEntity'),
       crop: cropJson == null
           ? CropRect.full
           : CropRect.fromJson(jsonDecode(cropJson) as Map<String, dynamic>),
@@ -70,6 +75,7 @@ class Settings {
     await put('haUrl', haUrl);
     await put('linkedWatch', linkedWatch);
     await put('cameraEntity', cameraEntity);
+    await put('cryEntity', cryEntity);
     await put('crop', jsonEncode(crop.toJson()));
     if (birthMs == null) {
       await prefs.remove('birthMs');

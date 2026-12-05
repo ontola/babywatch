@@ -22,6 +22,7 @@ class ConfigListenerService : WearableListenerService() {
             store.haUrl = map.getString("haUrl")
             store.haToken = map.getString("haToken")
             store.cameraEntity = map.getString("cameraEntity")
+            store.cryEntity = map.getString("cryEntity")
             map.getFloatArray("crop")?.takeIf { it.size == 4 }?.let { store.crop = it }
             Core.reset()
             SmartButtonComplication.requestUpdateAll(this)
