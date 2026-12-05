@@ -11,6 +11,8 @@ Future<void> editTimes(BuildContext context, BabyState state, EventDto e) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    // Zo hoog als de inhoud, niet afgekapt op 9/16 van het scherm.
+    isScrollControlled: true,
     builder: (_) => _EditTimes(state: state, event: e),
   );
 }

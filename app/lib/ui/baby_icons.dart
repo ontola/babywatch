@@ -21,6 +21,11 @@ class BabyIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = color ?? IconTheme.of(context).color ?? Colors.white;
+    // Luier: Joep vindt het Material-verschoonicoon mooier; het horloge
+    // gebruikt hetzelfde (ic_diaper.xml).
+    if (glyph == BabyGlyph.diaper) {
+      return Icon(Icons.baby_changing_station_outlined, size: size, color: c);
+    }
     return SizedBox(
       width: size,
       height: size,
