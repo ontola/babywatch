@@ -1,0 +1,30 @@
+package nl.ontola.babywatch.wear
+
+import com.google.android.gms.wearable.DataEvent
+import com.google.android.gms.wearable.DataEventBuffer
+import com.google.android.gms.wearable.DataMapItem
+import com.google.android.gms.wearable.WearableListenerService
+
+/**
+ * Ontvangt de koppeling van de telefoon-app (pad `/babywatch/config`):
+ * Atomic-configuratie, de agent-secret van deze ouder en de geboortedatum.
+ */
+class ConfigListenerService : WearableListenerService() {
+    override fun onDataChanged(events: DataEventBuffer) {
+        for (event in events) {
+            if (event.type != DataEvent.TYPE_CHANGED) continue
+            if (event.dataItem.uri.path != PATH) continue
+            val map = DataMapItem.fromDataItem(event.dataItem).dataMap
+            val store = ConfigStore(this)
+            store.configJson = map.getString("config")
+            store.secret = map.getString("secret")
+            store.birthMs = map.getLong("birthMs", -1).takeIf { it >= 0 }
+            Core.reset()
+            SmartButtonComplication.requestUpdateAll(this)
+        }
+    }
+
+    companion object {
+        const val PATH = "/babywatch/config"
+    }
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Babywatch</string>
+    <string name="feed">Gegeten</string>
+    <string name="sleep">Slaap</string>
+    <string name="diaper">Luier</string>
+    <string name="not_set_up">Koppel eerst via de Babywatch-app op je telefoon.</string>
+</resources>
