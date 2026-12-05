@@ -112,34 +112,42 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
       );
     }
     final crying = widget.state.crying == true;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.only(bottom: 16),
-      child: InkWell(
-        onTap: () => _open(CameraScreen(state: widget.state)),
-        child: AspectRatio(
-          aspectRatio: _aspect,
-          child: Stack(fit: StackFit.expand, children: [
-            if (_frame != null)
-              Image.memory(_frame!, fit: BoxFit.cover, gaplessPlayback: true)
-            else
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(_error ?? 'Camera laden...',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: BabyColors.muted)),
+    // Ingezoomd op het bedje: dezelfde vierkante uitsnede als op het horloge.
+    final crop = widget.state.settings.crop.squareIn(_aspect);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 300),
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          margin: const EdgeInsets.only(bottom: 16),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: InkWell(
+            onTap: () => _open(CameraScreen(state: widget.state)),
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: Stack(fit: StackFit.expand, children: [
+                if (_frame != null)
+                  CroppedImage(image: MemoryImage(_frame!), crop: crop)
+                else
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(_error ?? 'Camera laden...',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: BabyColors.muted)),
+                    ),
+                  ),
+                Positioned(
+                  left: 10,
+                  top: 10,
+                  child: _Chip(
+                    color: crying ? Colors.redAccent : (_error == null ? Colors.green : BabyColors.muted),
+                    label: crying ? 'Huilt' : (_error == null ? 'Live' : 'Geen verbinding'),
+                  ),
                 ),
-              ),
-            Positioned(
-              left: 10,
-              top: 10,
-              child: _Chip(
-                color: crying ? Colors.redAccent : (_error == null ? Colors.green : BabyColors.muted),
-                label: crying ? 'Huilt' : (_error == null ? 'Live' : 'Geen verbinding'),
-              ),
+              ]),
             ),
-          ]),
+          ),
         ),
       ),
     );
