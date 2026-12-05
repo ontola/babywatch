@@ -118,8 +118,8 @@ class _StartFailed extends StatelessWidget {
 
 String hm(int minutes) => '${minutes ~/ 60}u${(minutes % 60).toString().padLeft(2, '0')}';
 
-/// Eén regel in de tijdlijn. Wegswipen verwijdert hem meteen; een klein
-/// knopje rechtsonder maakt het even ongedaan.
+/// Eén regel in de tijdlijn. Wegswipen verwijdert hem meteen; de knop
+/// "Ongedaan maken" rechtsonder zet hem even terug.
 class _EventTile extends StatelessWidget {
   const _EventTile(this.e, this.state);
   final EventDto e;
@@ -288,7 +288,7 @@ class _Banner extends StatelessWidget {
   }
 }
 
-/// Klein ongedaan-maken-knopje rechtsonder, twee seconden zichtbaar.
+/// Duidelijke "Ongedaan maken"-knop rechtsonder, vier seconden zichtbaar.
 class _UndoButton {
   static OverlayEntry? _current;
 
@@ -304,21 +304,22 @@ class _UndoButton {
       builder: (context) => Positioned(
         right: 16,
         bottom: MediaQuery.of(context).viewPadding.bottom + 16,
-        child: FloatingActionButton.small(
+        child: FloatingActionButton.extended(
           heroTag: null,
-          tooltip: 'Ongedaan maken',
-          backgroundColor: const Color(0xFF2A2E36),
-          foregroundColor: Colors.white,
+          backgroundColor: Colors.white,
+          foregroundColor: BabyColors.surface,
+          elevation: 6,
           onPressed: () {
             onUndo();
             close();
           },
-          child: const Icon(Icons.undo),
+          icon: const Icon(Icons.undo),
+          label: const Text('Ongedaan maken', style: TextStyle(fontWeight: FontWeight.w600)),
         ),
       ),
     );
     _current = entry;
     overlay.insert(entry);
-    Future.delayed(const Duration(milliseconds: 2500), close);
+    Future.delayed(const Duration(seconds: 4), close);
   }
 }
