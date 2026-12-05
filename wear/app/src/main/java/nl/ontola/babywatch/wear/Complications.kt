@@ -30,6 +30,11 @@ abstract class SmartButtonComplication(private val button: WatchButton) :
     SuspendingComplicationDataSourceService() {
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
+        // Net getikt: meteen de nieuwe stand tonen, zonder op de kern te wachten.
+        Core.pending[button]?.let { at ->
+            val old = Core.cached?.faces?.firstOrNull { it.button == button }
+            return build(this, button, optimistic(button, old, at), request.complicationType)
+        }
         val face = Core.dashboard(this)?.faces?.firstOrNull { it.button == button }
         return build(this, button, face, request.complicationType)
     }
@@ -51,6 +56,24 @@ abstract class SmartButtonComplication(private val button: WatchButton) :
                     .create(context, ComponentName(context, s))
                     .requestUpdateAll()
             }
+        }
+
+        /** Hoe de knop eruitziet direct na een tik: teller op nul, ring leeg. */
+        fun optimistic(button: WatchButton, old: WatchFace?, at: Long): WatchFace {
+            val icon = when {
+                button != WatchButton.SLEEP -> old?.icon ?: if (button == WatchButton.FEED) "bottle" else "diaper"
+                old?.icon == "sun" -> "moon"
+                else -> "sun"
+            }
+            return WatchFace(
+                button = button,
+                icon = icon,
+                elapsed = "0:00",
+                description = old?.description ?: "",
+                sinceMs = at,
+                needScore = 0.0,
+                needLevel = old?.needLevel ?: uniffi.babywatch_core.WatchLevel.CALM,
+            )
         }
 
         fun iconFor(icon: String?): Int = when (icon) {

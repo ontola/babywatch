@@ -15,11 +15,17 @@ class LogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val button = intent.getStringExtra(EXTRA_BUTTON)
             ?.let { runCatching { WatchButton.valueOf(it) }.getOrNull() } ?: return
+        // Optimistisch: de knop springt meteen naar nul en trilt, het opslaan
+        // en versturen gebeurt daarna op de achtergrond.
+        Core.pending[button] = System.currentTimeMillis()
+        vibrate(context, true)
+        SmartButtonComplication.requestUpdateAll(context)
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val ok = Core.press(context.applicationContext, button)
-                vibrate(context, ok)
+                Core.pending.remove(button)
+                if (!ok) vibrate(context, false)
                 SmartButtonComplication.requestUpdateAll(context)
                 if (ok) Core.push(context.applicationContext)
             } finally {

@@ -84,6 +84,13 @@ object Core {
     private var core: WatchCore? = null
     private var lastRefresh = 0L
 
+    /** Laatst getekende stand, voor een directe (optimistische) tik. */
+    @Volatile var cached: WatchDashboard? = null
+        private set
+
+    /** Tikken die nog worden opgeslagen: knop en moment. De knop toont ze al. */
+    val pending = java.util.concurrent.ConcurrentHashMap<WatchButton, Long>()
+
     /** Laatste fout bij starten of syncen, voor op het scherm. */
     @Volatile var lastError: String? = null
         private set
@@ -140,7 +147,7 @@ object Core {
             // Nieuwe data via de sync: laat de watchface de knoppen opnieuw ophalen.
             if (after != before) SmartButtonComplication.requestUpdateAll(context)
         }
-        c.dashboard(now)
+        c.dashboard(now).also { cached = it }
     }
 
     suspend fun press(context: Context, button: WatchButton): Boolean = lock.withLock {
