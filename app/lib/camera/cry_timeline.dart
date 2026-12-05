@@ -6,21 +6,20 @@ import '../state.dart';
 import '../ui/day_strip.dart';
 import 'ha_connect.dart';
 
-/// Hoeveel de baby de afgelopen 12 uur huilde, als rij stipjes onder het
-/// camerabeeld: hoe langer het huilen in een kwartier, hoe voller de stip.
-/// Komt uit de geschiedenis van de huilsensor in Home Assistant.
-class CryTimeline extends StatefulWidget {
-  const CryTimeline({super.key, required this.state});
+/// Haalt uit de geschiedenis van de huilsensor in Home Assistant hoeveel de
+/// baby de afgelopen 12 uur huilde, per kwartier: hoe langer het huilen, hoe
+/// voller de stip. [builder] krijgt null zolang er (nog) niets is.
+class CryHistory extends StatefulWidget {
+  const CryHistory({super.key, required this.state, required this.builder});
 
   final BabyState state;
-
-  static const color = Color(0xFFFF7A7A);
+  final Widget Function(BuildContext context, CryRow? cry) builder;
 
   @override
-  State<CryTimeline> createState() => _CryTimelineState();
+  State<CryHistory> createState() => _CryHistoryState();
 }
 
-class _CryTimelineState extends State<CryTimeline> {
+class _CryHistoryState extends State<CryHistory> {
   List<(int, int)>? _periods;
   Timer? _timer;
 
@@ -57,10 +56,9 @@ class _CryTimelineState extends State<CryTimeline> {
     if (p != null && mounted) setState(() => _periods = p);
   }
 
-  @override
-  Widget build(BuildContext context) {
+  CryRow? _row() {
     final periods = _periods;
-    if (periods == null) return const SizedBox.shrink();
+    if (periods == null || !widget.state.settings.hasCamera) return null;
     final now = DateTime.now().millisecondsSinceEpoch;
     const slots = TrackCard.slots;
     const slotMs = TrackCard.slotMs;
@@ -78,24 +76,10 @@ class _CryTimelineState extends State<CryTimeline> {
     final values = [for (final s in secs) s <= 0 ? 0.0 : (0.35 + s / 180).clamp(0.0, 1.0)];
     final episodes = periods.where((p) => p.$2 > from).length;
     final minutes = (secs.fold<double>(0, (a, b) => a + b) / 60).round();
-    final summary = episodes == 0
-        ? 'Rustig'
-        : '$episodes keer${minutes > 0 ? ', $minutes min' : ''}';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(children: [
-            Text('Huilen', style: Theme.of(context).textTheme.titleMedium),
-            const Spacer(),
-            Text(summary,
-                style: const TextStyle(color: CryTimeline.color, fontSize: 13, fontWeight: FontWeight.w600)),
-          ]),
-          const SizedBox(height: 14),
-          DotStrip(values: values, color: CryTimeline.color, fromMs: from, toMs: now),
-        ],
-      ),
-    );
+    final summary = episodes == 0 ? 'rustig' : '$episodes keer${minutes > 0 ? ', $minutes min' : ''}';
+    return CryRow(values, summary);
   }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _row());
 }

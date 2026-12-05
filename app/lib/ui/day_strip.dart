@@ -24,6 +24,7 @@ class TrackCard extends StatelessWidget {
     required this.calmMinutes,
     required this.dueMinutes,
     required this.score,
+    this.cry,
   });
 
   final String kind;
@@ -44,6 +45,10 @@ class TrackCard extends StatelessWidget {
 
   /// Behoefte 0..1 (en hoger), voor de ring rond de knop, zoals op het horloge.
   final double score;
+
+  /// Huilen uit de babycamera, als tweede rij stipjes vlak onder deze rij,
+  /// op dezelfde tijdas.
+  final CryRow? cry;
 
   static const slots = 48;
   static const slotMs = 15 * 60 * 1000;
@@ -114,7 +119,20 @@ class TrackCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
-                DotStrip(values: _values(nowMs), color: color, fromMs: nowMs - slots * slotMs, toMs: nowMs),
+                DotStrip(
+                  values: _values(nowMs),
+                  color: color,
+                  fromMs: nowMs - slots * slotMs,
+                  toMs: nowMs,
+                  under: cry == null ? null : (cry!.values, CryRow.color),
+                ),
+                if (cry != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Huilen: ${cry!.summary}',
+                    style: const TextStyle(color: CryRow.color, fontSize: 11, fontWeight: FontWeight.w600),
+                  ),
+                ],
               ],
             ),
           ),
@@ -137,12 +155,22 @@ class TrackCard extends StatelessWidget {
 /// Rij stipjes over een tijdvak met kleine uurgetallen eronder. Waarde per
 /// stip: 0 niets, 0..1 zacht gekleurd, 1 vol, negatief een grote stip.
 class DotStrip extends StatelessWidget {
-  const DotStrip({super.key, required this.values, required this.color, required this.fromMs, required this.toMs});
+  const DotStrip({
+    super.key,
+    required this.values,
+    required this.color,
+    required this.fromMs,
+    required this.toMs,
+    this.under,
+  });
 
   final List<double> values;
   final Color color;
   final int fromMs;
   final int toMs;
+
+  /// Optioneel een tweede rij stipjes direct eronder, met dezelfde uren.
+  final (List<double>, Color)? under;
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +178,10 @@ class DotStrip extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(height: 14, child: CustomPaint(size: Size.infinite, painter: _DotsPainter(values, color))),
+        if (under case (final v, final c)) ...[
+          const SizedBox(height: 4),
+          SizedBox(height: 10, child: CustomPaint(size: Size.infinite, painter: _DotsPainter(v, c))),
+        ],
         const SizedBox(height: 3),
         SizedBox(height: 12, child: CustomPaint(size: Size.infinite, painter: _HoursPainter(fromMs, toMs))),
       ],
@@ -224,7 +256,17 @@ class _HoursPainter extends CustomPainter {
 
 /// De drie kaarten onder elkaar, gevuld uit het dashboard.
 class TrackCards extends StatelessWidget {
-  const TrackCards({super.key, required this.d, required this.hidden, required this.busy, required this.onPress});
+  const TrackCards({
+    super.key,
+    required this.d,
+    required this.hidden,
+    required this.busy,
+    required this.onPress,
+    this.cry,
+  });
+
+  /// Huilen, onder de slaaprij.
+  final CryRow? cry;
 
   final Dashboard d;
   final Set<String> hidden;
@@ -270,6 +312,7 @@ class TrackCards extends StatelessWidget {
           calmMinutes: calmM,
           dueMinutes: dueM,
           score: score,
+          cry: kind == 'sleep' ? cry : null,
         );
 
     return Column(
@@ -409,4 +452,14 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter old) => old.color != color || old.score != score || old.full != full;
+}
+
+/// Huilen per kwartier (0..1 per stip) en een korte samenvatting.
+class CryRow {
+  const CryRow(this.values, this.summary);
+
+  final List<double> values;
+  final String summary;
+
+  static const color = Color(0xFFFF7A7A);
 }

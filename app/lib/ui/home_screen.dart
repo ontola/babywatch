@@ -62,8 +62,16 @@ class HomeScreen extends StatelessWidget {
                             'Voorbeelddata. Maak in Instellingen een gezin aan om echt te loggen.'),
                       if (state.error != null) _Banner(state.error!),
                       CameraCard(state: state),
-                      if (state.settings.hasCamera) CryTimeline(state: state),
-                      TrackCards(d: d, hidden: state.hidden, busy: state.busy, onPress: state.press),
+                      CryHistory(
+                        state: state,
+                        builder: (context, cry) => TrackCards(
+                          d: d,
+                          hidden: state.hidden,
+                          busy: state.busy,
+                          onPress: state.press,
+                          cry: cry,
+                        ),
+                      ),
                       const SizedBox(height: 20),
                       Text('Vandaag',
                           style: Theme.of(context).textTheme.titleMedium),
