@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -9,8 +8,10 @@ import '../ui/theme.dart';
 import 'auto_crop.dart';
 import 'crop.dart';
 import 'ha_camera.dart';
+import 'live_video.dart';
 
-/// Camerabeeld, ingezoomd op de baby. Ververst elke seconde via Home Assistant.
+/// Groot live beeld met geluid. Standaard het hele camerabeeld; met
+/// "Ingezoomd" alleen het bedje, zoals op het horloge.
 class CameraScreen extends StatefulWidget {
   const CameraScreen({super.key, required this.state});
 
@@ -29,36 +30,31 @@ class _CameraScreenState extends State<CameraScreen> {
   );
   Uint8List? _frame;
   String? _error;
-  bool _full = false;
+  bool _zoomed = false;
+  bool _live = false;
   double _aspect = 16 / 9;
-  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    _tick();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    _still();
   }
 
-  Future<void> _tick() async {
+  /// Eén los beeld om te tonen tot het live beeld loopt.
+  Future<void> _still() async {
     try {
       final f = await _camera.snapshot();
-      final a = _frame == null ? await imageAspect(f) : _aspect;
+      final a = await imageAspect(f);
       if (mounted) setState(() => (_frame = f, _error = null, _aspect = a));
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
   }
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
+  CropRect _crop(double aspect) => _zoomed ? widget.settings.crop.squareIn(aspect) : CropRect.full;
 
   @override
   Widget build(BuildContext context) {
-    final crop = _full ? CropRect.full : widget.settings.crop.squareIn(_aspect);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Camera'),
@@ -82,34 +78,37 @@ class _CameraScreenState extends State<CameraScreen> {
           ),
         ],
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: ListView(
         children: [
-          // Zo ziet het horloge het: vierkant, rond afgesneden.
           AspectRatio(
-            aspectRatio: _full ? _aspect : 1,
-            child: _frame == null
-                ? Center(
-                    child: Text(_error ?? 'Camera laden...',
-                        style: const TextStyle(color: BabyColors.muted)))
-                : _full
-                    ? CroppedImage(image: MemoryImage(_frame!), crop: crop)
-                    : Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: ClipOval(child: CroppedImage(image: MemoryImage(_frame!), crop: crop)),
-                      ),
+            aspectRatio: _zoomed ? 1 : _aspect,
+            child: Stack(fit: StackFit.expand, children: [
+              LiveVideo(
+                camera: _camera,
+                crop: _crop,
+                onAspect: (a) => setState(() => _aspect = a),
+                onPlaying: (live) => setState(() => _live = live),
+                placeholder: _frame != null
+                    ? CroppedImage(image: MemoryImage(_frame!), crop: _crop(_aspect))
+                    : Center(
+                        child: Text(_error ?? 'Camera laden...',
+                            style: const TextStyle(color: BabyColors.muted))),
+              ),
+              if (!_live && _frame != null)
+                const Positioned(
+                  left: 12,
+                  top: 12,
+                  child: Text('Live beeld laden...', style: TextStyle(color: Colors.white70)),
+                ),
+              const Positioned(right: 12, bottom: 12, child: MuteButton()),
+            ]),
           ),
           SwitchListTile(
-            title: const Text('Volledig beeld'),
-            value: _full,
-            onChanged: (v) => setState(() => _full = v),
+            title: const Text('Ingezoomd op het bedje'),
+            subtitle: const Text('Zoals op je horloge'),
+            value: _zoomed,
+            onChanged: (v) => setState(() => _zoomed = v),
           ),
-          if (_error != null && _frame != null)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text('Laatste beeld is oud: $_error',
-                  style: const TextStyle(color: BabyColors.muted)),
-            ),
         ],
       ),
     );

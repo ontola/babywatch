@@ -9,10 +9,12 @@ import 'camera_screen.dart';
 import 'camera_wizard.dart';
 import 'crop.dart';
 import 'ha_camera.dart';
+import 'live_video.dart';
 
-/// Camerabeeld bovenaan het hoofdscherm. Ververst elke twee seconden zolang
-/// de app op de voorgrond staat; tik voor het grote beeld. Zonder camera een
-/// knop om er een te koppelen.
+/// Live camerabeeld bovenaan het hoofdscherm, ingezoomd op het bedje, met een
+/// knop voor het geluid. Streamt alleen zolang de app op de voorgrond staat;
+/// tot het live beeld er is ververst een los beeld elke twee seconden. Tik
+/// voor het grote beeld. Zonder camera een knop om er een te koppelen.
 class CameraCard extends StatefulWidget {
   const CameraCard({super.key, required this.state});
 
@@ -30,6 +32,8 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
   String? _error;
   Timer? _timer;
   bool _visible = true;
+  bool _covered = false;
+  bool _live = false;
 
   @override
   void initState() {
@@ -63,7 +67,7 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
           ? null
           : HaCamera(baseUrl: s.haUrl!, token: s.haToken!, entity: s.cameraEntity!);
     }
-    final run = _camera != null && _visible;
+    final run = _camera != null && _visible && !_covered && !_live;
     if (run && _timer == null) {
       _tick();
       _timer = Timer.periodic(const Duration(seconds: 2), (_) => _tick());
@@ -93,7 +97,11 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
   }
 
   Future<void> _open(Widget page) async {
+    // Niet twee streams tegelijk: het grote beeld neemt het over.
+    setState(() => _covered = true);
+    _sync();
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    if (mounted) setState(() => _covered = false);
     if (mounted) setState(_sync);
   }
 
@@ -126,25 +134,36 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
             child: AspectRatio(
               aspectRatio: 1,
               child: Stack(fit: StackFit.expand, children: [
-                if (_frame != null)
-                  CroppedImage(image: MemoryImage(_frame!), crop: crop)
-                else
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(_error ?? 'Camera laden...',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: BabyColors.muted)),
-                    ),
-                  ),
+                LiveVideo(
+                  camera: _camera!,
+                  active: _visible && !_covered,
+                  crop: (aspect) => widget.state.settings.crop.squareIn(aspect),
+                  onPlaying: (live) => setState(() {
+                    _live = live;
+                    _sync();
+                  }),
+                  placeholder: _frame != null
+                      ? CroppedImage(image: MemoryImage(_frame!), crop: crop)
+                      : Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Text(_error ?? 'Camera laden...',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: BabyColors.muted)),
+                          ),
+                        ),
+                ),
                 Positioned(
                   left: 10,
                   top: 10,
                   child: _Chip(
-                    color: crying ? Colors.redAccent : (_error == null ? Colors.green : BabyColors.muted),
-                    label: crying ? 'Huilt' : (_error == null ? 'Live' : 'Geen verbinding'),
+                    color: crying
+                        ? Colors.redAccent
+                        : (_live || _error == null ? Colors.green : BabyColors.muted),
+                    label: crying ? 'Huilt' : (_live || _error == null ? 'Live' : 'Geen verbinding'),
                   ),
                 ),
+                const Positioned(right: 8, bottom: 8, child: MuteButton()),
               ]),
             ),
           ),

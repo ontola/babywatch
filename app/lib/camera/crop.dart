@@ -108,6 +108,21 @@ class CroppedImage extends StatelessWidget {
   final CropRect crop;
 
   @override
+  Widget build(BuildContext context) => Cropped(
+        crop: crop,
+        child: Image(image: image, fit: BoxFit.fill, gaplessPlayback: true),
+      );
+}
+
+/// Toont alleen de uitsnede van [child] (een camerabeeld of live video),
+/// schermvullend in het vlak.
+class Cropped extends StatelessWidget {
+  const Cropped({super.key, required this.crop, required this.child});
+
+  final CropRect crop;
+  final Widget child;
+
+  @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
       // Het hele beeld wordt 1/width keer zo breed als het vlak getekend en
@@ -123,13 +138,7 @@ class CroppedImage extends StatelessWidget {
           maxHeight: h,
           child: Transform.translate(
             offset: Offset(-crop.x * w, -crop.y * h),
-            child: Image(
-              image: image,
-              width: w,
-              height: h,
-              fit: BoxFit.fill,
-              gaplessPlayback: true,
-            ),
+            child: SizedBox(width: w, height: h, child: child),
           ),
         ),
       );
