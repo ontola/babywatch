@@ -64,6 +64,7 @@
                         </Expressions>
                         <Compare expression="nu">
                         <PartDraw x="0" y="0" width="100" height="100">
+                            <Variant mode="AMBIENT" target="alpha" value="0" />
                             <Ellipse x="0" y="0" width="100" height="100">
                                 <Fill color="#fff5a04a" />
                             </Ellipse>
@@ -76,11 +77,37 @@
                             </Arc>
                         </PartDraw>
                         <PartImage x="37" y="18" width="26" height="26" tintColor="#ff111111">
+                            <Variant mode="AMBIENT" target="alpha" value="0" />
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
                         <PartText x="4" y="50" width="92" height="30">
+                            <Variant mode="AMBIENT" target="alpha" value="0" />
                             <Text align="CENTER">
                                 <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff111111">
+                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                </Font>
+                            </Text>
+                        </PartText>
+                        
+                        <!-- Always-on: alleen gekleurde ring en tekst, zuinig op een zwart scherm. -->
+                        <PartDraw x="0" y="0" width="100" height="100" alpha="0">
+                            <Variant mode="AMBIENT" target="alpha" value="255" />
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="360">
+                                <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="0">
+                                <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
+                                <Stroke color="#fff5a04a" thickness="6" cap="ROUND" />
+                            </Arc>
+                        </PartDraw>
+                        <PartImage x="37" y="18" width="26" height="26" tintColor="#fff5a04a" alpha="0">
+                            <Variant mode="AMBIENT" target="alpha" value="255" />
+                            <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                        </PartImage>
+                        <PartText x="4" y="50" width="92" height="30" alpha="0">
+                            <Variant mode="AMBIENT" target="alpha" value="255" />
+                            <Text align="CENTER">
+                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#fff5a04a">
                                     <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
                                 </Font>
                             </Text>
@@ -151,6 +178,7 @@
                         </Expressions>
                         <Compare expression="nu">
                         <PartDraw x="0" y="0" width="100" height="100">
+                            <Variant mode="AMBIENT" target="alpha" value="0" />
                             <Ellipse x="0" y="0" width="100" height="100">
                                 <Fill color="#ff7aa7ff" />
                             </Ellipse>
@@ -163,11 +191,37 @@
                             </Arc>
                         </PartDraw>
                         <PartImage x="37" y="18" width="26" height="26" tintColor="#ff111111">
+                            <Variant mode="AMBIENT" target="alpha" value="0" />
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
                         <PartText x="4" y="50" width="92" height="30">
+                            <Variant mode="AMBIENT" target="alpha" value="0" />
                             <Text align="CENTER">
                                 <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff111111">
+                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                </Font>
+                            </Text>
+                        </PartText>
+                        
+                        <!-- Always-on: alleen gekleurde ring en tekst, zuinig op een zwart scherm. -->
+                        <PartDraw x="0" y="0" width="100" height="100" alpha="0">
+                            <Variant mode="AMBIENT" target="alpha" value="255" />
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="360">
+                                <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="0">
+                                <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
+                                <Stroke color="#ff7aa7ff" thickness="6" cap="ROUND" />
+                            </Arc>
+                        </PartDraw>
+                        <PartImage x="37" y="18" width="26" height="26" tintColor="#ff7aa7ff" alpha="0">
+                            <Variant mode="AMBIENT" target="alpha" value="255" />
+                            <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                        </PartImage>
+                        <PartText x="4" y="50" width="92" height="30" alpha="0">
+                            <Variant mode="AMBIENT" target="alpha" value="255" />
+                            <Text align="CENTER">
+                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff7aa7ff">
                                     <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
                                 </Font>
                             </Text>
@@ -238,6 +292,7 @@
                         </Expressions>
                         <Compare expression="nu">
                         <PartDraw x="0" y="0" width="100" height="100">
+                            <Variant mode="AMBIENT" target="alpha" value="0" />
                             <Ellipse x="0" y="0" width="100" height="100">
                                 <Fill color="#ff4fd1c5" />
                             </Ellipse>
@@ -250,11 +305,37 @@
                             </Arc>
                         </PartDraw>
                         <PartImage x="37" y="18" width="26" height="26" tintColor="#ff111111">
+                            <Variant mode="AMBIENT" target="alpha" value="0" />
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
                         <PartText x="4" y="50" width="92" height="30">
+                            <Variant mode="AMBIENT" target="alpha" value="0" />
                             <Text align="CENTER">
                                 <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff111111">
+                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                </Font>
+                            </Text>
+                        </PartText>
+                        
+                        <!-- Always-on: alleen gekleurde ring en tekst, zuinig op een zwart scherm. -->
+                        <PartDraw x="0" y="0" width="100" height="100" alpha="0">
+                            <Variant mode="AMBIENT" target="alpha" value="255" />
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="360">
+                                <Stroke color="#40ffffff" thickness="6" cap="ROUND" />
+                            </Arc>
+                            <Arc centerX="50" centerY="50" width="94" height="94" startAngle="0" endAngle="0">
+                                <Transform target="endAngle" value="[COMPLICATION.RANGED_VALUE_VALUE] * 3.6" />
+                                <Stroke color="#ff4fd1c5" thickness="6" cap="ROUND" />
+                            </Arc>
+                        </PartDraw>
+                        <PartImage x="37" y="18" width="26" height="26" tintColor="#ff4fd1c5" alpha="0">
+                            <Variant mode="AMBIENT" target="alpha" value="255" />
+                            <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                        </PartImage>
+                        <PartText x="4" y="50" width="92" height="30" alpha="0">
+                            <Variant mode="AMBIENT" target="alpha" value="255" />
+                            <Text align="CENTER">
+                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff4fd1c5">
                                     <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
                                 </Font>
                             </Text>
