@@ -1,130 +1,146 @@
-import 'dart:async';
-
-import 'package:flutter/services.dart';
+import 'package:atomic_flutter/atomic_flutter.dart';
+// atomic_flutter bouwt op het Material uit de Flutter SDK; geef het dat als ouder.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as sdk;
 import 'package:material_ui/material_ui.dart';
 
-import '../src/rust/api/babywatch.dart';
 import '../state.dart';
 import '../ui/theme.dart';
 
-/// Het Atomic-menu, zoals in andere Atomic-apps: wie je bent (agent en
-/// secret), welke drive, dit apparaat en de verbonden apparaten.
-class AtomicScreen extends StatefulWidget {
+/// Het Atomic-menu: dezelfde gedeelde instellingen als in de andere
+/// Atomic-apps (account, dit apparaat, gekoppelde apparaten), uit
+/// `atomic_flutter`. Babywatch levert alleen de gegevens via [BabyAtomicBackend].
+class AtomicScreen extends StatelessWidget {
   const AtomicScreen({super.key, required this.state});
   final BabyState state;
 
   @override
-  State<AtomicScreen> createState() => _AtomicScreenState();
-}
-
-class _AtomicScreenState extends State<AtomicScreen> {
-  AtomicInfo? _info;
-  Timer? _tick;
-  bool _syncing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-    _tick = Timer.periodic(const Duration(seconds: 3), (_) => _load());
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    super.dispose();
-  }
-
-  void _load() => setState(() => _info = widget.state.atomicInfo());
-
-  Future<void> _sync() async {
-    setState(() => _syncing = true);
-    await widget.state.refresh();
-    if (!mounted) return;
-    setState(() => _syncing = false);
-    _load();
-  }
-
-  void _copy(String label, String value) {
-    Clipboard.setData(ClipboardData(text: value));
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$label gekopieerd')));
-  }
-
-  String _ago(int? ms) {
-    if (ms == null) return 'nog niet gesynct';
-    final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(ms));
-    if (d.inMinutes < 1) return 'net gesynct';
-    if (d.inHours < 1) return '${d.inMinutes} min geleden gesynct';
-    if (d.inDays < 1) return '${d.inHours} uur geleden gesynct';
-    return '${d.inDays} dagen geleden gesynct';
-  }
-
-  Widget _row(String label, String value, {String? copy, bool secret = false}) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(label),
-      subtitle: Text(secret ? '••••••••••••' : value,
-          maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: BabyColors.muted)),
-      trailing: IconButton(
-        tooltip: 'Kopiëren',
-        icon: const Icon(Icons.copy_outlined),
-        onPressed: () => _copy(label, copy ?? value),
+  Widget build(BuildContext context) {
+    AtomicLocale.override = 'nl';
+    return Scaffold(
+      appBar: AppBar(title: const Text('Atomic')),
+      body: sdk.Theme(
+        data: _sdkTheme,
+        child: sdk.Material(
+          type: sdk.MaterialType.transparency,
+          child: AtomicUserPanel(backend: BabyAtomicBackend(state)),
+        ),
       ),
     );
   }
+}
+
+/// Koppelt de gedeelde Atomic-instellingen aan de Babywatch-kern. Eén gezin
+/// is één drive; meer drives of van gezin wisselen kan hier niet.
+/// Hetzelfde donkere Babywatch-thema, maar dan voor het Material uit de
+/// Flutter SDK waar atomic_flutter op leunt.
+final _sdkTheme = sdk.ThemeData(
+  brightness: sdk.Brightness.dark,
+  scaffoldBackgroundColor: BabyColors.surface,
+  colorScheme: const sdk.ColorScheme.dark(
+    primary: BabyColors.sleep,
+    onPrimary: BabyColors.surface,
+    secondary: BabyColors.feed,
+    surface: BabyColors.surface,
+    surfaceContainerLowest: BabyColors.surface,
+    surfaceContainerLow: BabyColors.card,
+    surfaceContainer: BabyColors.card,
+    surfaceContainerHigh: Color(0xFF23272F),
+    surfaceContainerHighest: Color(0xFF2A2E36),
+    onSurfaceVariant: BabyColors.muted,
+    outlineVariant: Color(0xFF2A2E36),
+  ),
+  cardTheme: const sdk.CardThemeData(color: BabyColors.card, elevation: 0),
+  extensions: [
+    AppColors.dark.copyWith(
+      pageBg: BabyColors.surface,
+      bgBody: BabyColors.surface,
+      surface: BabyColors.card,
+      panelBg: BabyColors.card,
+      bg1: BabyColors.card,
+    ),
+  ],
+);
+
+class BabyAtomicBackend extends AtomicSettingsBackend {
+  BabyAtomicBackend(this.state);
+  final BabyState state;
 
   @override
-  Widget build(BuildContext context) {
-    final i = _info;
-    final secret = widget.state.settings.agentSecret;
-    final heading = Theme.of(context).textTheme.titleMedium;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Atomic')),
-      body: i == null
-          ? const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Nog geen gezin: maak er een aan of doe mee via een uitnodiging.'),
-            )
-          : ListView(padding: const EdgeInsets.all(16), children: [
-              Text('Jij', style: heading),
-              _row('Agent', i.agent),
-              if (secret != null) _row('Secret', secret, secret: true),
-              const SizedBox(height: 16),
-              Text('Drive', style: heading),
-              _row('Gezinsdrive', i.drive),
-              _row('Baby', i.baby),
-              const SizedBox(height: 16),
-              Row(children: [
-                Text('Apparaten', style: heading),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: _syncing ? null : _sync,
-                  icon: _syncing
-                      ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.sync),
-                  label: const Text('Nu syncen'),
-                ),
-              ]),
-              if (i.nodeId != null) _row('Deze telefoon', i.nodeId!),
-              if (i.peers.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text('Nog geen andere apparaten.', style: TextStyle(color: BabyColors.muted)),
-                ),
-              for (final p in i.peers)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.circle, size: 12, color: p.live ? BabyColors.diaper : BabyColors.muted),
-                  title: Text(p.name.isEmpty ? '${p.nodeId.substring(0, 12)}…' : p.name),
-                  subtitle: Text(p.live ? 'verbonden' : _ago(p.lastSyncedMs?.toInt()),
-                      style: const TextStyle(color: BabyColors.muted)),
-                  trailing: IconButton(
-                    tooltip: 'Node-ID kopiëren',
-                    icon: const Icon(Icons.copy_outlined),
-                    onPressed: () => _copy('Node-ID', p.nodeId),
-                  ),
-                ),
-            ]),
-    );
+  Future<AtomicIdentity?> getActiveAgent() async {
+    final info = state.atomicInfo();
+    if (info == null) return null;
+    return AtomicIdentity(subject: info.agent, name: state.agentName());
   }
+
+  @override
+  Future<String> exportSecret() async {
+    final s = state.settings.agentSecret;
+    if (s == null) throw 'Geen secret op dit apparaat';
+    return s;
+  }
+
+  @override
+  Future<List<String>> listDrives() async {
+    final d = state.atomicInfo()?.drive;
+    return d == null ? const [] : [d];
+  }
+
+  @override
+  String? getActiveDrive() => state.atomicInfo()?.drive;
+
+  @override
+  Future<String> getDriveName(String drive) async {
+    final name = state.baby?.name ?? '';
+    return name.isEmpty ? 'Babywatch' : 'Babywatch: $name';
+  }
+
+  @override
+  Future<void> createDrive(String name) async =>
+      throw 'Babywatch gebruikt één gedeelde drive per gezin';
+
+  @override
+  Future<void> switchDrive(String drive) async {
+    if (drive != getActiveDrive()) throw 'Babywatch gebruikt één gedeelde drive per gezin';
+  }
+
+  @override
+  Future<String?> getPeerId() async => state.nodeId;
+
+  @override
+  Future<String> getDeviceName() async => state.deviceName();
+
+  @override
+  Future<void> setDeviceName(String name) async => state.setDeviceName(name);
+
+  @override
+  Future<List<Map<String, String>>> getKnownPeers() async => [
+        for (final p in state.atomicInfo()?.peers ?? const [])
+          {
+            'node_id': p.nodeId,
+            'name': p.name,
+            if (p.lastSyncedMs != null) 'last_synced': '${p.lastSyncedMs}',
+          },
+      ];
+
+  @override
+  Future<Set<String>> livePeerIds() async => state.livePeerIds().toSet();
+
+  @override
+  Future<void> removeKnownPeer(String nodeId) async => state.removePeer(nodeId);
+
+  /// Koppelen gaat in Babywatch via de uitnodiging voor de andere ouder en
+  /// vanzelf voor het horloge.
+  @override
+  Future<void> pair(BuildContext context) async {
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Future<String> Function({required bool canEdit})? get inviteLink =>
+      ({required bool canEdit}) async {
+        final l = state.inviteLink();
+        if (l == null) throw 'Geen uitnodiging mogelijk';
+        return l;
+      };
 }

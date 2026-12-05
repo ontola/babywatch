@@ -254,6 +254,11 @@ impl BabyNode {
     }
 
     /// Subject van de ouder die op dit apparaat logt.
+    /// Naam van de ouder (de agent van dit apparaat).
+    pub fn agent_name(&self) -> Option<String> {
+        self.db.get_default_agent().ok()?.name
+    }
+
     pub fn agent_subject(&self) -> Result<String> {
         Ok(self.db.get_default_agent()?.subject.to_string())
     }

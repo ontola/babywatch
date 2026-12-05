@@ -157,22 +157,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             icon: const Icon(Icons.qr_code_2),
             label: const Text('Andere ouder uitnodigen'),
           ),
-          OutlinedButton.icon(
-            onPressed: () => _run(
-                () async {
-                  if (!await widget.state.sendToWatch()) throw 'geen horloge gevonden';
-                },
-                'Horloge gekoppeld.'),
-            icon: const Icon(Icons.watch),
-            label: const Text('Horloge koppelen'),
-          ),
         ]),
-        const SizedBox(height: 4),
+        const SizedBox(height: 8),
+        _WatchTile(state: widget.state),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.hub_outlined),
           title: const Text('Atomic'),
-          subtitle: const Text('Agent, secret, drive en verbonden apparaten'),
+          subtitle: const Text('Account, dit apparaat en gekoppelde apparaten'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => AtomicScreen(state: widget.state))),
@@ -258,6 +250,118 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 24),
         FilledButton(onPressed: _save, child: const Text('Opslaan')),
       ]),
+    );
+  }
+}
+
+
+/// Het horloge als één regel: model, of het verbonden is en wanneer het
+/// laatst synchroniseerde. Alleen een knop als er echt iets te doen is.
+class _WatchTile extends StatefulWidget {
+  const _WatchTile({required this.state});
+  final BabyState state;
+
+  @override
+  State<_WatchTile> createState() => _WatchTileState();
+}
+
+class _WatchTileState extends State<_WatchTile> {
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_changed);
+    widget.state.checkWatch().catchError((_) {});
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _link() async {
+    setState(() => _busy = true);
+    final ok = await widget.state.sendToWatch().catchError((_) => false);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(ok ? 'Horloge gekoppeld' : 'Geen horloge gevonden'),
+    ));
+  }
+
+  static String _ago(int ms) {
+    final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(ms));
+    if (d.inMinutes < 1) return 'zojuist';
+    if (d.inHours < 1) return '${d.inMinutes} min geleden';
+    if (d.inDays < 1) return '${d.inHours} uur geleden';
+    return '${d.inDays} dagen geleden';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = widget.state;
+    final w = st.watch;
+    final linked = st.settings.linkedWatch;
+    final nearby = linked != null && w.watches.contains(linked);
+    // Het horloge is ook een Iroh-apparaat ("Horloge"): daar komt de laatste sync vandaan.
+    final peer = st.atomicInfo()?.peers.where((p) => p.name.toLowerCase().contains('horloge')).firstOrNull;
+    final synced = peer?.lastSyncedMs?.toInt();
+
+    final String title;
+    final String subtitle;
+    Widget? trailing;
+    if (linked != null) {
+      title = linked;
+      final parts = <String>[
+        if (peer?.live == true) 'Live verbonden' else if (nearby) 'In de buurt' else 'Niet in de buurt',
+        if (synced != null) 'laatst gesynct ${_ago(synced)}',
+      ];
+      subtitle = parts.join(' · ');
+      trailing = PopupMenuButton<String>(
+        icon: const Icon(Icons.more_vert),
+        onSelected: (_) => _link(),
+        itemBuilder: (_) => const [PopupMenuItem(value: 'relink', child: Text('Opnieuw koppelen'))],
+      );
+    } else if (w.installed.isNotEmpty) {
+      title = w.installed.first;
+      subtitle = 'Babywatch staat erop, nog niet gekoppeld';
+      trailing = FilledButton.tonal(onPressed: _busy ? null : _link, child: const Text('Koppelen'));
+    } else if (w.watches.isNotEmpty) {
+      title = w.watches.first;
+      subtitle = 'Installeer Babywatch via de Play Store op je horloge';
+    } else {
+      title = 'Geen horloge';
+      subtitle = 'Werkt met een Galaxy Watch';
+    }
+    final online = peer?.live == true || nearby;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Stack(clipBehavior: Clip.none, children: [
+        const Icon(Icons.watch_outlined),
+        if (linked != null)
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(
+                color: online ? BabyColors.diaper : BabyColors.muted,
+                shape: BoxShape.circle,
+                border: Border.all(color: BabyColors.surface, width: 1.5),
+              ),
+            ),
+          ),
+      ]),
+      title: Text(title),
+      subtitle: Text(subtitle, style: const TextStyle(color: BabyColors.muted)),
+      trailing: _busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : trailing,
     );
   }
 }

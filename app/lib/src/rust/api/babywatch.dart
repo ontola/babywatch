@@ -30,6 +30,10 @@ abstract class BabyClient implements RustOpaqueInterface {
     birthMs: birthMs,
   );
 
+  /// Naam van de ouder op dit apparaat (de agent), voor de gedeelde
+  /// Atomic-instellingen.
+  String? agentName();
+
   /// Wat er onder de motorkap zit: agent, drive, node en verbonden
   /// apparaten. Voor het Atomic-scherm in de instellingen. Leeg in demo.
   AtomicInfo? atomicInfo();
@@ -64,8 +68,14 @@ abstract class BabyClient implements RustOpaqueInterface {
   static BabyClient demo({required PlatformInt64 nowMs}) =>
       RustLib.instance.api.crateApiBabywatchBabyClientDemo(nowMs: nowMs);
 
+  /// Hoe dit apparaat zich aan de andere apparaten voorstelt.
+  String deviceName();
+
   /// Uitnodigingslink voor de andere ouder (ongeveer 1 kB; past in een QR-code).
   String inviteLink();
+
+  /// Node-ID's van de apparaten die nu live verbonden zijn.
+  List<String> livePeerIds();
 
   /// Het Iroh node-ID van deze telefoon, voor het horloge.
   String? nodeId();
@@ -92,6 +102,9 @@ abstract class BabyClient implements RustOpaqueInterface {
   /// Leest de events opnieuw uit de lokale store.
   Future<void> refresh();
 
+  /// Een gekoppeld apparaat vergeten.
+  void removePeer({required String nodeId});
+
   /// Ongedaan maken van [`Self::delete`].
   Future<void> restore({required String id});
 
@@ -100,6 +113,8 @@ abstract class BabyClient implements RustOpaqueInterface {
 
   /// Geboortedatum voor de richtwaarden (uit de drive of de instellingen).
   void setBirthMs({PlatformInt64? birthMs});
+
+  void setDeviceName({required String name});
 
   /// Past de tijden van een event aan (tik op een regel in de tijdlijn).
   /// Voor voeding en luier is begin gelijk aan eind; geef dan `end_ms: None`

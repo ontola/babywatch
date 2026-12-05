@@ -300,6 +300,43 @@ impl BabyClient {
         })
     }
 
+    /// Naam van de ouder op dit apparaat (de agent), voor de gedeelde
+    /// Atomic-instellingen.
+    #[frb(sync)]
+    pub fn agent_name(&self) -> Option<String> {
+        self.backend.as_ref()?.agent_name()
+    }
+
+    /// Hoe dit apparaat zich aan de andere apparaten voorstelt.
+    #[frb(sync)]
+    pub fn device_name(&self) -> String {
+        match &self.backend {
+            Some(b) => atomic_lib::sync::peer::effective_device_name(b.db()),
+            None => String::new(),
+        }
+    }
+
+    #[frb(sync)]
+    pub fn set_device_name(&self, name: String) {
+        if let Some(b) = &self.backend {
+            atomic_lib::sync::peer::set_device_name(b.db(), &name);
+        }
+    }
+
+    /// Een gekoppeld apparaat vergeten.
+    #[frb(sync)]
+    pub fn remove_peer(&self, node_id: String) {
+        if let Some(b) = &self.backend {
+            atomic_lib::sync::peer::remove_known_peer(b.db(), &node_id);
+        }
+    }
+
+    /// Node-ID's van de apparaten die nu live verbonden zijn.
+    #[frb(sync)]
+    pub fn live_peer_ids(&self) -> Vec<String> {
+        atomic_lib::sync::peer::live_peer_ids()
+    }
+
     /// Het Iroh node-ID van deze telefoon, voor het horloge.
     #[frb(sync)]
     pub fn node_id(&self) -> Option<String> {

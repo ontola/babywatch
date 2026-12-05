@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => -997848090;
+  int get rustContentHash => -736648430;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -86,6 +86,8 @@ abstract class RustLibApi extends BaseApi {
     required String inviteLink,
     PlatformInt64? birthMs,
   });
+
+  String? crateApiBabywatchBabyClientAgentName({required BabyClient that});
 
   AtomicInfo? crateApiBabywatchBabyClientAtomicInfo({required BabyClient that});
 
@@ -114,7 +116,13 @@ abstract class RustLibApi extends BaseApi {
 
   BabyClient crateApiBabywatchBabyClientDemo({required PlatformInt64 nowMs});
 
+  String crateApiBabywatchBabyClientDeviceName({required BabyClient that});
+
   String crateApiBabywatchBabyClientInviteLink({required BabyClient that});
+
+  List<String> crateApiBabywatchBabyClientLivePeerIds({
+    required BabyClient that,
+  });
 
   String? crateApiBabywatchBabyClientNodeId({required BabyClient that});
 
@@ -133,6 +141,11 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiBabywatchBabyClientRefresh({required BabyClient that});
 
+  void crateApiBabywatchBabyClientRemovePeer({
+    required BabyClient that,
+    required String nodeId,
+  });
+
   Future<void> crateApiBabywatchBabyClientRestore({
     required BabyClient that,
     required String id,
@@ -147,6 +160,11 @@ abstract class RustLibApi extends BaseApi {
   void crateApiBabywatchBabyClientSetBirthMs({
     required BabyClient that,
     PlatformInt64? birthMs,
+  });
+
+  void crateApiBabywatchBabyClientSetDeviceName({
+    required BabyClient that,
+    required String name,
   });
 
   Future<void> crateApiBabywatchBabyClientSetTimes({
@@ -238,6 +256,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  String? crateApiBabywatchBabyClientAgentName({required BabyClient that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBabywatchBabyClientAgentNameConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBabywatchBabyClientAgentNameConstMeta =>
+      const TaskConstMeta(
+        debugName: "BabyClient_agent_name",
+        argNames: ["that"],
+      );
+
+  @override
   AtomicInfo? crateApiBabywatchBabyClientAtomicInfo({
     required BabyClient that,
   }) {
@@ -249,7 +296,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_atomic_info,
@@ -283,7 +330,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 4,
             port: port_,
           );
         },
@@ -314,7 +361,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -351,7 +398,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 6,
             port: port_,
           );
         },
@@ -387,7 +434,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_dashboard,
@@ -423,7 +470,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 8,
             port: port_,
           );
         },
@@ -451,7 +498,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -469,6 +516,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BabyClient_demo", argNames: ["nowMs"]);
 
   @override
+  String crateApiBabywatchBabyClientDeviceName({required BabyClient that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBabywatchBabyClientDeviceNameConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBabywatchBabyClientDeviceNameConstMeta =>
+      const TaskConstMeta(
+        debugName: "BabyClient_device_name",
+        argNames: ["that"],
+      );
+
+  @override
   String crateApiBabywatchBabyClientInviteLink({required BabyClient that}) {
     return handler.executeSync(
       SyncTask(
@@ -478,7 +554,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -498,6 +574,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  List<String> crateApiBabywatchBabyClientLivePeerIds({
+    required BabyClient that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBabywatchBabyClientLivePeerIdsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBabywatchBabyClientLivePeerIdsConstMeta =>
+      const TaskConstMeta(
+        debugName: "BabyClient_live_peer_ids",
+        argNames: ["that"],
+      );
+
+  @override
   String? crateApiBabywatchBabyClientNodeId({required BabyClient that}) {
     return handler.executeSync(
       SyncTask(
@@ -507,7 +614,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -541,7 +648,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 14,
             port: port_,
           );
         },
@@ -582,7 +689,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 15,
             port: port_,
           );
         },
@@ -616,7 +723,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 16,
             port: port_,
           );
         },
@@ -635,6 +742,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BabyClient_refresh", argNames: ["that"]);
 
   @override
+  void crateApiBabywatchBabyClientRemovePeer({
+    required BabyClient that,
+    required String nodeId,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(nodeId, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBabywatchBabyClientRemovePeerConstMeta,
+        argValues: [that, nodeId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBabywatchBabyClientRemovePeerConstMeta =>
+      const TaskConstMeta(
+        debugName: "BabyClient_remove_peer",
+        argNames: ["that", "nodeId"],
+      );
+
+  @override
   Future<void> crateApiBabywatchBabyClientRestore({
     required BabyClient that,
     required String id,
@@ -651,7 +791,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 18,
             port: port_,
           );
         },
@@ -691,7 +831,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 19,
             port: port_,
           );
         },
@@ -726,7 +866,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_opt_box_autoadd_i_64(birthMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -743,6 +883,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "BabyClient_set_birth_ms",
         argNames: ["that", "birthMs"],
+      );
+
+  @override
+  void crateApiBabywatchBabyClientSetDeviceName({
+    required BabyClient that,
+    required String name,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(name, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBabywatchBabyClientSetDeviceNameConstMeta,
+        argValues: [that, name],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBabywatchBabyClientSetDeviceNameConstMeta =>
+      const TaskConstMeta(
+        debugName: "BabyClient_set_device_name",
+        argNames: ["that", "name"],
       );
 
   @override
@@ -766,7 +939,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 22,
             port: port_,
           );
         },
@@ -797,7 +970,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -828,7 +1001,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -865,7 +1038,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 25,
             port: port_,
           );
         },
@@ -895,7 +1068,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 26,
             port: port_,
           );
         },
@@ -920,7 +1093,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(link, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1149,6 +1322,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Level dco_decode_level(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return Level.values[raw as int];
+  }
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_String).toList();
   }
 
   @protected
@@ -1489,6 +1668,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return Level.values[inner];
+  }
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <String>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -1861,6 +2052,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_event_dto(
     List<EventDto> self,
     SseSerializer serializer,
@@ -2028,6 +2228,11 @@ class BabyClientImpl extends RustOpaque implements BabyClient {
         RustLib.instance.api.rust_arc_decrement_strong_count_BabyClientPtr,
   );
 
+  /// Naam van de ouder op dit apparaat (de agent), voor de gedeelde
+  /// Atomic-instellingen.
+  String? agentName() =>
+      RustLib.instance.api.crateApiBabywatchBabyClientAgentName(that: this);
+
   /// Wat er onder de motorkap zit: agent, drive, node en verbonden
   /// apparaten. Voor het Atomic-scherm in de instellingen. Leeg in demo.
   AtomicInfo? atomicInfo() =>
@@ -2049,9 +2254,17 @@ class BabyClientImpl extends RustOpaque implements BabyClient {
   Future<void> delete({required String id}) => RustLib.instance.api
       .crateApiBabywatchBabyClientDelete(that: this, id: id);
 
+  /// Hoe dit apparaat zich aan de andere apparaten voorstelt.
+  String deviceName() =>
+      RustLib.instance.api.crateApiBabywatchBabyClientDeviceName(that: this);
+
   /// Uitnodigingslink voor de andere ouder (ongeveer 1 kB; past in een QR-code).
   String inviteLink() =>
       RustLib.instance.api.crateApiBabywatchBabyClientInviteLink(that: this);
+
+  /// Node-ID's van de apparaten die nu live verbonden zijn.
+  List<String> livePeerIds() =>
+      RustLib.instance.api.crateApiBabywatchBabyClientLivePeerIds(that: this);
 
   /// Het Iroh node-ID van deze telefoon, voor het horloge.
   String? nodeId() =>
@@ -2071,6 +2284,10 @@ class BabyClientImpl extends RustOpaque implements BabyClient {
   Future<void> refresh() =>
       RustLib.instance.api.crateApiBabywatchBabyClientRefresh(that: this);
 
+  /// Een gekoppeld apparaat vergeten.
+  void removePeer({required String nodeId}) => RustLib.instance.api
+      .crateApiBabywatchBabyClientRemovePeer(that: this, nodeId: nodeId);
+
   /// Ongedaan maken van [`Self::delete`].
   Future<void> restore({required String id}) => RustLib.instance.api
       .crateApiBabywatchBabyClientRestore(that: this, id: id);
@@ -2086,6 +2303,9 @@ class BabyClientImpl extends RustOpaque implements BabyClient {
   /// Geboortedatum voor de richtwaarden (uit de drive of de instellingen).
   void setBirthMs({PlatformInt64? birthMs}) => RustLib.instance.api
       .crateApiBabywatchBabyClientSetBirthMs(that: this, birthMs: birthMs);
+
+  void setDeviceName({required String name}) => RustLib.instance.api
+      .crateApiBabywatchBabyClientSetDeviceName(that: this, name: name);
 
   /// Past de tijden van een event aan (tik op een regel in de tijdlijn).
   /// Voor voeding en luier is begin gelijk aan eind; geef dan `end_ms: None`

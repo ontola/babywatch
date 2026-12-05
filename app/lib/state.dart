@@ -211,6 +211,13 @@ class BabyState extends ChangeNotifier {
 
   String? get nodeId => _client?.nodeId();
 
+  /// Voor de gedeelde Atomic-instellingen.
+  String? agentName() => _client?.agentName();
+  String deviceName() => _client?.deviceName() ?? '';
+  void setDeviceName(String name) => _client?.setDeviceName(name: name);
+  void removePeer(String nodeId) => _client?.removePeer(nodeId: nodeId);
+  List<String> livePeerIds() => _client?.livePeerIds() ?? const [];
+
   /// Agent, drive en apparaten voor het Atomic-scherm; null in demo.
   AtomicInfo? atomicInfo() => _client?.atomicInfo();
 
