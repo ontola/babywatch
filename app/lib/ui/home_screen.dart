@@ -6,6 +6,7 @@ import '../settings/settings_screen.dart';
 import '../settings/welcome_screen.dart';
 import '../src/rust/api/babywatch.dart';
 import '../state.dart';
+import 'actions.dart';
 import 'baby_icons.dart';
 import 'day_strip.dart';
 import 'edit_times.dart';
@@ -111,7 +112,7 @@ class HomeScreen extends StatelessWidget {
                             label: const Text('Toon alles'),
                           ),
                         ),
-                      if (!watchLinked) ...[const SizedBox(height: 24), _WatchCard(state)],
+                      ActionList(state: state, watchLinked: watchLinked),
                     ],
                   ),
                 ),
@@ -326,57 +327,6 @@ class _TimeChip extends StatelessWidget {
                   color: Color(0xFFE6E8EC), fontFeatures: [FontFeature.tabularFigures()])),
         ),
       ),
-    );
-  }
-}
-
-/// Wijst op de horloge-app: installeren, koppelen, of laten zien dat het
-/// horloge gekoppeld is.
-class _WatchCard extends StatelessWidget {
-  const _WatchCard(this.state);
-  final BabyState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final w = state.watch;
-    final (String title, String body, Widget? action) = switch (w) {
-      _ when w.installed.isNotEmpty && state.settings.hasAtomic => (
-          'Horloge koppelen',
-          'Babywatch staat op ${w.installed.first}.',
-          FilledButton.tonal(onPressed: state.sendToWatch, child: const Text('Koppelen')),
-        ),
-      _ when w.installed.isNotEmpty => ('Horloge gevonden', 'Maak eerst een gezin aan in Instellingen.', null),
-      _ when w.watches.isNotEmpty => (
-          'Ook op je horloge',
-          'Installeer Babywatch via de Play Store op je horloge.',
-          TextButton(onPressed: state.checkWatch, child: const Text('Opnieuw')),
-        ),
-      _ => ('Ook op je horloge', 'Knoppen en camerabeeld op een Galaxy Watch.', null),
-    };
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-      decoration: BoxDecoration(
-        color: BabyColors.sleep.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: BabyColors.sleep.withValues(alpha: 0.18)),
-      ),
-      child: Row(children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(color: BabyColors.sleep.withValues(alpha: 0.15), shape: BoxShape.circle),
-          child: const Icon(Icons.watch_outlined, size: 20, color: BabyColors.sleep),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 2),
-            Text(body, style: const TextStyle(fontSize: 13, color: BabyColors.muted)),
-          ]),
-        ),
-        if (action != null) ...[const SizedBox(width: 8), action],
-      ]),
     );
   }
 }

@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../state.dart';
 import '../ui/theme.dart';
 import 'camera_screen.dart';
-import 'camera_wizard.dart';
 import 'cameras.dart';
 import 'camera_overview.dart';
 import 'crop.dart';
@@ -15,7 +14,8 @@ import 'live_video.dart';
 /// Live camerabeeld bovenaan het hoofdscherm, ingezoomd op het bedje, met een
 /// knop voor het geluid. Streamt alleen zolang de app op de voorgrond staat;
 /// tot het live beeld er is ververst een los beeld elke twee seconden. Tik
-/// voor het grote beeld. Zonder camera een knop om er een te koppelen.
+/// voor het grote beeld. Zonder camera niets: "Camera toevoegen" staat bij
+/// de acties onderaan het hoofdscherm.
 class CameraCard extends StatefulWidget {
   const CameraCard({super.key, required this.state});
 
@@ -106,32 +106,8 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final main = widget.state.mainCamera;
-    if (_camera == null && main != null) {
-      // Een HA-camera van het gezin, maar dit toestel heeft nog geen HA.
-      return Card(
-        margin: const EdgeInsets.only(bottom: 16),
-        child: ListTile(
-          leading: const Icon(Icons.home_outlined),
-          title: Text(main.name),
-          subtitle: const Text('Koppel Home Assistant op dit toestel om mee te kijken'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => _open(CameraWizard(state: widget.state, haOnly: true)),
-        ),
-      );
-    }
-    if (_camera == null) {
-      return Card(
-        margin: const EdgeInsets.only(bottom: 16),
-        child: ListTile(
-          leading: const Icon(Icons.videocam_outlined),
-          title: const Text('Camera toevoegen'),
-          subtitle: const Text('Zie je baby hier en op je horloge'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => _open(CameraWizard(state: widget.state)),
-        ),
-      );
-    }
+    // Geen (bereikbare) camera: dat staat bij de acties onderaan.
+    if (_camera == null) return const SizedBox.shrink();
     final crying = widget.state.crying == true;
     // Ingezoomd op het bedje: dezelfde vierkante uitsnede als op het horloge.
     final cropRect = _camera!.spec.crop;
