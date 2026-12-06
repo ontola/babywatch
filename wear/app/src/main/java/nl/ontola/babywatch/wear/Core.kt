@@ -122,12 +122,76 @@ object Core {
     @Volatile var lastConnectedAt = 0L
         private set
 
-    /** Aantal live verbonden apparaten (meestal de telefoon). */
+    /** Node-ID's van de telefoon(s) uit de koppeling. */
+    @Volatile private var phoneIds: List<String> = emptyList()
+
+    /** Laatste geslaagde sync met de telefoon (0 = nog nooit), uit atomic_lib zelf. */
+    @Volatile var lastSyncedAt = 0L
+        private set
+
+    /** Laatste keer dat we de telefoon zelf (geforceerd) hebben gebeld. */
+    private var lastDial = 0L
+
+    /** Aantal live verbonden telefoons. Andere apparaten tellen niet mee. */
     fun livePeers(): Int {
-        val n = node?.livePeerCount()?.toInt() ?: 0
-        if (n > 0) lastConnectedAt = System.currentTimeMillis()
-        return n
+        val n = node ?: return 0
+        val ids = phoneIds
+        val peers = runCatching { n.peers() }.getOrDefault(emptyList())
+        val phones = peers.filter { p -> ids.any { sameNode(it, p.nodeId) } }
+        val live = phones.count { it.live }
+        val synced = phones.mapNotNull { it.lastSyncedMs }.maxOrNull() ?: 0L
+        if (synced > lastSyncedAt) lastSyncedAt = synced
+        if (live > 0) {
+            lastConnectedAt = System.currentTimeMillis()
+            // Een live verbinding houdt alles bij: dat telt als gesynct.
+            lastSyncedAt = lastConnectedAt
+        }
+        return live
     }
+
+    private fun sameNode(a: String, b: String) =
+        a.removePrefix("did:ad:node:").equals(b.removePrefix("did:ad:node:"), ignoreCase = true)
+
+    /**
+     * Geen live verbinding met de telefoon: zelf bellen, buiten de backoff van
+     * atomic_lib om (die loopt op tot 15 minuten). Iroh vindt de telefoon op
+     * node-ID via relay en discovery, ook als zijn adres veranderd is.
+     */
+    private suspend fun dialPhones(n: AtomicNode) {
+        val now = System.currentTimeMillis()
+        if (now - lastDial < 20_000) return
+        lastDial = now
+        for (id in phoneIds) {
+            val r = withTimeoutOrNull(10_000) { runCatching { n.pair(id) } }
+            when {
+                r == null -> Log.w(TAG, "telefoon ${id.take(12)} niet bereikbaar (timeout)")
+                r.isFailure -> Log.w(TAG, "telefoon ${id.take(12)} niet bereikbaar: ${r.exceptionOrNull()?.message}")
+                else -> Log.i(TAG, "telefoon ${id.take(12)} gesynct: ${r.getOrNull()?.imported} binnen")
+            }
+        }
+    }
+
+    /** Laat de telefoon weten wie dit horloge is en hoe de sync ervoor staat. */
+    private var lastReport = ""
+    private fun report(context: Context) {
+        val id = node?.nodeId() ?: return
+        val live = livePeers() > 0
+        val key = "$id|$live|${lastSyncedAt / 60_000}|$lastError"
+        if (key == lastReport) return
+        lastReport = key
+        runCatching {
+            val req = com.google.android.gms.wearable.PutDataMapRequest.create(STATUS_PATH).apply {
+                dataMap.putString("nodeId", id)
+                dataMap.putBoolean("live", live)
+                dataMap.putLong("lastSyncedAt", lastSyncedAt)
+                dataMap.putString("error", lastError ?: "")
+                dataMap.putLong("at", System.currentTimeMillis())
+            }.asPutDataRequest()
+            com.google.android.gms.wearable.Wearable.getDataClient(context).putDataItem(req)
+        }.onFailure { Log.w(TAG, "status naar telefoon mislukt", it) }
+    }
+
+    const val STATUS_PATH = "/babywatch/watch"
 
     /** Nieuwe koppeling van de telefoon: de kern opnieuw opbouwen. De node blijft open. */
     fun reset() {
@@ -161,14 +225,17 @@ object Core {
             n.setActiveDrive(config.getString("drive"))
             // Het node-ID van de telefoon: Iroh belt hem zelf zodra hij bereikbaar is.
             val peers = config.optJSONArray("peers")
-            for (i in 0 until (peers?.length() ?: 0)) n.addPeer(peers!!.getString(i))
-            withTimeoutOrNull(8_000) { n.syncNow(8_000u) }
+            phoneIds = (0 until (peers?.length() ?: 0)).map { peers!!.getString(it) }
+            for (id in phoneIds) n.addPeer(id)
+            lastDial = 0L
+            if (livePeers() == 0) dialPhones(n)
             WatchCore.create(n, store.configJson!!, store.birthMs)
         }.onSuccess {
             core = it
             lastRefresh = System.currentTimeMillis()
             lastError = null
-            Log.i(TAG, "kern draait: node ${node?.nodeId()?.take(12)}, ${livePeers()} live peers, ${it.eventCount()} events")
+            Log.i(TAG, "kern draait: node ${node?.nodeId()?.take(12)}, telefoon ${phoneIds.map { p -> p.take(12) }}, ${livePeers()} live, ${it.eventCount()} events")
+            report(context)
         }.onFailure {
             lastError = it.message
             Log.e(TAG, "kern starten mislukt", it)
@@ -183,13 +250,14 @@ object Core {
         if (now - lastRefresh > interval) {
             val before = c.eventCount()
             runCatching {
-                // Eerst syncen met peers die nog niet live zijn, dan opnieuw lezen.
-                withTimeoutOrNull(8_000) { node?.syncNow(8_000u) }
+                // Geen live verbinding: de telefoon zelf bellen, dan opnieuw lezen.
+                node?.let { n -> if (livePeers() == 0) dialPhones(n) }
                 c.refresh()
             }.onFailure { lastError = it.message; Log.w(TAG, "verversen mislukt", it) }
             lastRefresh = now
             val after = c.eventCount()
-            Log.i(TAG, "ververst: ${livePeers()} live peers, $after events")
+            Log.i(TAG, "ververst: ${livePeers()} live, laatst gesynct ${lastSyncedAt}, $after events")
+            report(context)
             // Nieuwe data via de sync: laat de watchface de knoppen opnieuw ophalen.
             if (after != before) SmartButtonComplication.requestUpdateAll(context)
         }
@@ -209,8 +277,13 @@ object Core {
      */
     suspend fun push(context: Context) = lock.withLock {
         val n = node ?: return@withLock
-        val ok = withTimeoutOrNull(8_000) { runCatching { n.syncNow(8_000u) }.isSuccess }
+        // Live verbonden: de tik gaat al mee. Anders de telefoon zelf bellen.
+        if (livePeers() == 0) {
+            lastDial = 0L
+            dialPhones(n)
+        }
         lastRefresh = System.currentTimeMillis()
-        Log.i(TAG, "na tik: ${livePeers()} live peers, sync=${ok ?: "timeout"}")
+        Log.i(TAG, "na tik: ${livePeers()} live, laatst gesynct $lastSyncedAt")
+        report(context)
     }
 }

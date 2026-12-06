@@ -20,8 +20,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * De watchface is het echte scherm. Deze app draait de sync op de achtergrond
- * en levert de complicaties; het eigen scherm is alleen een status: gekoppeld,
- * verbonden met de telefoon, en hoe je de wijzerplaat kiest.
+ * en levert de complicaties; het eigen scherm is alleen een status:
+ * live verbonden met de telefoon of wanneer de laatste sync lukte, en hoe je de wijzerplaat kiest.
  */
 class MainActivity : Activity() {
     private val scope: CoroutineScope = MainScope()
@@ -103,12 +103,16 @@ class MainActivity : Activity() {
         }
         openPhone.visibility = if (live || err != null) android.view.View.GONE else android.view.View.VISIBLE
         hint.visibility = if (live) android.view.View.VISIBLE else android.view.View.GONE
-        val last = Core.lastConnectedAt
+        // Niet "gekoppeld", maar wat echt waar is: live, of wanneer de laatste sync lukte.
+        val last = Core.lastSyncedAt
+        val fmt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
         detail.text = when {
             err != null -> err.take(80)
-            d == null || live -> ""
-            last > 0 -> getString(R.string.last_connected, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(last)))
-            else -> ""
+            live -> ""
+            last > 0 && System.currentTimeMillis() - last > 24 * 3_600_000L ->
+                getString(R.string.last_synced_day, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(last)))
+            last > 0 -> getString(R.string.last_synced, fmt.format(java.util.Date(last)))
+            else -> getString(R.string.never_synced)
         }
         SmartButtonComplication.requestUpdateAll(this)
     }

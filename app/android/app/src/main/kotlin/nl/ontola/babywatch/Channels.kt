@@ -52,9 +52,27 @@ object Channels {
                             Wearable.getCapabilityClient(ctx)
                                 .getCapability("babywatch_watch", CapabilityClient.FILTER_ALL)
                         )
+                        // Wat het horloge zelf over de sync meldt (pad /babywatch/watch).
+                        val items = Tasks.await(
+                            Wearable.getDataClient(ctx).getDataItems(
+                                android.net.Uri.parse("wear://*/babywatch/watch"),
+                            )
+                        )
+                        val reports = items.map { item ->
+                            val m = com.google.android.gms.wearable.DataMapItem.fromDataItem(item).dataMap
+                            mapOf(
+                                "nodeId" to (m.getString("nodeId") ?: ""),
+                                "live" to m.getBoolean("live"),
+                                "lastSyncedAt" to m.getLong("lastSyncedAt"),
+                                "error" to (m.getString("error") ?: ""),
+                                "at" to m.getLong("at"),
+                            )
+                        }
+                        items.release()
                         mapOf(
                             "watches" to nodes.map { it.displayName },
                             "installed" to cap.nodes.map { it.displayName },
+                            "reports" to reports,
                         )
                     }.getOrElse { mapOf("watches" to emptyList<String>(), "installed" to emptyList<String>()) }
                     main.post { result.success(status) }

@@ -8,10 +8,12 @@
     <string name="not_set_up">Open Babywatch op je telefoon, dan koppelt het horloge vanzelf.</string>
     <string name="no_data">Verbinden met je telefoon…</string>
     <string name="phone_connected">Verbonden met telefoon</string>
-    <string name="phone_searching">Zoekt telefoon…</string>
+    <string name="phone_searching">Niet verbonden met telefoon</string>
     <string name="not_linked">Nog niet gekoppeld</string>
     <string name="sync_error">Sync lukt niet</string>
-    <string name="last_connected">Laatst verbonden om %1$s</string>
+    <string name="last_synced">Laatst gesynct om %1$s</string>
+    <string name="last_synced_day">Laatst gesynct %1$s</string>
+    <string name="never_synced">Nog nooit gesynct met de telefoon</string>
     <string name="open_on_phone">Open op telefoon</string>
     <string name="opened_on_phone">Kijk op je telefoon</string>
     <string name="pick_face">Houd je wijzerplaat ingedrukt en kies Babywatch.</string>

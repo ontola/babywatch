@@ -79,7 +79,12 @@ class WearSync {
     try {
       final m = await _channel.invokeMapMethod<String, dynamic>('watchStatus');
       List<String> names(String k) => ((m?[k] as List?) ?? []).cast<String>();
-      return WatchStatus(names('watches'), names('installed'));
+      final reports = ((m?['reports'] as List?) ?? [])
+          .map((r) => WatchReport.fromMap(Map<String, dynamic>.from(r as Map)))
+          .where((r) => r.nodeId.isNotEmpty)
+          .toList()
+        ..sort((a, b) => b.at.compareTo(a.at));
+      return WatchStatus(names('watches'), names('installed'), reports);
     } on PlatformException {
       return const WatchStatus([], []);
     } on MissingPluginException {
@@ -105,7 +110,40 @@ Future<String?> _resolveLocal(String? url) async {
 }
 
 class WatchStatus {
-  const WatchStatus(this.watches, this.installed);
+  const WatchStatus(this.watches, this.installed, [this.reports = const []]);
   final List<String> watches;
   final List<String> installed;
+
+  /// Wat de horloges zelf over hun sync melden, nieuwste eerst.
+  final List<WatchReport> reports;
+
+  WatchReport? get report => reports.firstOrNull;
+}
+
+/// De sync zoals het horloge die ziet: zijn node-ID, of hij live met de
+/// telefoon verbonden is, en wanneer de laatste sync lukte.
+class WatchReport {
+  const WatchReport({
+    required this.nodeId,
+    required this.live,
+    required this.lastSyncedAt,
+    required this.error,
+    required this.at,
+  });
+
+  factory WatchReport.fromMap(Map<String, dynamic> m) => WatchReport(
+        nodeId: m['nodeId'] as String? ?? '',
+        live: m['live'] as bool? ?? false,
+        lastSyncedAt: (m['lastSyncedAt'] as num?)?.toInt() ?? 0,
+        error: m['error'] as String? ?? '',
+        at: (m['at'] as num?)?.toInt() ?? 0,
+      );
+
+  final String nodeId;
+  final bool live;
+  final int lastSyncedAt;
+  final String error;
+
+  /// Wanneer het horloge dit meldde.
+  final int at;
 }

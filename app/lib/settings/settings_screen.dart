@@ -286,34 +286,24 @@ class _WatchTileState extends State<_WatchTile> {
     ));
   }
 
-  static String _ago(int ms) {
-    final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(ms));
-    if (d.inMinutes < 1) return 'zojuist';
-    if (d.inHours < 1) return '${d.inMinutes} min geleden';
-    if (d.inDays < 1) return '${d.inHours} uur geleden';
-    return '${d.inDays} dagen geleden';
-  }
-
   @override
   Widget build(BuildContext context) {
     final st = widget.state;
     final w = st.watch;
     final linked = st.settings.linkedWatch;
     final nearby = linked != null && w.watches.contains(linked);
-    // Het horloge is ook een Iroh-apparaat ("Horloge"): daar komt de laatste sync vandaan.
-    final peer = st.family?.node.peers.known.where((p) => p.name.toLowerCase().contains('horloge')).firstOrNull;
-    final synced = peer?.lastSynced?.millisecondsSinceEpoch;
+    // Wat echt waar is: live verbonden, of wanneer de laatste sync lukte.
+    final sync = st.watchSync;
 
     final String title;
     final String subtitle;
     Widget? trailing;
     if (linked != null) {
       title = linked;
-      final parts = <String>[
-        if (peer?.live == true) 'Live verbonden' else if (nearby) 'In de buurt' else 'Niet in de buurt',
-        if (synced != null) 'laatst gesynct ${_ago(synced)}',
-      ];
-      subtitle = parts.join(' · ');
+      subtitle = [
+        sync?.label ?? 'Gekoppeld',
+        if (!(sync?.live ?? false)) nearby ? 'in de buurt' : 'niet in de buurt',
+      ].join(' · ');
       trailing = PopupMenuButton<String>(
         icon: const Icon(Icons.more_vert),
         onSelected: (_) => _link(),
@@ -330,7 +320,7 @@ class _WatchTileState extends State<_WatchTile> {
       title = 'Geen horloge';
       subtitle = 'Werkt met een Galaxy Watch';
     }
-    final online = peer?.live == true || nearby;
+    final online = sync?.ok ?? false;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Stack(clipBehavior: Clip.none, children: [
@@ -343,7 +333,7 @@ class _WatchTileState extends State<_WatchTile> {
               width: 9,
               height: 9,
               decoration: BoxDecoration(
-                color: online ? BabyColors.diaper : BabyColors.muted,
+                color: online ? BabyColors.diaper : BabyColors.feed,
                 shape: BoxShape.circle,
                 border: Border.all(color: BabyColors.surface, width: 1.5),
               ),

@@ -399,12 +399,49 @@ class BabyState extends ChangeNotifier {
   /// vanzelf als de app net op een horloge is gezet.
   Future<void> checkWatch() async {
     watch = await WearSync.status();
+    // Het horloge meldt zijn node-ID: onthoud het, dan belt deze telefoon
+    // het horloge ook zelf en zien we hier echt wanneer de sync lukte.
+    final id = watch.report?.nodeId;
+    final f = family;
+    if (id != null && f != null && !f.node.peers.known.any((p) => _sameNode(p.nodeId, id))) {
+      try {
+        f.node.peers.add(id, 'Horloge');
+      } catch (_) {}
+    }
     if (settings.hasAtomic &&
         watch.installed.isNotEmpty &&
         !watch.installed.contains(settings.linkedWatch)) {
       await sendToWatch();
     }
     notifyListeners();
+  }
+
+  static bool _sameNode(String a, String b) =>
+      a.replaceFirst('did:ad:node:', '').toLowerCase() == b.replaceFirst('did:ad:node:', '').toLowerCase();
+
+  /// Hoe de sync met het gekoppelde horloge er echt voor staat: live
+  /// verbonden, of wanneer de laatste sync lukte. Uit wat deze telefoon zelf
+  /// ziet en wat het horloge meldt. Null als er geen horloge gekoppeld is.
+  WatchSync? get watchSync {
+    if (settings.linkedWatch == null) return null;
+    final report = watch.report;
+    final id = report?.nodeId;
+    final f = family;
+    final peer = id == null
+        ? null
+        : f?.node.peers.known.where((p) => _sameNode(p.nodeId, id)).firstOrNull;
+    final liveHere = id != null && (f?.node.peers.liveIds.any((l) => _sameNode(l, id)) ?? false);
+    final times = [
+      peer?.lastSynced?.millisecondsSinceEpoch ?? 0,
+      report?.lastSyncedAt ?? 0,
+      if (liveHere) DateTime.now().millisecondsSinceEpoch,
+    ];
+    final last = times.reduce((a, b) => a > b ? a : b);
+    return WatchSync(
+      live: liveHere,
+      lastSynced: last > 0 ? DateTime.fromMillisecondsSinceEpoch(last) : null,
+      reported: report != null,
+    );
   }
 
   /// Het horloge krijgt dezelfde agent en synct met deze telefoon.
@@ -657,4 +694,39 @@ class RestartNeeded implements Exception {
   const RestartNeeded();
   @override
   String toString() => 'Start Babywatch opnieuw om mee te doen met het nieuwe gezin.';
+}
+
+/// De echte syncstatus van het horloge.
+class WatchSync {
+  const WatchSync({required this.live, required this.lastSynced, required this.reported});
+
+  /// Nu live verbonden met deze telefoon.
+  final bool live;
+
+  /// Laatste geslaagde sync, volgens telefoon of horloge.
+  final DateTime? lastSynced;
+
+  /// Het horloge heeft zelf al iets gemeld (nieuwe horloge-app).
+  final bool reported;
+
+  /// Live, of minder dan een kwartier geleden gesynct.
+  bool get ok =>
+      live || (lastSynced != null && DateTime.now().difference(lastSynced!) < const Duration(minutes: 15));
+
+  /// Korte status voor op het scherm.
+  String get label {
+    if (live) return 'Live verbonden';
+    final t = lastSynced;
+    if (t != null) return 'Niet verbonden, laatst gesynct ${ago(t)}';
+    if (reported) return 'Nog nooit gesynct';
+    return 'Nog geen syncstatus van het horloge';
+  }
+
+  static String ago(DateTime t) {
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 1) return 'zojuist';
+    if (d.inHours < 1) return '${d.inMinutes} min geleden';
+    if (d.inDays < 1) return '${d.inHours} uur geleden';
+    return '${d.inDays} dagen geleden';
+  }
 }

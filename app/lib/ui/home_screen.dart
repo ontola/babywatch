@@ -32,18 +32,28 @@ class HomeScreen extends StatelessWidget {
             title: const Text('Babywatch'),
             actions: [
               if (watchLinked)
-                IconButton(
-                  tooltip: '$linked gekoppeld',
-                  icon: const Badge(
-                    backgroundColor: Colors.transparent,
-                    label: Icon(Icons.check_circle, size: 12, color: BabyColors.diaper),
-                    child: Icon(Icons.watch_outlined),
-                  ),
-                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text('$linked is gekoppeld en toont de knoppen en de camera.'),
-                    behavior: SnackBarBehavior.floating,
-                  )),
-                ),
+                Builder(builder: (context) {
+                  // Niet "gekoppeld", maar of de sync echt loopt.
+                  final sync = state.watchSync;
+                  final ok = sync?.ok ?? false;
+                  final text = sync?.label ?? 'Gekoppeld';
+                  return IconButton(
+                    tooltip: '$linked: $text',
+                    icon: Badge(
+                      backgroundColor: Colors.transparent,
+                      label: Icon(ok ? Icons.check_circle : Icons.sync_problem,
+                          size: 12, color: ok ? BabyColors.diaper : BabyColors.feed),
+                      child: const Icon(Icons.watch_outlined),
+                    ),
+                    onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(ok
+                          ? '$linked: $text.'
+                          : '$linked synct niet: ${text[0].toLowerCase()}${text.substring(1)}. '
+                              'Open Babywatch op het horloge om opnieuw te verbinden.'),
+                      behavior: SnackBarBehavior.floating,
+                    )),
+                  );
+                }),
               IconButton(
                 tooltip: 'Slaapanalyse',
                 icon: const Icon(Icons.bar_chart_rounded),
