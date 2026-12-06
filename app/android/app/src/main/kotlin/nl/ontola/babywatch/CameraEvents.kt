@@ -30,7 +30,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Luistert via de websocket van Home Assistant naar de sensoren van de
- * babycamera (beweging, persoon, huilen). Gebeurt er iets, dan haalt de
+ * babycamera (beweging, persoon, huilen), als dit toestel HA heeft. Het
+ * beeld komt van de camera zelf (Reolink) of via HA. Gebeurt er iets, dan haalt de
  * telefoon een paar minuten lang elke 12 seconden een beeld op en stuurt het
  * via Bluetooth (Wear Data Layer) naar het horloge. Huilt de baby, dan trilt
  * het horloge en komt er een melding op de telefoon.
@@ -64,30 +65,45 @@ object CameraEvents {
     private var lastCryAlert = 0L
 
     private class Cam(
-        val url: String,
-        val token: String,
-        val camera: String,
+        val snapUrl: String,
+        val snapAuth: String?,
+        val url: String?,
+        val token: String?,
+        val camera: String?,
         val cry: String?,
         val crop: FloatArray,
     ) {
         /** `camera.babykamer_fluent` -> `babykamer`; de Reolink-sensoren heten daarnaar. */
-        val prefix = camera.removePrefix("camera.")
-            .replace(Regex("_(fluent|clear|snapshots_fluent|snapshots_clear|sub|main|ext)$"), "")
+        val prefix = camera?.removePrefix("camera.")
+            ?.replace(Regex("_(fluent|clear|snapshots_fluent|snapshots_clear|sub|main|ext)$"), "")
 
         val sensors: List<String>
             get() = listOfNotNull(
-                "binary_sensor.${prefix}_motion",
-                "binary_sensor.${prefix}_person",
-                "binary_sensor.${prefix}_baby_crying",
+                prefix?.let { "binary_sensor.${it}_motion" },
+                prefix?.let { "binary_sensor.${it}_person" },
+                prefix?.let { "binary_sensor.${it}_baby_crying" },
                 cry,
             ).distinct()
+
+        val hasHa get() = !url.isNullOrEmpty() && !token.isNullOrEmpty() && sensors.isNotEmpty()
 
         fun isCry(entity: String) = entity == cry || entity.endsWith("_baby_crying")
     }
 
     /** Nieuwe camera-instellingen uit de app; verbindt opnieuw. */
-    fun configure(ctx: Context, url: String?, token: String?, camera: String?, cry: String?, crop: List<Number>?) {
+    fun configure(
+        ctx: Context,
+        snapUrl: String?,
+        snapAuth: String?,
+        url: String?,
+        token: String?,
+        camera: String?,
+        cry: String?,
+        crop: List<Number>?,
+    ) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("snapUrl", snapUrl ?: "")
+            .putString("snapAuth", snapAuth ?: "")
             .putString("url", url ?: "")
             .putString("token", token ?: "")
             .putString("camera", camera ?: "")
@@ -104,13 +120,19 @@ object CameraEvents {
 
     private fun load(): Cam? {
         val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val url = p.getString("url", "").orEmpty()
-        val token = p.getString("token", "").orEmpty()
-        val camera = p.getString("camera", "").orEmpty()
-        if (url.isEmpty() || token.isEmpty() || camera.isEmpty()) return null
+        val snapUrl = p.getString("snapUrl", "").orEmpty()
+        if (snapUrl.isEmpty()) return null
         val crop = p.getString("crop", "0,0,1,1")!!.split(",").mapNotNull { it.toFloatOrNull() }
             .takeIf { it.size == 4 } ?: listOf(0f, 0f, 1f, 1f)
-        return Cam(url.trimEnd('/'), token, camera, p.getString("cry", "")?.ifEmpty { null }, crop.toFloatArray())
+        return Cam(
+            snapUrl,
+            p.getString("snapAuth", "")?.ifEmpty { null },
+            p.getString("url", "")?.ifEmpty { null }?.trimEnd('/'),
+            p.getString("token", "")?.ifEmpty { null },
+            p.getString("camera", "")?.ifEmpty { null },
+            p.getString("cry", "")?.ifEmpty { null },
+            crop.toFloatArray(),
+        )
     }
 
     // Alles hieronder draait op [worker], één draad: geen locks nodig.
@@ -120,7 +142,9 @@ object CameraEvents {
         socket?.close(1000, null)
         socket = null
         val cam = load() ?: return
-        val wsUrl = cam.url.replaceFirst(Regex("^http"), "ws") + "/api/websocket"
+        // Zonder Home Assistant op dit toestel: geen gebeurtenissen (nog).
+        if (!cam.hasHa) return
+        val wsUrl = cam.url!!.replaceFirst(Regex("^http"), "ws") + "/api/websocket"
         Log.i(TAG, "verbinden met $wsUrl voor ${cam.sensors}")
         socket = http.newWebSocket(Request.Builder().url(wsUrl).build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -194,10 +218,9 @@ object CameraEvents {
     }
 
     private fun snapshot(cam: Cam): ByteArray? {
-        val req = Request.Builder()
-            .url("${cam.url}/api/camera_proxy/${cam.camera}")
-            .header("Authorization", "Bearer ${cam.token}")
-            .build()
+        val req = Request.Builder().url(cam.snapUrl).apply {
+            cam.snapAuth?.let { header("Authorization", it) }
+        }.build()
         val full = http.newCall(req).execute().use { res ->
             if (!res.isSuccessful) return null
             res.body?.byteStream()?.use { BitmapFactory.decodeStream(it) }

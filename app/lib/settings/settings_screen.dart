@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../camera/camera_wizard.dart';
+import '../camera/camera_overview.dart';
 import '../state.dart';
 import 'atomic_screen.dart';
 import '../ui/theme.dart';
@@ -47,12 +47,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } finally {
       if (mounted) setState(() => _working = false);
     }
-  }
-
-  Future<void> _openWizard() async {
-    await Navigator.of(context).push<bool>(
-        MaterialPageRoute(builder: (_) => CameraWizard(state: widget.state)));
-    if (mounted) setState(() {});
   }
 
   @override
@@ -231,22 +225,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 24),
         Text('Camera', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        if (s.hasCamera)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.videocam_outlined),
-            title: Text(s.cameraEntity!),
-            subtitle: Text(s.cryEntity == null
-                ? 'Via Home Assistant'
-                : 'Via Home Assistant, met huildetectie'),
-            trailing: TextButton(onPressed: _openWizard, child: const Text('Opnieuw koppelen')),
-          )
-        else
-          FilledButton.tonalIcon(
-            onPressed: _openWizard,
-            icon: const Icon(Icons.videocam_outlined),
-            label: const Text('Camera koppelen'),
-          ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.videocam_outlined),
+          title: Text(widget.state.cameras.isEmpty
+              ? 'Nog geen camera'
+              : widget.state.cameras.map((c) => c.name).join(', ')),
+          subtitle: Text(widget.state.settings.haLink == null
+              ? 'Gedeeld met het gezin'
+              : 'Gedeeld met het gezin. Home Assistant op dit toestel gekoppeld.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => CameraOverview(state: widget.state))),
+        ),
         const SizedBox(height: 24),
         FilledButton(onPressed: _save, child: const Text('Opslaan')),
       ]),

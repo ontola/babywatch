@@ -48,6 +48,21 @@ class ConfigStore private constructor(context: Context) {
         get() = prefs.getLong("birthMs", -1).takeIf { it >= 0 }
         set(v) = prefs.edit().putLong("birthMs", v ?: -1).apply()
 
+    /** JPEG van de hoofdcamera: Reolink direct (met gastaccount) of via HA. */
+    var snapUrl: String?
+        get() = prefs.getString("snapUrl", null)?.takeIf { it.isNotEmpty() }
+        set(v) = prefs.edit().putString("snapUrl", v).apply()
+
+    /** Authorization-header voor [snapUrl], alleen bij HA. */
+    var snapAuth: String?
+        get() = prefs.getString("snapAuth", null)?.takeIf { it.isNotEmpty() }
+        set(v) = prefs.edit().putString("snapAuth", v).apply()
+
+    /** Direct live-adres (RTSP van de Reolink); leeg bij een HA-camera. */
+    var liveUrl: String?
+        get() = prefs.getString("liveUrl", null)?.takeIf { it.isNotEmpty() }
+        set(v) = prefs.edit().putString("liveUrl", v).apply()
+
     var haUrl: String?
         get() = prefs.getString("haUrl", null)
         set(v) = prefs.edit().putString("haUrl", v).apply()
@@ -71,8 +86,11 @@ class ConfigStore private constructor(context: Context) {
             ?.takeIf { it.size == 4 }?.toFloatArray() ?: floatArrayOf(0f, 0f, 1f, 1f)
         set(v) = prefs.edit().putString("crop", v.joinToString(",")).apply()
 
+    val hasHa: Boolean
+        get() = !haUrl.isNullOrEmpty() && !haToken.isNullOrEmpty()
+
     val hasCamera: Boolean
-        get() = !haUrl.isNullOrEmpty() && !haToken.isNullOrEmpty() && !cameraEntity.isNullOrEmpty()
+        get() = !snapUrl.isNullOrEmpty()
 
     val isSetUp: Boolean get() = !configJson.isNullOrEmpty() && !secret.isNullOrEmpty()
 }

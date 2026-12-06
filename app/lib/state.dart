@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'atomic/family_store.dart';
-import 'camera/ha_connect.dart';
+import 'camera/cameras.dart';
 import 'home_widget.dart';
 import 'settings/settings.dart';
 import 'settings/wear_sync.dart';
@@ -38,20 +38,149 @@ class BabyState extends ChangeNotifier {
 
   WatchStatus watch = const WatchStatus([], []);
 
-  /// Huilt de baby volgens de Reolink-huildetectie? `null`: onbekend of geen sensor.
+  /// Huilt de baby volgens de huildetectie? `null`: onbekend of geen sensor.
   bool? crying;
 
-  /// Na het koppelen van een (andere) camera.
-  void cameraChanged() {
+  // ── Camera's ──
+
+  /// De camera's van het gezin (zonder gezin: van dit toestel).
+  List<CameraSpec> cameras = const [];
+
+  /// De camera op het hoofdscherm en de watchface: de laatst gekozen.
+  CameraSpec? get mainCamera {
+    CameraSpec? best;
+    for (final c in cameras) {
+      if (best == null || c.mainAt > best.mainAt) best = c;
+    }
+    return best;
+  }
+
+  /// De hoofdcamera zoals dit toestel hem bereikt, of `null`.
+  CameraSource? get mainSource {
+    final c = mainCamera;
+    return c == null ? null : sourceFor(c, settings.haLink);
+  }
+
+  CameraSource? sourceOf(CameraSpec c) => sourceFor(c, settings.haLink);
+
+  static const _cameraPage = "camera's";
+  String _camerasSig = '';
+
+  /// Leest de camera's opnieuw; bij een wijziging gaan ze naar de
+  /// telefoondienst en het horloge.
+  Future<void> loadCameras({bool push = false}) async {
+    final f = family;
+    final drive = _model?.drive();
+    var list = <CameraSpec>[];
+    if (f != null && drive != null) {
+      try {
+        final byKey = <String, CameraSpec>{};
+        for (final e in await f.node.log.recent(drive, limit: 100)) {
+          final c = CameraSpec.fromFields(e);
+          if (c != null) byKey[c.key] = c;
+        }
+        list = byKey.values.toList();
+      } catch (_) {
+        return;
+      }
+    } else {
+      list = _localCameras();
+    }
+    if (list.isEmpty && settings.hasLegacyCamera) {
+      // De HA-camera van vóór het overzicht wordt een camera van het gezin.
+      final legacy = CameraSpec(
+        name: settings.cameraEntity!.replaceFirst('camera.', '').replaceAll('_', ' '),
+        kind: CameraKind.homeAssistant,
+        entity: settings.cameraEntity,
+        cryEntity: settings.cryEntity ?? _guessCry(settings.cameraEntity!),
+        crop: settings.crop,
+      );
+      await saveCamera(legacy);
+      settings.cameraEntity = null;
+      await settings.save();
+      return;
+    }
+    final sig = '${list.map((c) => c.toFields().toString()).join('|')}|${settings.haLink?.url}';
+    if (sig == _camerasSig && !push) return;
+    _camerasSig = sig;
+    cameras = list;
     crying = null;
-    unawaited(checkCrying());
+    unawaited(checkCrying().catchError((_) {}));
+    unawaited(sendToWatch().catchError((_) => false));
     notifyListeners();
   }
 
+  /// `camera.kinderkamer_fluent` -> `binary_sensor.kinderkamer_baby_crying`,
+  /// zoals de Reolink-integratie ze noemt.
+  static String _guessCry(String camera) {
+    final prefix = camera
+        .replaceFirst('camera.', '')
+        .replaceFirst(RegExp(r'_(fluent|clear|snapshots_fluent|snapshots_clear|sub|main|ext)$'), '');
+    return 'binary_sensor.${prefix}_baby_crying';
+  }
+
+  List<CameraSpec> _localCameras() {
+    final raw = settings.localCamerasJson;
+    if (raw == null) return [];
+    try {
+      return [
+        for (final e in jsonDecode(raw) as List<dynamic>)
+          ?CameraSpec.fromFields((e as Map<String, dynamic>).cast<String, Object?>())
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _saveLocal(List<CameraSpec> list) async {
+    settings.localCamerasJson = jsonEncode([
+      for (final c in list) {...c.toFields(), 'id': 'local#${c.key}'}
+    ]);
+    await settings.save();
+  }
+
+  /// Voegt een camera toe of werkt hem bij (op sleutel: dezelfde camera
+  /// twee keer toevoegen geeft één camera). De eerste wordt hoofdcamera.
+  Future<void> saveCamera(CameraSpec spec) async {
+    final same = cameras.where((c) => c.key == spec.key).firstOrNull;
+    if (cameras.isEmpty && spec.mainAt == 0) spec = spec.copyWith(mainAt: nowMs());
+    final f = family;
+    final drive = _model?.drive();
+    if (f != null && drive != null) {
+      final id = spec.id ?? same?.id;
+      if (id != null) {
+        await f.node.log.put(id, spec.toFields());
+      } else {
+        await f.node.log.append(drive, spec.toFields(), page: _cameraPage, key: spec.key);
+      }
+    } else {
+      await _saveLocal([
+        for (final c in cameras)
+          if (c.key != spec.key) c,
+        spec,
+      ]);
+    }
+    await loadCameras(push: true);
+  }
+
+  Future<void> removeCamera(CameraSpec spec) async {
+    final f = family;
+    final id = spec.id;
+    if (f != null && id != null && !id.startsWith('local#')) {
+      await f.node.log.remove(id);
+    } else {
+      await _saveLocal([for (final c in cameras) if (c.key != spec.key) c]);
+    }
+    await loadCameras(push: true);
+  }
+
+  Future<void> makeMain(CameraSpec spec) => saveCamera(spec.copyWith(mainAt: nowMs()));
+
+  /// Home Assistant op dit toestel gekoppeld of losgekoppeld.
+  Future<void> haChanged() => loadCameras(push: true);
+
   Future<void> checkCrying() async {
-    final s = settings;
-    if (!s.hasCamera || s.cryEntity == null) return;
-    final now = await isCrying(s.haUrl!, s.haToken!, s.cryEntity!);
+    final now = await mainSource?.crying();
     if (now != crying) {
       crying = now;
       notifyListeners();
@@ -83,8 +212,7 @@ class BabyState extends ChangeNotifier {
       return;
     }
     unawaited(checkWatch().catchError((_) {}));
-    unawaited(checkCrying().catchError((_) {}));
-    unawaited(WearSync.camera(settings).catchError((_) {}));
+    unawaited(loadCameras(push: true).catchError((_) {}));
     _tick ??= Timer.periodic(const Duration(seconds: 20), (_) {
       _redraw();
       checkCrying().catchError((_) {});
@@ -281,13 +409,14 @@ class BabyState extends ChangeNotifier {
 
   /// Het horloge krijgt dezelfde agent en synct met deze telefoon.
   Future<bool> sendToWatch() async {
-    unawaited(WearSync.camera(settings).catchError((_) {}));
+    final cam = mainSource;
+    unawaited(WearSync.camera(settings, cam).catchError((_) {}));
     final id = nodeId;
     final cfg = settings.atomicConfigJson;
     if (id == null || cfg == null) return false;
     final watchConfig = jsonDecode(cfg) as Map<String, dynamic>;
     watchConfig['peers'] = [id];
-    final ok = await WearSync.send(settings, jsonEncode(watchConfig));
+    final ok = await WearSync.send(settings, jsonEncode(watchConfig), cam);
     if (ok && watch.installed.isNotEmpty) {
       settings.linkedWatch = watch.installed.first;
       await settings.save();
@@ -382,6 +511,7 @@ class BabyState extends ChangeNotifier {
                 .recentEntries(subject)
                 .timeout(const Duration(seconds: 10)));
         unawaited(loadBaby());
+        unawaited(loadCameras().catchError((_) {}));
         error = null;
       } catch (e) {
         error = '$e';

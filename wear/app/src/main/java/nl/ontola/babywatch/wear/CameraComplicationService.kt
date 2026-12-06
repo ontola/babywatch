@@ -21,8 +21,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Achtergrond van watchface C: een recente snapshot van de babycamera via
- * Home Assistant, ingezoomd op de uitsnede die op de telefoon is ingesteld.
+ * Achtergrond van watchface C: een recente snapshot van de babycamera
+ * (rechtstreeks van de Reolink, of via Home Assistant), ingezoomd op de uitsnede die op de telefoon is ingesteld.
  * Ververst elke 5 minuten (het minimum voor complicaties), en vaker als de
  * telefoon bij beweging of huilen beelden pusht. Een tik opent live beeld.
  * Meldt de huildetectie van de Reolink dat de baby huilt, dan krijgt het
@@ -88,16 +88,15 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
             val store = ConfigStore.of(context)
             if (!store.hasCamera) return null
             return runCatching { fetch(store) }
-                .onFailure { android.util.Log.w(TAG, "snapshot mislukt via ${store.haUrl}", it) }
+                .onFailure { android.util.Log.w(TAG, "snapshot mislukt", it) }
                 .getOrNull()
         }
 
         private fun fetch(store: ConfigStore): Bitmap? {
-            val url = URL("${store.haUrl!!.trimEnd('/')}/api/camera_proxy/${store.cameraEntity}")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
+            val conn = (URL(store.snapUrl!!).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5_000
                 readTimeout = 8_000
-                setRequestProperty("Authorization", "Bearer ${store.haToken}")
+                store.snapAuth?.let { setRequestProperty("Authorization", it) }
             }
             try {
                 if (conn.responseCode != 200) return null
@@ -111,6 +110,7 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
 
         private fun isCrying(store: ConfigStore): Boolean {
             val entity = store.cryEntity ?: return false
+            if (!store.hasHa) return false
             val conn = (URL("${store.haUrl!!.trimEnd('/')}/api/states/$entity").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 3_000
                 readTimeout = 3_000

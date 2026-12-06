@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../camera/cameras.dart';
 import '../camera/crop.dart';
 
 /// Instellingen per toestel. Geheimen (Atomic-agent, Home Assistant-token)
@@ -22,7 +23,12 @@ class Settings {
     this.cryEntity,
     this.crop = CropRect.full,
     this.browsing = false,
+    this.localCamerasJson,
   });
+
+  /// Camera's zonder gezin (rondkijken): alleen op dit toestel. In een gezin
+  /// staan ze in het log van de drive.
+  String? localCamerasJson;
 
   /// Gekozen voor "eerst rondkijken": voorbeelddata in plaats van het welkomscherm.
   bool browsing;
@@ -43,23 +49,24 @@ class Settings {
   String? pendingInvite;
   String? pendingName;
 
-  /// Bijvoorbeeld `http://homeassistant.local:8123`.
+  /// Home Assistant op dit toestel, bijvoorbeeld `http://homeassistant.local:8123`.
+  /// Nooit gedeeld in het gezin.
   String? haUrl;
   String? haToken;
 
-  /// Bijvoorbeeld `camera.kinderkamer_fluent`.
-  String? cameraEntity;
+  HaLink? get haLink => (haUrl ?? '').isNotEmpty && (haToken ?? '').isNotEmpty
+      ? HaLink(haUrl!, haToken!)
+      : null;
 
-  /// Huilsensor van dezelfde Reolink, bijvoorbeeld `binary_sensor.kinderkamer_baby_crying`.
+  /// De camera van vóór het camera-overzicht (één HA-camera per toestel).
+  /// Wordt bij het openen één keer omgezet naar een camera in het gezin.
+  String? cameraEntity;
   String? cryEntity;
   CropRect crop;
 
   bool get hasAtomic =>
       (atomicConfigJson ?? '').isNotEmpty && (agentSecret ?? '').isNotEmpty;
-  bool get hasCamera =>
-      (haUrl ?? '').isNotEmpty &&
-      (haToken ?? '').isNotEmpty &&
-      (cameraEntity ?? '').isNotEmpty;
+  bool get hasLegacyCamera => haLink != null && (cameraEntity ?? '').isNotEmpty;
 
   static const _secure = FlutterSecureStorage();
 
@@ -79,6 +86,7 @@ class Settings {
       cameraEntity: prefs.getString('cameraEntity'),
       cryEntity: prefs.getString('cryEntity'),
       browsing: prefs.getBool('browsing') ?? false,
+      localCamerasJson: prefs.getString('localCameras'),
       crop: cropJson == null
           ? CropRect.full
           : CropRect.fromJson(jsonDecode(cropJson) as Map<String, dynamic>),
@@ -98,6 +106,7 @@ class Settings {
     await put('cameraEntity', cameraEntity);
     await put('cryEntity', cryEntity);
     await put('crop', jsonEncode(crop.toJson()));
+    await put('localCameras', localCamerasJson);
     await prefs.setBool('browsing', browsing);
     if (birthMs == null) {
       await prefs.remove('birthMs');

@@ -4,9 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
 import '../ui/day_strip.dart';
-import 'ha_connect.dart';
 
-/// Haalt uit de geschiedenis van de huilsensor in Home Assistant hoeveel de
+/// Haalt uit de geschiedenis van de huilsensor (via Home Assistant) hoeveel de
 /// baby de afgelopen 12 uur huilde, per kwartier: hoe langer het huilen, hoe
 /// voller de stip. [builder] krijgt null zolang er (nog) niets is.
 class CryHistory extends StatefulWidget {
@@ -23,17 +22,6 @@ class _CryHistoryState extends State<CryHistory> {
   List<(int, int)>? _periods;
   Timer? _timer;
 
-  String? get _entity {
-    final s = widget.state.settings;
-    if (s.cryEntity != null && s.cryEntity!.isNotEmpty) return s.cryEntity;
-    final cam = s.cameraEntity;
-    if (cam == null) return null;
-    final prefix = cam
-        .replaceFirst('camera.', '')
-        .replaceFirst(RegExp(r'_(fluent|clear|snapshots_fluent|snapshots_clear|sub|main|ext)$'), '');
-    return 'binary_sensor.${prefix}_baby_crying';
-  }
-
   @override
   void initState() {
     super.initState();
@@ -48,17 +36,16 @@ class _CryHistoryState extends State<CryHistory> {
   }
 
   Future<void> _load() async {
-    final s = widget.state.settings;
-    final e = _entity;
-    if (!s.hasCamera || e == null) return;
+    final cam = widget.state.mainSource;
+    if (cam == null) return;
     final from = DateTime.now().millisecondsSinceEpoch - TrackCard.slots * TrackCard.slotMs;
-    final p = await onPeriods(s.haUrl!, s.haToken!, e, from);
+    final p = await cam.cryPeriods(from);
     if (p != null && mounted) setState(() => _periods = p);
   }
 
   CryRow? _row() {
     final periods = _periods;
-    if (periods == null || !widget.state.settings.hasCamera) return null;
+    if (periods == null || widget.state.mainSource == null) return null;
     final now = DateTime.now().millisecondsSinceEpoch;
     const slots = TrackCard.slots;
     const slotMs = TrackCard.slotMs;

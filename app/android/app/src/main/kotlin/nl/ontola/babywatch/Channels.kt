@@ -29,6 +29,9 @@ object Channels {
                         dataMap.putString("config", call.argument<String>("config") ?: "")
                         dataMap.putString("secret", call.argument<String>("secret") ?: "")
                         dataMap.putLong("birthMs", call.argument<Number>("birthMs")?.toLong() ?: -1L)
+                        dataMap.putString("snapUrl", call.argument<String>("snapUrl") ?: "")
+                        dataMap.putString("snapAuth", call.argument<String>("snapAuth") ?: "")
+                        dataMap.putString("liveUrl", call.argument<String>("liveUrl") ?: "")
                         dataMap.putString("haUrl", call.argument<String>("haUrl") ?: "")
                         dataMap.putString("haToken", call.argument<String>("haToken") ?: "")
                         dataMap.putString("cameraEntity", call.argument<String>("cameraEntity") ?: "")
@@ -60,6 +63,8 @@ object Channels {
                 "cameraConfig" -> {
                     CameraEvents.configure(
                         ctx,
+                        call.argument<String>("snapUrl"),
+                        call.argument<String>("snapAuth"),
                         call.argument<String>("haUrl"),
                         call.argument<String>("haToken"),
                         call.argument<String>("cameraEntity"),

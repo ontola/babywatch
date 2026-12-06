@@ -4,13 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import 'crop.dart';
-import 'ha_camera.dart';
+import 'cameras.dart';
 
 /// Geluid aan of uit, voor alle live beelden in de app tegelijk. Standaard
 /// uit: de app gaat open zonder dat er ineens geluid uit de babykamer komt.
 final liveMuted = ValueNotifier<bool>(true);
 
-/// Live beeld en geluid van de camera (HLS via Home Assistant). Streamt
+/// Live beeld en geluid van de camera (HLS via Home Assistant, of RTSP
+/// rechtstreeks van een Reolink). Streamt
 /// alleen zolang [active] waar is en de app op de voorgrond staat. Tot het
 /// eerste beeld binnen is, of als het niet lukt, toont hij [placeholder].
 class LiveVideo extends StatefulWidget {
@@ -24,7 +25,7 @@ class LiveVideo extends StatefulWidget {
     this.onAspect,
   });
 
-  final HaCamera camera;
+  final CameraSource camera;
 
   /// Welk deel van het beeld te tonen, gegeven de beeldverhouding.
   final CropRect Function(double aspect) crop;
@@ -55,7 +56,7 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(LiveVideo old) {
     super.didUpdateWidget(old);
-    if (old.camera.entity != widget.camera.entity || old.camera.baseUrl != widget.camera.baseUrl) {
+    if (old.camera.key != widget.camera.key) {
       _stop();
     }
     _sync();
@@ -80,9 +81,9 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
   Future<void> _start() async {
     final gen = ++_generation;
     try {
-      final uri = await widget.camera.liveUri();
+      final (uri, format) = await widget.camera.live();
       if (gen != _generation || !_shouldRun) return;
-      final v = VideoPlayerController.networkUrl(uri, formatHint: VideoFormat.hls);
+      final v = VideoPlayerController.networkUrl(uri, formatHint: format);
       _video = v;
       v.addListener(_onVideo);
       await v.initialize();

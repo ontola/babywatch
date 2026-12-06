@@ -7,8 +7,9 @@ import '../state.dart';
 import '../ui/theme.dart';
 import 'camera_screen.dart';
 import 'camera_wizard.dart';
+import 'cameras.dart';
+import 'camera_overview.dart';
 import 'crop.dart';
-import 'ha_camera.dart';
 import 'live_video.dart';
 
 /// Live camerabeeld bovenaan het hoofdscherm, ingezoomd op het bedje, met een
@@ -25,7 +26,7 @@ class CameraCard extends StatefulWidget {
 }
 
 class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
-  HaCamera? _camera;
+  CameraSource? _camera;
   String? _cameraKey;
   Uint8List? _frame;
   double _aspect = 16 / 9;
@@ -57,15 +58,13 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
   /// Start of stopt het verversen, en maakt de camera opnieuw als de
   /// instellingen veranderd zijn.
   void _sync() {
-    final s = widget.state.settings;
-    final key = s.hasCamera ? '${s.haUrl}|${s.cameraEntity}|${s.haToken.hashCode}' : null;
+    final cam = widget.state.mainSource;
+    final key = cam?.key;
     if (key != _cameraKey) {
       _cameraKey = key;
       _frame = null;
       _error = null;
-      _camera = key == null
-          ? null
-          : HaCamera(baseUrl: s.haUrl!, token: s.haToken!, entity: s.cameraEntity!);
+      _camera = cam;
     }
     final run = _camera != null && _visible && !_covered && !_live;
     if (run && _timer == null) {
@@ -107,6 +106,20 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final main = widget.state.mainCamera;
+    if (_camera == null && main != null) {
+      // Een HA-camera van het gezin, maar dit toestel heeft nog geen HA.
+      return Card(
+        margin: const EdgeInsets.only(bottom: 16),
+        child: ListTile(
+          leading: const Icon(Icons.home_outlined),
+          title: Text(main.name),
+          subtitle: const Text('Koppel Home Assistant op dit toestel om mee te kijken'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _open(CameraWizard(state: widget.state, haOnly: true)),
+        ),
+      );
+    }
     if (_camera == null) {
       return Card(
         margin: const EdgeInsets.only(bottom: 16),
@@ -121,7 +134,8 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
     }
     final crying = widget.state.crying == true;
     // Ingezoomd op het bedje: dezelfde vierkante uitsnede als op het horloge.
-    final crop = widget.state.settings.crop.squareIn(_aspect);
+    final cropRect = _camera!.spec.crop;
+    final crop = cropRect.squareIn(_aspect);
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 300),
@@ -130,14 +144,15 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
           margin: const EdgeInsets.only(bottom: 16),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: InkWell(
-            onTap: () => _open(CameraScreen(state: widget.state)),
+            onTap: () => _open(CameraScreen(state: widget.state, camera: _camera!.spec)),
+            onLongPress: () => _open(CameraOverview(state: widget.state)),
             child: AspectRatio(
               aspectRatio: 1,
               child: Stack(fit: StackFit.expand, children: [
                 LiveVideo(
                   camera: _camera!,
                   active: _visible && !_covered,
-                  crop: (aspect) => widget.state.settings.crop.squareIn(aspect),
+                  crop: (aspect) => cropRect.squareIn(aspect),
                   onPlaying: (live) => setState(() {
                     _live = live;
                     _sync();
@@ -164,6 +179,17 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
                   ),
                 ),
                 const Positioned(right: 8, bottom: 8, child: MuteButton()),
+                Positioned(
+                  right: 4,
+                  top: 4,
+                  child: IconButton(
+                    tooltip: "Alle camera's",
+                    color: Colors.white,
+                    style: IconButton.styleFrom(backgroundColor: Colors.black38),
+                    icon: const Icon(Icons.grid_view, size: 18),
+                    onPressed: () => _open(CameraOverview(state: widget.state)),
+                  ),
+                ),
               ]),
             ),
           ),

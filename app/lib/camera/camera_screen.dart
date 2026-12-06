@@ -2,32 +2,29 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../settings/settings.dart';
 import '../state.dart';
 import '../ui/theme.dart';
 import 'auto_crop.dart';
+import 'camera_overview.dart';
+import 'cameras.dart';
 import 'crop.dart';
-import 'ha_camera.dart';
 import 'live_video.dart';
 
 /// Groot live beeld met geluid. Standaard het hele camerabeeld; met
 /// "Ingezoomd" alleen het bedje, zoals op het horloge.
 class CameraScreen extends StatefulWidget {
-  const CameraScreen({super.key, required this.state});
+  const CameraScreen({super.key, required this.state, required this.camera});
 
   final BabyState state;
-  Settings get settings => state.settings;
+  final CameraSpec camera;
 
   @override
   State<CameraScreen> createState() => _CameraScreenState();
 }
 
 class _CameraScreenState extends State<CameraScreen> {
-  late final HaCamera _camera = HaCamera(
-    baseUrl: widget.settings.haUrl!,
-    token: widget.settings.haToken!,
-    entity: widget.settings.cameraEntity!,
-  );
+  late CameraSpec _spec = widget.camera;
+  late final CameraSource _camera = widget.state.sourceOf(widget.camera)!;
   Uint8List? _frame;
   String? _error;
   bool _zoomed = false;
@@ -51,28 +48,31 @@ class _CameraScreenState extends State<CameraScreen> {
     }
   }
 
-  CropRect _crop(double aspect) => _zoomed ? widget.settings.crop.squareIn(aspect) : CropRect.full;
+  CropRect _crop(double aspect) => _zoomed ? _spec.crop.squareIn(aspect) : CropRect.full;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Camera'),
+        title: Text(_spec.name),
         actions: [
+          IconButton(
+            tooltip: "Alle camera's",
+            icon: const Icon(Icons.grid_view),
+            onPressed: () => Navigator.of(context).pushReplacement(
+                MaterialPageRoute(builder: (_) => CameraOverview(state: widget.state))),
+          ),
           IconButton(
             tooltip: 'Uitsnede aanpassen',
             icon: const Icon(Icons.crop),
             onPressed: () async {
               final result = await Navigator.of(context).push<CropRect>(
                 MaterialPageRoute(
-                    builder: (_) => CropEditor(
-                        camera: _camera, initial: widget.settings.crop)),
+                    builder: (_) => CropEditor(camera: _camera, initial: _spec.crop)),
               );
               if (result != null) {
-                widget.settings.crop = result;
-                await widget.settings.save();
-                await widget.state.sendToWatch();
-                setState(() {});
+                setState(() => _spec = _spec.copyWith(crop: result));
+                await widget.state.saveCamera(_spec);
               }
             },
           ),
@@ -120,7 +120,7 @@ class _CameraScreenState extends State<CameraScreen> {
 class CropEditor extends StatefulWidget {
   const CropEditor({super.key, required this.camera, required this.initial});
 
-  final HaCamera camera;
+  final CameraSource camera;
   final CropRect initial;
 
   @override

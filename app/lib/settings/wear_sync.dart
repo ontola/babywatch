@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../camera/cameras.dart';
 import 'settings.dart';
 
 /// Stuurt de koppeling naar het Galaxy Watch-horloge via de Wear Data Layer.
@@ -11,7 +12,7 @@ class WearSync {
 
   /// `watchConfig` is de gezinsconfig met het node-ID van deze telefoon als
   /// peer: het horloge heeft een eigen lokale store en synct daarmee.
-  static Future<bool> send(Settings s, String watchConfig) async {
+  static Future<bool> send(Settings s, String watchConfig, CameraSource? cam) async {
     if (!Platform.isAndroid || !s.hasAtomic) return false;
     try {
       return await _channel.invokeMethod<bool>('sendConfig', {
@@ -19,11 +20,7 @@ class WearSync {
             'secret': s.agentSecret,
             'birthMs': s.birthMs,
             // Voor de camera-achtergrond van de watchface (ontwerp C).
-            'haUrl': await _resolveLocal(s.haUrl),
-            'haToken': s.haToken,
-            'cameraEntity': s.cameraEntity,
-            'cryEntity': s.cryEntity,
-            'crop': [s.crop.x, s.crop.y, s.crop.width, s.crop.height],
+            ...await _cameraArgs(s, cam),
           }) ??
           false;
     } on PlatformException {
@@ -31,18 +28,30 @@ class WearSync {
     }
   }
 
+  /// De hoofdcamera voor de telefoondienst en het horloge: een JPEG-adres,
+  /// een direct live-adres (Reolink) en, als dit toestel Home Assistant
+  /// heeft, HA voor huilen en voor live beeld van een HA-camera.
+  static Future<Map<String, Object?>> _cameraArgs(Settings s, CameraSource? cam) async {
+    final ha = s.haLink;
+    final crop = cam?.spec.crop;
+    return {
+      'snapUrl': cam == null ? null : await _resolveLocal(cam.snapUrl),
+      'snapAuth': cam?.snapAuth,
+      'liveUrl': cam?.liveUrl,
+      'haUrl': ha == null ? null : await _resolveLocal(ha.url),
+      'haToken': ha?.token,
+      'cameraEntity': cam?.spec.kind == CameraKind.homeAssistant ? cam?.spec.entity : null,
+      'cryEntity': cam?.spec.cryEntity,
+      'crop': crop == null ? [0, 0, 1, 1] : [crop.x, crop.y, crop.width, crop.height],
+    };
+  }
+
   /// Camera-instellingen voor de telefoon zelf: die luistert naar beweging
   /// en huilen en stuurt dan vaker een beeld naar het horloge.
-  static Future<void> camera(Settings s) async {
+  static Future<void> camera(Settings s, CameraSource? cam) async {
     if (!Platform.isAndroid) return;
     try {
-      await _channel.invokeMethod<bool>('cameraConfig', {
-        'haUrl': s.hasCamera ? await _resolveLocal(s.haUrl) : null,
-        'haToken': s.haToken,
-        'cameraEntity': s.hasCamera ? s.cameraEntity : null,
-        'cryEntity': s.cryEntity,
-        'crop': [s.crop.x, s.crop.y, s.crop.width, s.crop.height],
-      });
+      await _channel.invokeMethod<bool>('cameraConfig', await _cameraArgs(s, cam));
     } on PlatformException {
       // Dan alleen de gewone verversing elke 5 minuten.
     } on MissingPluginException {

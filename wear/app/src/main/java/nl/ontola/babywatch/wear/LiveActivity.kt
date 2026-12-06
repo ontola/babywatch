@@ -24,8 +24,8 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Live beeld en geluid van de babycamera, via de HLS-stream van Home
- * Assistant (werkt met de Reolink-integratie en met go2rtc). Ingezoomd op
+ * Live beeld en geluid van de babycamera: RTSP rechtstreeks van de Reolink,
+ * of de HLS-stream van Home Assistant. Ingezoomd op
  * dezelfde uitsnede als de watchface. Streamt alleen zolang dit scherm open
  * is; daarna gaat de watchface weer terug naar losse beelden.
  */
@@ -56,11 +56,12 @@ class LiveActivity : Activity() {
     override fun onStart() {
         super.onStart()
         val store = ConfigStore.of(this)
-        if (!store.hasCamera) {
-            status.text = "Geen camera ingesteld"
-            return
+        val live = store.liveUrl
+        when {
+            live != null -> play(live, store.crop)
+            store.hasHa && !store.cameraEntity.isNullOrEmpty() -> requestStream(store)
+            else -> status.text = "Geen camera ingesteld"
         }
-        requestStream(store)
     }
 
     override fun onStop() {
@@ -112,7 +113,7 @@ class LiveActivity : Activity() {
 
     private fun play(url: String, crop: FloatArray) {
         if (isFinishing) return
-        Log.i(TAG, "live: $url")
+        Log.i(TAG, "live: ${url.replace(Regex("//[^@/]*@"), "//")}")
         val p = ExoPlayer.Builder(this).build()
         player = p
         p.setVideoTextureView(video)

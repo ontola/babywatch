@@ -100,5 +100,7 @@ dependencies {
     // Live beeld en geluid van de babycamera (HLS van Home Assistant).
     implementation("androidx.media3:media3-exoplayer:1.11.0")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.0")
+    // Live beeld rechtstreeks van de Reolink.
+    implementation("androidx.media3:media3-exoplayer-rtsp:1.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

@@ -5,32 +5,48 @@ import 'package:material_ui/material_ui.dart';
 import '../state.dart';
 import '../ui/theme.dart';
 import 'camera_screen.dart';
+import 'cameras.dart';
 import 'crop.dart';
 import 'ha_camera.dart';
 import 'ha_connect.dart';
+import 'reolink.dart';
 
-/// Camera koppelen in vier stappen, zonder iets over te typen:
-/// Home Assistant zoeken, inloggen in HA's eigen scherm, camera kiezen op
-/// beeld, en de uitsnede op het bedje bevestigen.
+/// Camera toevoegen. Zoekt tegelijk naar Reolink-camera's en Home Assistant
+/// op het thuisnetwerk.
+///
+/// - Reolink: één keer het beheerderswachtwoord van de camera; Babywatch
+///   maakt daarmee een gastaccount dat alleen kan kijken en bewaart alleen
+///   dat, in het gezin. Andere toestellen van het gezin kijken dan meteen mee.
+/// - Home Assistant: inloggen op HA's eigen scherm, camera kiezen op beeld.
+///   Het HA-token blijft op dit toestel.
+///
+/// Met [haOnly] koppelt hij alleen Home Assistant op dit toestel, voor een
+/// HA-camera die het gezin al heeft.
 class CameraWizard extends StatefulWidget {
-  const CameraWizard({super.key, required this.state});
+  const CameraWizard({super.key, required this.state, this.haOnly = false});
   final BabyState state;
+  final bool haOnly;
 
   @override
   State<CameraWizard> createState() => _CameraWizardState();
 }
 
-enum _Step { search, login, pick }
+enum _Step { search, reolinkLogin, haLogin, pick }
 
 class _CameraWizardState extends State<CameraWizard> {
   _Step _step = _Step.search;
-  List<HaInstance>? _found;
+  List<HaInstance>? _foundHa;
+  List<ReolinkDevice>? _foundReolink;
   final _manual = TextEditingController();
+  final _adminUser = TextEditingController(text: 'admin');
+  final _adminPassword = TextEditingController();
+  ReolinkDevice? _reolink;
   String? _base;
   String? _token;
   List<HaCameraEntity>? _cameras;
   String? _error;
   bool _busy = false;
+  bool _showPassword = false;
 
   @override
   void initState() {
@@ -38,13 +54,31 @@ class _CameraWizardState extends State<CameraWizard> {
     _search();
   }
 
+  @override
+  void dispose() {
+    _manual.dispose();
+    _adminUser.dispose();
+    _adminPassword.dispose();
+    super.dispose();
+  }
+
   Future<void> _search() async {
     setState(() {
-      _found = null;
+      _foundHa = null;
+      _foundReolink = widget.haOnly ? const [] : null;
       _error = null;
     });
-    final found = await discoverHomeAssistant();
-    if (mounted) setState(() => _found = found);
+    await Future.wait([
+      discoverHomeAssistant().then((f) {
+        if (mounted) setState(() => _foundHa = f);
+      }),
+      if (!widget.haOnly)
+        discoverReolink().then((f) {
+          // Al gekoppelde camera's niet nog eens aanbieden.
+          final known = {for (final c in widget.state.cameras) c.host};
+          if (mounted) setState(() => _foundReolink = [for (final d in f) if (!known.contains(d.host)) d]);
+        }),
+    ]);
   }
 
   Future<void> _guard(Future<void> Function() job) async {
@@ -61,18 +95,83 @@ class _CameraWizardState extends State<CameraWizard> {
     }
   }
 
+  /// Een adres intypen: Reolink of Home Assistant, wat er ook zit.
   Future<void> _useManual() => _guard(() async {
-        final base = await checkAddress(_manual.text);
-        if (base == null) throw HaConnectException('Geen Home Assistant gevonden op dat adres.');
-        await _login(base);
+        final input = _manual.text.trim();
+        final host = input.replaceFirst(RegExp(r'^https?://'), '').replaceAll(RegExp(r'/.*$'), '');
+        if (!widget.haOnly && host.isNotEmpty && await isReolink(host)) {
+          _openReolink(ReolinkDevice(host));
+          return;
+        }
+        final base = await checkAddress(input);
+        if (base == null) {
+          throw HaConnectException(widget.haOnly
+              ? 'Geen Home Assistant gevonden op dat adres.'
+              : 'Geen Reolink of Home Assistant gevonden op dat adres.');
+        }
+        await _loginHa(base);
       });
 
-  Future<void> _login(String base) async {
+  void _openReolink(ReolinkDevice d) => setState(() {
+        _reolink = d;
+        _step = _Step.reolinkLogin;
+        _error = null;
+      });
+
+  Future<void> _connectReolink() => _guard(() async {
+        final d = _reolink!;
+        final guest = await createReolinkGuest(d.host, _adminUser.text.trim(), _adminPassword.text);
+        _adminPassword.clear();
+        // Huilen gaat (voorlopig) via Home Assistant, als dit toestel dat heeft.
+        final cry = await _cryFromHa(guest.name);
+        await _finish(CameraSpec(
+          name: guest.name,
+          kind: CameraKind.reolink,
+          host: guest.host,
+          user: guest.user,
+          password: guest.password,
+          rtspPort: guest.rtspPort,
+          rtspMain: guest.rtspMain,
+          rtspSub: guest.rtspSub,
+          cryEntity: cry,
+        ));
+      });
+
+  /// De huilsensor in HA die bij deze camera hoort, op naam.
+  Future<String?> _cryFromHa(String name) async {
+    final ha = widget.state.settings.haLink;
+    if (ha == null) return null;
+    try {
+      final cams = await listCameras(ha.url, ha.token);
+      final withCry = [for (final c in cams) if (c.cryEntity != null) c];
+      final wanted = name.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+      for (final c in withCry) {
+        final n = c.name.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+        if (n.contains(wanted) || wanted.contains(n)) return c.cryEntity;
+      }
+      final sensors = {for (final c in withCry) c.cryEntity};
+      return sensors.length == 1 ? sensors.first : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loginHa(String base) async {
     setState(() {
       _base = base;
-      _step = _Step.login;
+      _step = _Step.haLogin;
     });
     final token = await loginToHomeAssistant(base);
+    // HA hoort bij dit toestel: bewaren, nooit in het gezin.
+    final s = widget.state.settings
+      ..haUrl = base
+      ..haToken = token;
+    await s.save();
+    await widget.state.haChanged();
+    if (widget.haOnly) {
+      if (mounted) Navigator.of(context).pop(true);
+      return;
+    }
     final cameras = await listCameras(base, token);
     if (cameras.isEmpty) {
       throw HaConnectException('Ingelogd, maar Home Assistant heeft geen camera\'s. '
@@ -85,71 +184,94 @@ class _CameraWizardState extends State<CameraWizard> {
     });
   }
 
-  Future<void> _pick(HaCameraEntity cam) async {
-    final camera = HaCamera(baseUrl: _base!, token: _token!, entity: cam.entityId);
+  Future<void> _pickHa(HaCameraEntity cam) => _finish(CameraSpec(
+        name: cam.name,
+        kind: CameraKind.homeAssistant,
+        entity: cam.entityId,
+        cryEntity: cam.cryEntity,
+      ));
+
+  /// Uitsnede op het bedje kiezen en opslaan in het gezin.
+  Future<void> _finish(CameraSpec spec) async {
+    final source = sourceFor(spec, widget.state.settings.haLink)!;
+    if (!mounted) return;
     final crop = await Navigator.of(context).push<CropRect>(MaterialPageRoute(
-      builder: (_) => CropEditor(camera: camera, initial: CropRect.full),
+      builder: (_) => CropEditor(camera: source, initial: CropRect.full),
     ));
     if (crop == null) return;
-    final s = widget.state.settings
-      ..haUrl = _base
-      ..haToken = _token
-      ..cameraEntity = cam.entityId
-      ..cryEntity = cam.cryEntity
-      ..crop = crop;
-    await s.save();
-    await widget.state.sendToWatch();
-    widget.state.cameraChanged();
+    await widget.state.saveCamera(spec.copyWith(crop: crop));
     if (mounted) Navigator.of(context).pop(true);
   }
 
   @override
   Widget build(BuildContext context) {
     final title = switch (_step) {
-      _Step.search => 'Home Assistant zoeken',
-      _Step.login => 'Inloggen',
+      _Step.search => widget.haOnly ? 'Home Assistant koppelen' : 'Camera toevoegen',
+      _Step.reolinkLogin => 'Reolink koppelen',
+      _Step.haLogin => 'Inloggen',
       _Step.pick => 'Kies de camera',
     };
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        _Steps(_step.index),
-        const SizedBox(height: 16),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
-          ),
-        if (_busy) const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator()),
-        ...switch (_step) {
-          _Step.search => _searchStep(),
-          _Step.login => _loginStep(),
-          _Step.pick => _pickStep(),
-        },
-      ]),
+    return PopScope(
+      canPop: _step == _Step.search,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => (_step = _Step.search, _error = null));
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(title)),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+            ),
+          if (_busy) const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator()),
+          ...switch (_step) {
+            _Step.search => _searchStep(),
+            _Step.reolinkLogin => _reolinkStep(),
+            _Step.haLogin => _haLoginStep(),
+            _Step.pick => _pickStep(),
+          },
+        ]),
+      ),
     );
   }
 
   List<Widget> _searchStep() {
-    final found = _found;
+    final ha = _foundHa;
+    final reolink = _foundReolink;
+    final searching = ha == null || reolink == null;
     return [
-      const Text('Babywatch toont de camera via je Home Assistant, alleen thuis. '
-          'Kies je Home Assistant; je logt daarna in op het vertrouwde scherm van HA.'),
+      Text(widget.haOnly
+          ? 'Kies je Home Assistant en log in op het vertrouwde scherm van HA. '
+              'De koppeling blijft op dit toestel.'
+          : 'Babywatch zoekt camera\'s op je thuisnetwerk. Een Reolink koppel je '
+              'rechtstreeks; daarna kijkt het hele gezin mee. Andere camera\'s gaan '
+              'via Home Assistant.'),
       const SizedBox(height: 16),
-      if (found == null)
+      for (final d in reolink ?? const <ReolinkDevice>[])
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.videocam_outlined),
+            title: const Text('Reolink-camera'),
+            subtitle: Text(d.host),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _busy ? null : () => _openReolink(d),
+          ),
+        ),
+      for (final h in ha ?? const <HaInstance>[])
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.home_outlined),
+            title: Text(h.name),
+            subtitle: Text('Home Assistant, ${h.url}'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _busy ? null : () => _guard(() => _loginHa(h.url)),
+          ),
+        ),
+      if (searching)
         const ListTile(leading: CircularProgressIndicator(), title: Text('Zoeken op je netwerk…'))
       else ...[
-        for (final ha in found)
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.home_outlined),
-              title: Text(ha.name),
-              subtitle: Text(ha.url),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _busy ? null : () => _guard(() => _login(ha.url)),
-            ),
-          ),
-        if (found.isEmpty)
+        if (ha.isEmpty && reolink.isEmpty)
           const Text('Niets gevonden. Staat je telefoon op het thuiswifi?'),
         Align(
           alignment: Alignment.centerLeft,
@@ -164,9 +286,9 @@ class _CameraWizardState extends State<CameraWizard> {
           TextField(
             controller: _manual,
             keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              hintText: 'homeassistant.local of 192.168.1.10',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              hintText: widget.haOnly ? 'homeassistant.local of 192.168.1.10' : '192.168.1.20',
+              border: const OutlineInputBorder(),
             ),
             onSubmitted: (_) => _useManual(),
           ),
@@ -180,13 +302,49 @@ class _CameraWizardState extends State<CameraWizard> {
     ];
   }
 
-  List<Widget> _loginStep() => [
-        Text('Log in bij Home Assistant ($_base). Babywatch krijgt daarna een eigen token, '
-            'dat je in je HA-profiel altijd weer kunt intrekken.'),
+  List<Widget> _reolinkStep() => [
+        Text('Log één keer in met het beheerdersaccount van de camera (${_reolink!.host}). '
+            'Babywatch maakt daarmee een eigen gastaccount dat alleen kan kijken, '
+            'en vergeet dit wachtwoord meteen.'),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _adminUser,
+          decoration: const InputDecoration(labelText: 'Gebruiker', border: OutlineInputBorder()),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _adminPassword,
+          obscureText: !_showPassword,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: 'Wachtwoord van de camera',
+            border: const OutlineInputBorder(),
+            suffixIcon: IconButton(
+              icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
+              onPressed: () => setState(() => _showPassword = !_showPassword),
+            ),
+          ),
+          onSubmitted: (_) => _busy ? null : _connectReolink(),
+        ),
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: _busy ? null : _connectReolink,
+          child: const Padding(padding: EdgeInsets.all(12), child: Text('Koppelen')),
+        ),
+        TextButton(
+          onPressed: () => setState(() => (_step = _Step.search, _error = null)),
+          child: const Text('Andere camera'),
+        ),
+      ];
+
+  List<Widget> _haLoginStep() => [
+        Text('Log in bij Home Assistant ($_base). Babywatch krijgt een eigen token op dit '
+            'toestel, dat je in je HA-profiel altijd weer kunt intrekken. Het gaat niet '
+            'naar de rest van het gezin.'),
         const SizedBox(height: 16),
         if (!_busy)
           FilledButton.icon(
-            onPressed: () => _guard(() => _login(_base!)),
+            onPressed: () => _guard(() => _loginHa(_base!)),
             icon: const Icon(Icons.login),
             label: const Text('Opnieuw inloggen'),
           ),
@@ -203,11 +361,11 @@ class _CameraWizardState extends State<CameraWizard> {
           Card(
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => _pick(cam),
+              onTap: () => _guard(() => _pickHa(cam)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 AspectRatio(
                   aspectRatio: 16 / 9,
-                  child: _Thumb(HaCamera(baseUrl: _base!, token: _token!, entity: cam.entityId)),
+                  child: _Thumb(HaCamera(baseUrl: _base!, token: _token!, entity: cam.entityId).snapshot),
                 ),
                 ListTile(
                   title: Text(cam.name),
@@ -222,38 +380,14 @@ class _CameraWizardState extends State<CameraWizard> {
       ];
 }
 
-class _Steps extends StatelessWidget {
-  const _Steps(this.current);
-  final int current;
-
-  @override
-  Widget build(BuildContext context) {
-    const labels = ['Zoeken', 'Inloggen', 'Camera', 'Uitsnede'];
-    return Row(children: [
-      for (var i = 0; i < labels.length; i++)
-        Expanded(
-          child: Column(children: [
-            Container(
-              height: 4,
-              margin: const EdgeInsets.symmetric(horizontal: 2),
-              color: i <= current ? BabyColors.sleep : Colors.white24,
-            ),
-            const SizedBox(height: 4),
-            Text(labels[i], style: const TextStyle(fontSize: 12, color: BabyColors.muted)),
-          ]),
-        ),
-    ]);
-  }
-}
-
 class _Thumb extends StatelessWidget {
-  const _Thumb(this.camera);
-  final HaCamera camera;
+  const _Thumb(this.snapshot);
+  final Future<Uint8List> Function() snapshot;
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Uint8List>(
-      future: camera.snapshot(),
+      future: snapshot(),
       builder: (context, snap) {
         if (snap.hasData) return Image.memory(snap.data!, fit: BoxFit.cover, gaplessPlayback: true);
         if (snap.hasError) {
