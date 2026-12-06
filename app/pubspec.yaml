@@ -46,17 +46,17 @@ dependencies:
     git:
       url: https://github.com/ontola/atomic-server
       path: packages/atomic_flutter
-      ref: 08dd9d9bc39ace122be3f875fed4a4941a942234
+      ref: 916122ee2046e6d34c76f6fc86f7695ffadf253e
   atomic_store:
     git:
       url: https://github.com/ontola/atomic-server
       path: packages/atomic_store
-      ref: 08dd9d9bc39ace122be3f875fed4a4941a942234
+      ref: 916122ee2046e6d34c76f6fc86f7695ffadf253e
   atomic_store_flutter:
     git:
       url: https://github.com/ontola/atomic-server
       path: packages/atomic_store_flutter
-      ref: 08dd9d9bc39ace122be3f875fed4a4941a942234
+      ref: 916122ee2046e6d34c76f6fc86f7695ffadf253e
   shared_preferences: ^2.5.6
   flutter_secure_storage: ^11.2.0
   image: ^4.13.1

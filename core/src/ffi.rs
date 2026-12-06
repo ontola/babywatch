@@ -176,3 +176,10 @@ pub fn dashboard_for(events: &[BabyEvent], birth_ms: Option<i64>, now_ms: i64) -
         slept_last_24h_minutes: i.slept_last_24h_ms / 60_000,
     }
 }
+
+/// Het verschil met UTC in minuten, voor de dagpagina's van het log. Roep aan
+/// voor [`WatchCore::create`] en bij een tijdzonewissel.
+#[uniffi::export]
+pub fn set_utc_offset_minutes(minutes: i32) {
+    crate::backend::set_utc_offset_minutes(minutes);
+}

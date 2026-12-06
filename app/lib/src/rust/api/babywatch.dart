@@ -7,9 +7,9 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `button`, `config`, `err`, `json_object`, `kind`, `level`, `local`, `need`, `new`, `prop_dto`, `prop`, `with`
+// These functions are ignored because they are not marked as `pub`: `button`, `config`, `err`, `json_object`, `kind`, `level`, `local`, `need`, `new`, `prop`, `with`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Local`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// De ontologie voor een nieuw gezin.
 OntologyPlan ontologyPlan() =>
@@ -61,7 +61,7 @@ abstract class BabyModel implements RustOpaqueInterface {
   /// De te bewaren config (drive, baby, ontologie). Geen geheimen.
   String? configJson();
 
-  /// Het nieuwe event van een tik staat in de store onder `subject`.
+  /// Het nieuwe event van een tik staat in de store onder `subject` (het entry-id).
   void created({required String localId, required String subject});
 
   Dashboard dashboard({required PlatformInt64 nowMs});
@@ -77,6 +77,13 @@ abstract class BabyModel implements RustOpaqueInterface {
 
   bool isDemo();
 
+  /// Welke resources onder de baby nog oude events zijn (JSON-AD met `@id`),
+  /// en hoe ze als entry terugkomen.
+  List<LegacyEvent> legacyEvents({
+    required List<String> resources,
+    required int utcOffsetMinutes,
+  });
+
   /// Een ingericht gezin: `config_json` zoals [`Self::config_json`] hem gaf.
   static BabyModel open({required String configJson, PlatformInt64? birthMs}) =>
       RustLib.instance.api.crateApiBabywatchBabyModelOpen(
@@ -85,31 +92,33 @@ abstract class BabyModel implements RustOpaqueInterface {
       );
 
   /// Eén tik op een slimme knop. Het scherm ziet hem meteen; sla daarna op
-  /// wat het plan zegt. `author` is de agent van deze ouder.
+  /// wat het plan zegt. De auteur vult Atomic zelf in (de agent van deze
+  /// ouder). `utc_offset_minutes` bepaalt de dagpagina.
   PressPlan press({
     required Button button,
     required PlatformInt64 nowMs,
-    String? author,
+    required int utcOffsetMinutes,
   });
 
   /// Weggeswipet: meteen van het scherm.
   void removeLocal({required String id});
 
-  /// Ongedaan maken van [`Self::remove_local`].
-  void restoreLocal({required String id});
+  /// Ongedaan maken van [`Self::remove_local`]. Geeft de velden terug om
+  /// de entry onder hetzelfde id terug te zetten.
+  String? restoreLocal({required String id});
 
   /// Geboortedatum voor de richtwaarden (uit de drive of de instellingen).
   void setBirthMs({PlatformInt64? birthMs});
 
-  /// De kinderen van de baby zoals de store ze heeft, als JSON-AD met `@id`.
-  /// Andere resources worden overgeslagen; de 300 nieuwste events blijven.
-  void setResources({required List<String> resources});
+  /// De entries van het log van de baby zoals de store ze geeft (een
+  /// JSON-lijst van objecten met `id`). De 300 nieuwste events blijven.
+  void setEntries({required String entriesJson});
 
   /// Nieuwe tijden voor een event (tik op een regel in de tijdlijn). Voor
   /// voeding en luier is begin gelijk aan eind; geef dan `end_ms: None` en
-  /// het eind schuift mee. Het scherm ziet ze meteen; sla de teruggegeven
-  /// properties op (bij een fout: lees de store opnieuw).
-  List<PropDto> setTimes({
+  /// het eind schuift mee. Het scherm ziet ze meteen; vervang de entry door
+  /// de teruggegeven velden (bij een fout: lees de store opnieuw).
+  String? setTimes({
     required String id,
     required PlatformInt64 startMs,
     PlatformInt64? endMs,
@@ -313,6 +322,38 @@ class InviteDto {
           drive == other.drive;
 }
 
+/// Een event van vóór het log (een eigen resource), om om te zetten: voeg
+/// `fields_json` toe op pagina `page` met sleutel `key` en vernietig daarna
+/// `subject`. Dezelfde sleutel op elk apparaat, dus twee telefoons die
+/// tegelijk migreren maken één entry.
+class LegacyEvent {
+  final String subject;
+  final String key;
+  final String page;
+  final String fieldsJson;
+
+  const LegacyEvent({
+    required this.subject,
+    required this.key,
+    required this.page,
+    required this.fieldsJson,
+  });
+
+  @override
+  int get hashCode =>
+      subject.hashCode ^ key.hashCode ^ page.hashCode ^ fieldsJson.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LegacyEvent &&
+          runtimeType == other.runtimeType &&
+          subject == other.subject &&
+          key == other.key &&
+          page == other.page &&
+          fieldsJson == other.fieldsJson;
+}
+
 enum Level { calm, soon, now, asleep, unknown }
 
 class NeedDto {
@@ -385,26 +426,33 @@ class OntologyPlan {
           classes == other.classes;
 }
 
-/// Wat de store moet doen na een tik: een nieuw event maken (`create`), of
-/// een bestaand event (`update_id`) bijwerken met `update`.
+/// Wat de store moet doen na een tik: een nieuwe entry toevoegen (`create`,
+/// op dagpagina `page`), of entry `update_id` vervangen door `update`. De
+/// velden zijn een JSON-object.
 class PressPlan {
-  /// Tijdelijk id van het nieuwe event op het scherm; geef het subject
+  /// Tijdelijk id van het nieuwe event op het scherm; geef het echte id
   /// terug met [`BabyModel::created`].
   final String localId;
-  final List<PropDto>? create;
+  final String? create;
+  final String page;
   final String? updateId;
-  final List<PropDto> update;
+  final String? update;
 
   const PressPlan({
     required this.localId,
     this.create,
+    required this.page,
     this.updateId,
-    required this.update,
+    this.update,
   });
 
   @override
   int get hashCode =>
-      localId.hashCode ^ create.hashCode ^ updateId.hashCode ^ update.hashCode;
+      localId.hashCode ^
+      create.hashCode ^
+      page.hashCode ^
+      updateId.hashCode ^
+      update.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -413,6 +461,7 @@ class PressPlan {
           runtimeType == other.runtimeType &&
           localId == other.localId &&
           create == other.create &&
+          page == other.page &&
           updateId == other.updateId &&
           update == other.update;
 }

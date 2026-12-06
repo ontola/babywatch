@@ -31,13 +31,13 @@ void main() {
     expect(d.diaperAgoMinutes, 65);
 
     // Tik op de maan: hij is wakker.
-    model.press(button: Button.sleep, nowMs: now + min);
+    model.press(button: Button.sleep, nowMs: now + min, utcOffsetMinutes: 0);
     d = model.dashboard(nowMs: now + 11 * min);
     expect(d.faces[1].icon, 'sun');
     expect(d.faces[1].elapsed, '0:10');
 
     // Tik op de fles: net gegeten.
-    model.press(button: Button.feed, nowMs: now + 11 * min);
+    model.press(button: Button.feed, nowMs: now + 11 * min, utcOffsetMinutes: 0);
     d = model.dashboard(nowMs: now + 11 * min);
     expect(d.faces[0].elapsed, '0:00');
     expect(d.feed.level, Level.calm);

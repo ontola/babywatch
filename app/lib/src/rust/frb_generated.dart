@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => -2079790862;
+  int get rustContentHash => -369324;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -118,6 +118,12 @@ abstract class RustLibApi extends BaseApi {
 
   bool crateApiBabywatchBabyModelIsDemo({required BabyModel that});
 
+  List<LegacyEvent> crateApiBabywatchBabyModelLegacyEvents({
+    required BabyModel that,
+    required List<String> resources,
+    required int utcOffsetMinutes,
+  });
+
   BabyModel crateApiBabywatchBabyModelOpen({
     required String configJson,
     PlatformInt64? birthMs,
@@ -127,7 +133,7 @@ abstract class RustLibApi extends BaseApi {
     required BabyModel that,
     required Button button,
     required PlatformInt64 nowMs,
-    String? author,
+    required int utcOffsetMinutes,
   });
 
   void crateApiBabywatchBabyModelRemoveLocal({
@@ -135,7 +141,7 @@ abstract class RustLibApi extends BaseApi {
     required String id,
   });
 
-  void crateApiBabywatchBabyModelRestoreLocal({
+  String? crateApiBabywatchBabyModelRestoreLocal({
     required BabyModel that,
     required String id,
   });
@@ -145,12 +151,12 @@ abstract class RustLibApi extends BaseApi {
     PlatformInt64? birthMs,
   });
 
-  void crateApiBabywatchBabyModelSetResources({
+  void crateApiBabywatchBabyModelSetEntries({
     required BabyModel that,
-    required List<String> resources,
+    required String entriesJson,
   });
 
-  List<PropDto> crateApiBabywatchBabyModelSetTimes({
+  String? crateApiBabywatchBabyModelSetTimes({
     required BabyModel that,
     required String id,
     required PlatformInt64 startMs,
@@ -496,6 +502,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BabyModel_is_demo", argNames: ["that"]);
 
   @override
+  List<LegacyEvent> crateApiBabywatchBabyModelLegacyEvents({
+    required BabyModel that,
+    required List<String> resources,
+    required int utcOffsetMinutes,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBabyModel(
+            that,
+            serializer,
+          );
+          sse_encode_list_String(resources, serializer);
+          sse_encode_i_32(utcOffsetMinutes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_legacy_event,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBabywatchBabyModelLegacyEventsConstMeta,
+        argValues: [that, resources, utcOffsetMinutes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBabywatchBabyModelLegacyEventsConstMeta =>
+      const TaskConstMeta(
+        debugName: "BabyModel_legacy_events",
+        argNames: ["that", "resources", "utcOffsetMinutes"],
+      );
+
+  @override
   BabyModel crateApiBabywatchBabyModelOpen({
     required String configJson,
     PlatformInt64? birthMs,
@@ -506,7 +547,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(configJson, serializer);
           sse_encode_opt_box_autoadd_i_64(birthMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -531,7 +572,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required BabyModel that,
     required Button button,
     required PlatformInt64 nowMs,
-    String? author,
+    required int utcOffsetMinutes,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -543,15 +584,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_button(button, serializer);
           sse_encode_i_64(nowMs, serializer);
-          sse_encode_opt_String(author, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+          sse_encode_i_32(utcOffsetMinutes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_press_plan,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiBabywatchBabyModelPressConstMeta,
-        argValues: [that, button, nowMs, author],
+        argValues: [that, button, nowMs, utcOffsetMinutes],
         apiImpl: this,
       ),
     );
@@ -560,7 +601,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiBabywatchBabyModelPressConstMeta =>
       const TaskConstMeta(
         debugName: "BabyModel_press",
-        argNames: ["that", "button", "nowMs", "author"],
+        argNames: ["that", "button", "nowMs", "utcOffsetMinutes"],
       );
 
   @override
@@ -577,7 +618,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -597,7 +638,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  void crateApiBabywatchBabyModelRestoreLocal({
+  String? crateApiBabywatchBabyModelRestoreLocal({
     required BabyModel that,
     required String id,
   }) {
@@ -610,10 +651,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
+          decodeSuccessData: sse_decode_opt_String,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiBabywatchBabyModelRestoreLocalConstMeta,
@@ -643,7 +684,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_opt_box_autoadd_i_64(birthMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -663,9 +704,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  void crateApiBabywatchBabyModelSetResources({
+  void crateApiBabywatchBabyModelSetEntries({
     required BabyModel that,
-    required List<String> resources,
+    required String entriesJson,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -675,28 +716,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          sse_encode_list_String(resources, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          sse_encode_String(entriesJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiBabywatchBabyModelSetResourcesConstMeta,
-        argValues: [that, resources],
+        constMeta: kCrateApiBabywatchBabyModelSetEntriesConstMeta,
+        argValues: [that, entriesJson],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiBabywatchBabyModelSetResourcesConstMeta =>
+  TaskConstMeta get kCrateApiBabywatchBabyModelSetEntriesConstMeta =>
       const TaskConstMeta(
-        debugName: "BabyModel_set_resources",
-        argNames: ["that", "resources"],
+        debugName: "BabyModel_set_entries",
+        argNames: ["that", "entriesJson"],
       );
 
   @override
-  List<PropDto> crateApiBabywatchBabyModelSetTimes({
+  String? crateApiBabywatchBabyModelSetTimes({
     required BabyModel that,
     required String id,
     required PlatformInt64 startMs,
@@ -713,10 +754,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(id, serializer);
           sse_encode_i_64(startMs, serializer);
           sse_encode_opt_box_autoadd_i_64(endMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_prop_dto,
+          decodeSuccessData: sse_decode_opt_String,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiBabywatchBabyModelSetTimesConstMeta,
@@ -739,7 +780,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(shortname, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -769,7 +810,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(drive, serializer);
           sse_encode_list_String(resources, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -797,7 +838,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 21,
             port: port_,
           );
         },
@@ -828,7 +869,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(token, serializer);
           sse_encode_String(nodeId, serializer);
           sse_encode_String(drive, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -854,7 +895,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(link, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -876,7 +917,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_ontology_plan,
@@ -899,7 +940,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(link, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_invite_dto,
@@ -1085,6 +1126,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  LegacyEvent dco_decode_legacy_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return LegacyEvent(
+      subject: dco_decode_String(arr[0]),
+      key: dco_decode_String(arr[1]),
+      page: dco_decode_String(arr[2]),
+      fieldsJson: dco_decode_String(arr[3]),
+    );
+  }
+
+  @protected
   Level dco_decode_level(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return Level.values[raw as int];
@@ -1112,6 +1167,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<FaceDto> dco_decode_list_face_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_face_dto).toList();
+  }
+
+  @protected
+  List<LegacyEvent> dco_decode_list_legacy_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_legacy_event).toList();
   }
 
   @protected
@@ -1180,22 +1241,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<PropDto>? dco_decode_opt_list_prop_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_list_prop_dto(raw);
-  }
-
-  @protected
   PressPlan dco_decode_press_plan(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return PressPlan(
       localId: dco_decode_String(arr[0]),
-      create: dco_decode_opt_list_prop_dto(arr[1]),
-      updateId: dco_decode_opt_String(arr[2]),
-      update: dco_decode_list_prop_dto(arr[3]),
+      create: dco_decode_opt_String(arr[1]),
+      page: dco_decode_String(arr[2]),
+      updateId: dco_decode_opt_String(arr[3]),
+      update: dco_decode_opt_String(arr[4]),
     );
   }
 
@@ -1423,6 +1479,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  LegacyEvent sse_decode_legacy_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_subject = sse_decode_String(deserializer);
+    var var_key = sse_decode_String(deserializer);
+    var var_page = sse_decode_String(deserializer);
+    var var_fieldsJson = sse_decode_String(deserializer);
+    return LegacyEvent(
+      subject: var_subject,
+      key: var_key,
+      page: var_page,
+      fieldsJson: var_fieldsJson,
+    );
+  }
+
+  @protected
   Level sse_decode_level(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -1473,6 +1544,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <FaceDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_face_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<LegacyEvent> sse_decode_list_legacy_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <LegacyEvent>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_legacy_event(deserializer));
     }
     return ans_;
   }
@@ -1576,26 +1659,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<PropDto>? sse_decode_opt_list_prop_dto(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_list_prop_dto(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
   PressPlan sse_decode_press_plan(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_localId = sse_decode_String(deserializer);
-    var var_create = sse_decode_opt_list_prop_dto(deserializer);
+    var var_create = sse_decode_opt_String(deserializer);
+    var var_page = sse_decode_String(deserializer);
     var var_updateId = sse_decode_opt_String(deserializer);
-    var var_update = sse_decode_list_prop_dto(deserializer);
+    var var_update = sse_decode_opt_String(deserializer);
     return PressPlan(
       localId: var_localId,
       create: var_create,
+      page: var_page,
       updateId: var_updateId,
       update: var_update,
     );
@@ -1797,6 +1871,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_legacy_event(LegacyEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.subject, serializer);
+    sse_encode_String(self.key, serializer);
+    sse_encode_String(self.page, serializer);
+    sse_encode_String(self.fieldsJson, serializer);
+  }
+
+  @protected
   void sse_encode_level(Level self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
@@ -1841,6 +1924,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_face_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_legacy_event(
+    List<LegacyEvent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_legacy_event(item, serializer);
     }
   }
 
@@ -1931,25 +2026,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_opt_list_prop_dto(
-    List<PropDto>? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_list_prop_dto(self, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_press_plan(PressPlan self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.localId, serializer);
-    sse_encode_opt_list_prop_dto(self.create, serializer);
+    sse_encode_opt_String(self.create, serializer);
+    sse_encode_String(self.page, serializer);
     sse_encode_opt_String(self.updateId, serializer);
-    sse_encode_list_prop_dto(self.update, serializer);
+    sse_encode_opt_String(self.update, serializer);
   }
 
   @protected
@@ -2031,7 +2114,7 @@ class BabyModelImpl extends RustOpaque implements BabyModel {
   String? configJson() =>
       RustLib.instance.api.crateApiBabywatchBabyModelConfigJson(that: this);
 
-  /// Het nieuwe event van een tik staat in de store onder `subject`.
+  /// Het nieuwe event van een tik staat in de store onder `subject` (het entry-id).
   void created({required String localId, required String subject}) =>
       RustLib.instance.api.crateApiBabywatchBabyModelCreated(
         that: this,
@@ -2052,41 +2135,57 @@ class BabyModelImpl extends RustOpaque implements BabyModel {
   bool isDemo() =>
       RustLib.instance.api.crateApiBabywatchBabyModelIsDemo(that: this);
 
+  /// Welke resources onder de baby nog oude events zijn (JSON-AD met `@id`),
+  /// en hoe ze als entry terugkomen.
+  List<LegacyEvent> legacyEvents({
+    required List<String> resources,
+    required int utcOffsetMinutes,
+  }) => RustLib.instance.api.crateApiBabywatchBabyModelLegacyEvents(
+    that: this,
+    resources: resources,
+    utcOffsetMinutes: utcOffsetMinutes,
+  );
+
   /// Eén tik op een slimme knop. Het scherm ziet hem meteen; sla daarna op
-  /// wat het plan zegt. `author` is de agent van deze ouder.
+  /// wat het plan zegt. De auteur vult Atomic zelf in (de agent van deze
+  /// ouder). `utc_offset_minutes` bepaalt de dagpagina.
   PressPlan press({
     required Button button,
     required PlatformInt64 nowMs,
-    String? author,
+    required int utcOffsetMinutes,
   }) => RustLib.instance.api.crateApiBabywatchBabyModelPress(
     that: this,
     button: button,
     nowMs: nowMs,
-    author: author,
+    utcOffsetMinutes: utcOffsetMinutes,
   );
 
   /// Weggeswipet: meteen van het scherm.
   void removeLocal({required String id}) => RustLib.instance.api
       .crateApiBabywatchBabyModelRemoveLocal(that: this, id: id);
 
-  /// Ongedaan maken van [`Self::remove_local`].
-  void restoreLocal({required String id}) => RustLib.instance.api
+  /// Ongedaan maken van [`Self::remove_local`]. Geeft de velden terug om
+  /// de entry onder hetzelfde id terug te zetten.
+  String? restoreLocal({required String id}) => RustLib.instance.api
       .crateApiBabywatchBabyModelRestoreLocal(that: this, id: id);
 
   /// Geboortedatum voor de richtwaarden (uit de drive of de instellingen).
   void setBirthMs({PlatformInt64? birthMs}) => RustLib.instance.api
       .crateApiBabywatchBabyModelSetBirthMs(that: this, birthMs: birthMs);
 
-  /// De kinderen van de baby zoals de store ze heeft, als JSON-AD met `@id`.
-  /// Andere resources worden overgeslagen; de 300 nieuwste events blijven.
-  void setResources({required List<String> resources}) => RustLib.instance.api
-      .crateApiBabywatchBabyModelSetResources(that: this, resources: resources);
+  /// De entries van het log van de baby zoals de store ze geeft (een
+  /// JSON-lijst van objecten met `id`). De 300 nieuwste events blijven.
+  void setEntries({required String entriesJson}) =>
+      RustLib.instance.api.crateApiBabywatchBabyModelSetEntries(
+        that: this,
+        entriesJson: entriesJson,
+      );
 
   /// Nieuwe tijden voor een event (tik op een regel in de tijdlijn). Voor
   /// voeding en luier is begin gelijk aan eind; geef dan `end_ms: None` en
-  /// het eind schuift mee. Het scherm ziet ze meteen; sla de teruggegeven
-  /// properties op (bij een fout: lees de store opnieuw).
-  List<PropDto> setTimes({
+  /// het eind schuift mee. Het scherm ziet ze meteen; vervang de entry door
+  /// de teruggegeven velden (bij een fout: lees de store opnieuw).
+  String? setTimes({
     required String id,
     required PlatformInt64 startMs,
     PlatformInt64? endMs,

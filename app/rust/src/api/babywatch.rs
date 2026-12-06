@@ -1,11 +1,12 @@
 //! De API die de Flutter-app ziet. Dunne laag over `babywatch_core`: alle
 //! logica (slimme knoppen, behoefte-score, ontologie, uitnodiging) zit in de
 //! kern. Puur: opslag en sync doet atomic_store_flutter in Dart. Deze laag
-//! zegt wat er opgeslagen moet worden (als properties) en rekent met wat de
-//! store teruggeeft (als JSON-AD).
+//! zegt wat er opgeslagen moet worden en rekent met wat de store teruggeeft.
+//! Events zijn entries in het log van de baby (een ChatLog-pagina per dag,
+//! `node.log` in atomic_store_flutter), als plat JSON-object.
 
 use babywatch_core::family::{self, Config, Invite};
-use babywatch_core::mapping::{event_from_json_ad, event_to_props, PropValue};
+use babywatch_core::mapping::{day_page, event_to_entry, events_from_entries, legacy_entry};
 use babywatch_core::needs::{Basis, Need, NeedLevel};
 use babywatch_core::ontology::{self, CLASSES, PROPERTIES};
 use babywatch_core::{
@@ -116,29 +117,31 @@ impl PropDto {
     }
 }
 
-fn prop_dto((property, v): (String, PropValue)) -> PropDto {
-    let (kind, value) = match v {
-        PropValue::Timestamp(t) => (ValueKind::Timestamp, Json::from(t)),
-        PropValue::Integer(i) => (ValueKind::Integer, Json::from(i)),
-        PropValue::Boolean(b) => (ValueKind::Boolean, Json::from(b)),
-        PropValue::String(s) => (ValueKind::Str, Json::from(s)),
-        PropValue::Markdown(s) => (ValueKind::Markdown, Json::from(s)),
-        PropValue::Url(u) => (ValueKind::Url, Json::from(u)),
-        PropValue::UrlArray(us) => (ValueKind::UrlArray, Json::from(us)),
-    };
-    PropDto::new(property, kind, value)
-}
 
-/// Wat de store moet doen na een tik: een nieuw event maken (`create`), of
-/// een bestaand event (`update_id`) bijwerken met `update`.
+/// Wat de store moet doen na een tik: een nieuwe entry toevoegen (`create`,
+/// op dagpagina `page`), of entry `update_id` vervangen door `update`. De
+/// velden zijn een JSON-object.
 #[derive(Debug, Clone)]
 pub struct PressPlan {
-    /// Tijdelijk id van het nieuwe event op het scherm; geef het subject
+    /// Tijdelijk id van het nieuwe event op het scherm; geef het echte id
     /// terug met [`BabyModel::created`].
     pub local_id: String,
-    pub create: Option<Vec<PropDto>>,
+    pub create: Option<String>,
+    pub page: String,
     pub update_id: Option<String>,
-    pub update: Vec<PropDto>,
+    pub update: Option<String>,
+}
+
+/// Een event van vóór het log (een eigen resource), om om te zetten: voeg
+/// `fields_json` toe op pagina `page` met sleutel `key` en vernietig daarna
+/// `subject`. Dezelfde sleutel op elk apparaat, dus twee telefoons die
+/// tegelijk migreren maken één entry.
+#[derive(Debug, Clone)]
+pub struct LegacyEvent {
+    pub subject: String,
+    pub key: String,
+    pub page: String,
+    pub fields_json: String,
 }
 
 /// Naam en geboortedatum van de baby, gedeeld via de drive.
@@ -314,16 +317,15 @@ impl BabyModel {
         self.config.as_ref().map(|c| c.baby.clone())
     }
 
-    /// De kinderen van de baby zoals de store ze heeft, als JSON-AD met `@id`.
-    /// Andere resources worden overgeslagen; de 300 nieuwste events blijven.
+    /// De entries van het log van de baby zoals de store ze geeft (een
+    /// JSON-lijst van objecten met `id`). De 300 nieuwste events blijven.
     #[frb(sync)]
-    pub fn set_resources(&self, resources: Vec<String>) {
-        let Some(config) = &self.config else { return };
-        let mut events: Vec<BabyEvent> = resources
-            .iter()
-            .filter_map(|r| json_object(r))
-            .filter_map(|o| event_from_json_ad(&o, &config.ontology))
-            .collect();
+    pub fn set_entries(&self, entries_json: String) {
+        if self.config.is_none() {
+            return;
+        }
+        let Ok(list) = serde_json::from_str::<Json>(&entries_json) else { return };
+        let mut events = events_from_entries(&list);
         events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
         events.truncate(300);
         let mut l = self.local();
@@ -332,6 +334,24 @@ impl BabyModel {
         events.extend(pending);
         events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
         l.events = events;
+    }
+
+    /// Welke resources onder de baby nog oude events zijn (JSON-AD met `@id`),
+    /// en hoe ze als entry terugkomen.
+    #[frb(sync)]
+    pub fn legacy_events(&self, resources: Vec<String>, utc_offset_minutes: i32) -> Vec<LegacyEvent> {
+        let Some(config) = &self.config else { return vec![] };
+        resources
+            .iter()
+            .filter_map(|r| json_object(r))
+            .filter_map(|o| legacy_entry(&o, &config.ontology))
+            .map(|l| LegacyEvent {
+                page: day_page(l.start_ms, utc_offset_minutes),
+                subject: l.subject,
+                key: l.key,
+                fields_json: l.fields.to_string(),
+            })
+            .collect()
     }
 
     /// Geboortedatum voor de richtwaarden (uit de drive of de instellingen).
@@ -369,26 +389,30 @@ impl BabyModel {
     }
 
     /// Eén tik op een slimme knop. Het scherm ziet hem meteen; sla daarna op
-    /// wat het plan zegt. `author` is de agent van deze ouder.
+    /// wat het plan zegt. De auteur vult Atomic zelf in (de agent van deze
+    /// ouder). `utc_offset_minutes` bepaalt de dagpagina.
     #[frb(sync)]
-    pub fn press(&self, button: Button, now_ms: i64, author: Option<String>) -> Result<PressPlan, String> {
+    pub fn press(&self, button: Button, now_ms: i64, utc_offset_minutes: i32) -> Result<PressPlan, String> {
         let local_id = format!("local-{now_ms}");
         let mut l = self.local();
         let mut action = press(button.into(), &derive_status(&l.events), now_ms);
-        if let ButtonAction::Create { event } = &mut action {
-            event.author = author;
-        }
-        let mut plan = PressPlan { local_id: local_id.clone(), create: None, update_id: None, update: vec![] };
-        if let Some(config) = &self.config {
+        let mut plan = PressPlan {
+            local_id: local_id.clone(),
+            create: None,
+            page: day_page(now_ms, utc_offset_minutes),
+            update_id: None,
+            update: None,
+        };
+        if self.config.is_some() {
             match &action {
-                ButtonAction::Create { event } => {
-                    let props = event_to_props(event, &config.ontology, &config.baby).map_err(err)?;
-                    plan.create = Some(props.into_iter().map(prop_dto).collect());
-                }
+                ButtonAction::Create { event } => plan.create = Some(event_to_entry(event).to_string()),
                 ButtonAction::Close { id, end_ms } => {
-                    let end = config.ontology.prop("end").ok_or("De ontologie mist end.")?;
+                    let Some(e) = l.events.iter().find(|e| &e.id == id) else {
+                        return Err("Dit event staat niet meer in de lijst.".into());
+                    };
+                    let closed = BabyEvent { end_ms: Some(*end_ms), ..e.clone() };
                     plan.update_id = Some(id.clone());
-                    plan.update = vec![PropDto::new(end, ValueKind::Timestamp, Json::from(*end_ms))];
+                    plan.update = Some(event_to_entry(&closed).to_string());
                 }
             }
         }
@@ -399,7 +423,7 @@ impl BabyModel {
         Ok(plan)
     }
 
-    /// Het nieuwe event van een tik staat in de store onder `subject`.
+    /// Het nieuwe event van een tik staat in de store onder `subject` (het entry-id).
     #[frb(sync)]
     pub fn created(&self, local_id: String, subject: String) {
         if let Some(e) = self.local().events.iter_mut().find(|e| e.id == local_id) {
@@ -415,14 +439,12 @@ impl BabyModel {
 
     /// Nieuwe tijden voor een event (tik op een regel in de tijdlijn). Voor
     /// voeding en luier is begin gelijk aan eind; geef dan `end_ms: None` en
-    /// het eind schuift mee. Het scherm ziet ze meteen; sla de teruggegeven
-    /// properties op (bij een fout: lees de store opnieuw).
+    /// het eind schuift mee. Het scherm ziet ze meteen; vervang de entry door
+    /// de teruggegeven velden (bij een fout: lees de store opnieuw).
     #[frb(sync)]
-    pub fn set_times(&self, id: String, start_ms: i64, end_ms: Option<i64>) -> Result<Vec<PropDto>, String> {
-        let start_prop = self.prop("start").ok();
-        let end_prop = self.prop("end").ok();
+    pub fn set_times(&self, id: String, start_ms: i64, end_ms: Option<i64>) -> Result<Option<String>, String> {
         let mut l = self.local();
-        let Some(e) = l.events.iter_mut().find(|e| e.id == id) else { return Ok(vec![]) };
+        let Some(e) = l.events.iter_mut().find(|e| e.id == id) else { return Ok(None) };
         let instant = e.kind != EventKind::Sleep;
         let end = if instant { Some(start_ms) } else { end_ms.or(e.end_ms) };
         if let Some(end) = end {
@@ -432,15 +454,9 @@ impl BabyModel {
         }
         e.start_ms = start_ms;
         e.end_ms = end;
+        let fields = event_to_entry(e).to_string();
         l.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
-        let mut out = vec![];
-        if let Some(p) = start_prop {
-            out.push(PropDto::new(p, ValueKind::Timestamp, Json::from(start_ms)));
-        }
-        if let (Some(p), Some(end)) = (end_prop, if instant || end_ms.is_some() { end } else { None }) {
-            out.push(PropDto::new(p, ValueKind::Timestamp, Json::from(end)));
-        }
-        Ok(out)
+        Ok(Some(fields))
     }
 
     /// Weggeswipet: meteen van het scherm.
@@ -453,15 +469,17 @@ impl BabyModel {
         }
     }
 
-    /// Ongedaan maken van [`Self::remove_local`].
+    /// Ongedaan maken van [`Self::remove_local`]. Geeft de velden terug om
+    /// de entry onder hetzelfde id terug te zetten.
     #[frb(sync)]
-    pub fn restore_local(&self, id: String) {
+    pub fn restore_local(&self, id: String) -> Option<String> {
         let mut l = self.local();
-        if let Some(pos) = l.removed.iter().position(|e| e.id == id) {
-            let e = l.removed.remove(pos);
-            l.events.push(e);
-            l.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
-        }
+        let pos = l.removed.iter().position(|e| e.id == id)?;
+        let e = l.removed.remove(pos);
+        let fields = event_to_entry(&e).to_string();
+        l.events.push(e);
+        l.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
+        Some(fields)
     }
 
     /// Naam en geboortedatum uit de baby-resource (JSON-AD).
@@ -567,54 +585,80 @@ mod tests {
     }
 
     #[test]
-    fn a_tap_plans_a_resource_and_shows_at_once() {
+    fn a_tap_plans_an_entry_and_shows_at_once() {
         let m = family();
-        let plan = m.press(Button::Feed, 1_000_000, Some("atomic:agent:me".into())).unwrap();
-        let props = plan.create.unwrap();
-        assert!(props.contains(&PropDto::new(
-            "https://atomicdata.dev/properties/parent",
-            ValueKind::Url,
-            Json::from("atomic:baby")
-        )));
-        assert!(props.contains(&PropDto::new("atomic:p-logged-by", ValueKind::Url, Json::from("atomic:agent:me"))));
-        assert_eq!(m.dashboard(1_000_000).events[0].id, plan.local_id);
-        m.created(plan.local_id, "atomic:feed1".into());
-        assert_eq!(m.dashboard(1_000_000).events[0].id, "atomic:feed1");
+        // 2026-12-05 23:30 UTC: in Amsterdam al 6 december.
+        let now = 1_796_513_400_000;
+        let plan = m.press(Button::Feed, now, 60).unwrap();
+        assert_eq!(plan.page, "2026-12-06");
+        let fields: Json = serde_json::from_str(&plan.create.unwrap()).unwrap();
+        assert_eq!(fields["kind"], "feed");
+        assert_eq!(fields["start"], now);
+        assert_eq!(m.dashboard(now).events[0].id, plan.local_id);
+        m.created(plan.local_id, "atomic:page#k1".into());
+        assert_eq!(m.dashboard(now).events[0].id, "atomic:page#k1");
     }
 
     #[test]
-    fn events_come_back_from_json_ad_and_pending_taps_stay() {
+    fn entries_come_back_and_pending_taps_stay() {
         let m = family();
-        let plan = m.press(Button::Diaper, 2_000_000, None).unwrap();
-        let stored = serde_json::json!({
-            "@id": "atomic:f",
+        let plan = m.press(Button::Diaper, 2_000_000, 0).unwrap();
+        let stored = serde_json::json!([
+            {"id": "atomic:p#a", "kind": "feed", "start": 1_000_000, "a": "did:ad:agent:anja"},
+            {"id": "atomic:p#b", "kind": "unknown", "start": 1},
+        ]);
+        m.set_entries(stored.to_string());
+        m.set_entries("geen json".into());
+        let d = m.dashboard(2_000_000);
+        let ids: Vec<String> = d.events.iter().map(|e| e.id.clone()).collect();
+        assert_eq!(ids, vec![plan.local_id, "atomic:p#a".to_string()]);
+        assert_eq!(d.events[1].author.as_deref(), Some("did:ad:agent:anja"));
+    }
+
+    #[test]
+    fn closing_a_sleep_rewrites_its_entry() {
+        let m = family();
+        m.set_entries(serde_json::json!([{"id": "atomic:p#s", "kind": "sleep", "start": 1_000_000}]).to_string());
+        let plan = m.press(Button::Sleep, 2_000_000, 0).unwrap();
+        assert!(plan.create.is_none());
+        assert_eq!(plan.update_id.as_deref(), Some("atomic:p#s"));
+        let fields: Json = serde_json::from_str(&plan.update.unwrap()).unwrap();
+        assert_eq!((fields["start"].as_i64(), fields["end"].as_i64()), (Some(1_000_000), Some(2_000_000)));
+    }
+
+    #[test]
+    fn times_delete_and_undo() {
+        let m = family();
+        m.set_entries(serde_json::json!([{"id": "atomic:p#f", "kind": "feed", "start": 1_000, "ml": 80}]).to_string());
+        let fields: Json = serde_json::from_str(&m.set_times("atomic:p#f".into(), 500, None).unwrap().unwrap()).unwrap();
+        assert_eq!((fields["start"].as_i64(), fields["end"].as_i64(), fields["ml"].as_i64()), (Some(500), Some(500), Some(80)));
+        m.remove_local("atomic:p#f".into());
+        assert!(m.dashboard(1_000).events.is_empty());
+        let back: Json = serde_json::from_str(&m.restore_local("atomic:p#f".into()).unwrap()).unwrap();
+        assert_eq!(back["ml"], 80);
+        assert_eq!(m.dashboard(1_000).events.len(), 1);
+        assert!(m.restore_local("atomic:p#f".into()).is_none());
+    }
+
+    #[test]
+    fn old_events_are_planned_for_migration() {
+        let m = family();
+        let old = serde_json::json!({
+            "@id": "atomic:old",
             "https://atomicdata.dev/properties/isA": ["atomic:c-feed"],
             "atomic:p-start": 1_000_000,
         });
-        m.set_resources(vec![stored.to_string(), "geen json".into()]);
-        let ids: Vec<String> = m.dashboard(2_000_000).events.into_iter().map(|e| e.id).collect();
-        assert_eq!(ids, vec![plan.local_id, "atomic:f".to_string()]);
-    }
-
-    #[test]
-    fn closing_a_sleep_updates_its_end() {
-        let m = family();
-        let stored = serde_json::json!({
-            "@id": "atomic:s",
-            "https://atomicdata.dev/properties/isA": ["atomic:c-sleep"],
-            "atomic:p-start": 1_000_000,
-        });
-        m.set_resources(vec![stored.to_string()]);
-        let plan = m.press(Button::Sleep, 2_000_000, None).unwrap();
-        assert!(plan.create.is_none());
-        assert_eq!(plan.update_id.as_deref(), Some("atomic:s"));
-        assert_eq!(plan.update, vec![PropDto::new("atomic:p-end", ValueKind::Timestamp, Json::from(2_000_000))]);
+        let plans = m.legacy_events(vec![old.to_string(), "{}".into()], 0);
+        assert_eq!(plans.len(), 1);
+        assert_eq!(plans[0].subject, "atomic:old");
+        assert_eq!(plans[0].page, "1970-01-01");
+        assert_eq!(plans[0].key, m.legacy_events(vec![old.to_string()], 0)[0].key);
     }
 
     #[test]
     fn demo_plans_nothing_to_store() {
         let m = BabyModel::demo(10_000_000);
-        let plan = m.press(Button::Feed, 10_000_000, None).unwrap();
+        let plan = m.press(Button::Feed, 10_000_000, 0).unwrap();
         assert!(plan.create.is_none() && plan.update_id.is_none());
         assert_eq!(m.dashboard(10_000_000).source, "demo");
     }

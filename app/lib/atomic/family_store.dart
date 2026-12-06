@@ -185,16 +185,40 @@ class FamilyStore {
   Future<void> update(String subject, List<PropDto> props) =>
       _backend.saveChanges(subject, toValues(props), const []);
 
-  /// Verwijdert een event en geeft terug wat nodig is om het terug te zetten.
-  Future<Map<String, Value>> delete(String subject) async {
-    final snap = await _backend.getResource(subject);
-    await _backend.destroyResource(subject);
-    return snap.props;
-  }
+  // ── Het log van de baby: elk event is een entry, niet een resource ──
 
-  /// Zet een verwijderd event terug (onder een nieuw subject).
-  Future<String> restore(Map<String, Value> props) =>
-      _backend.createResource(props);
+  /// De nieuwste entries van het log van [baby] als JSON-lijst, voor
+  /// [BabyModel.setEntries].
+  Future<String> recentEntries(String baby, {int limit = 300}) async =>
+      jsonEncode(await node.log.recent(baby, limit: limit));
+
+  /// Voegt een entry toe op dagpagina [page] en geeft het id terug.
+  Future<String> appendEntry(String baby, String fieldsJson, String page,
+          {String? key}) =>
+      node.log.append(baby, _fields(fieldsJson), page: page, key: key);
+
+  /// Vervangt de velden van entry [id]; zet ook een verwijderde terug.
+  Future<void> putEntry(String id, String fieldsJson) =>
+      node.log.put(id, _fields(fieldsJson));
+
+  Future<void> removeEntry(String id) => node.log.remove(id);
+
+  static Map<String, Object?> _fields(String json) =>
+      (jsonDecode(json) as Map<String, dynamic>).cast<String, Object?>();
+
+  /// Zet events van vóór het log (elk een eigen resource onder [baby]) om
+  /// naar entries en vernietigt de oude resources. Twee telefoons die dit
+  /// tegelijk doen maken dezelfde entries. Geeft het aantal omgezette events.
+  Future<int> migrateLegacyEvents(BabyModel model, String baby) async {
+    final old = model.legacyEvents(
+        resources: await childrenJson(baby),
+        utcOffsetMinutes: DateTime.now().timeZoneOffset.inMinutes);
+    for (final e in old) {
+      await node.log.append(baby, _fields(e.fieldsJson), page: e.page, key: e.key);
+      await _backend.destroyResource(e.subject);
+    }
+    return old.length;
+  }
 
   /// Wacht op de volgende wijziging in de store: eigen tikken, maar ook
   /// commits die live van de andere telefoon of het horloge binnenkomen.

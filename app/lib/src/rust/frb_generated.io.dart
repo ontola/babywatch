@@ -86,6 +86,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InviteDto dco_decode_invite_dto(dynamic raw);
 
   @protected
+  LegacyEvent dco_decode_legacy_event(dynamic raw);
+
+  @protected
   Level dco_decode_level(dynamic raw);
 
   @protected
@@ -99,6 +102,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FaceDto> dco_decode_list_face_dto(dynamic raw);
+
+  @protected
+  List<LegacyEvent> dco_decode_list_legacy_event(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
@@ -123,9 +129,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
-
-  @protected
-  List<PropDto>? dco_decode_opt_list_prop_dto(dynamic raw);
 
   @protected
   PressPlan dco_decode_press_plan(dynamic raw);
@@ -209,6 +212,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InviteDto sse_decode_invite_dto(SseDeserializer deserializer);
 
   @protected
+  LegacyEvent sse_decode_legacy_event(SseDeserializer deserializer);
+
+  @protected
   Level sse_decode_level(SseDeserializer deserializer);
 
   @protected
@@ -222,6 +228,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FaceDto> sse_decode_list_face_dto(SseDeserializer deserializer);
+
+  @protected
+  List<LegacyEvent> sse_decode_list_legacy_event(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -248,9 +257,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
-
-  @protected
-  List<PropDto>? sse_decode_opt_list_prop_dto(SseDeserializer deserializer);
 
   @protected
   PressPlan sse_decode_press_plan(SseDeserializer deserializer);
@@ -343,6 +349,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_invite_dto(InviteDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_legacy_event(LegacyEvent self, SseSerializer serializer);
+
+  @protected
   void sse_encode_level(Level self, SseSerializer serializer);
 
   @protected
@@ -359,6 +368,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_face_dto(List<FaceDto> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_legacy_event(
+    List<LegacyEvent> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_u_8_strict(
@@ -393,12 +408,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_list_prop_dto(
-    List<PropDto>? self,
     SseSerializer serializer,
   );
 

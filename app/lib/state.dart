@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:atomic_store/atomic_store.dart' show Value;
 import 'package:path_provider/path_provider.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -155,6 +154,7 @@ class BabyState extends ChangeNotifier {
     await refresh();
     unawaited(WearSync.keepSyncing().catchError((_) {}));
     unawaited(_watchChanges(f));
+    unawaited(_migrate(f));
   }
 
   /// Ingelogd met een Atomic-account maar nog geen gezin gekozen: de
@@ -360,9 +360,9 @@ class BabyState extends ChangeNotifier {
     final subject = m?.baby();
     if (m != null && f != null && subject != null) {
       try {
-        m.setResources(
-            resources: await f
-                .childrenJson(subject)
+        m.setEntries(
+            entriesJson: await f
+                .recentEntries(subject)
                 .timeout(const Duration(seconds: 10)));
         unawaited(loadBaby());
         error = null;
@@ -386,18 +386,21 @@ class BabyState extends ChangeNotifier {
     try {
       // Het scherm ziet de tik meteen; daarna de lokale store, en de
       // live-sync brengt hem naar de andere apparaten.
-      final plan = m.press(button: button, nowMs: nowMs(), author: family?.agent);
+      final plan = m.press(
+          button: button, nowMs: nowMs(), utcOffsetMinutes: _utcOffset());
       localId = plan.localId;
       _redraw();
       final f = family;
-      if (f != null) {
-        if (plan.create case final props?) {
-          final subject =
-              await f.create(props).timeout(const Duration(seconds: 10));
-          m.created(localId: plan.localId, subject: subject);
+      final baby = m.baby();
+      if (f != null && baby != null) {
+        if (plan.create case final fields?) {
+          final id = await f
+              .appendEntry(baby, fields, plan.page)
+              .timeout(const Duration(seconds: 10));
+          m.created(localId: plan.localId, subject: id);
         }
-        if (plan.updateId case final id?) {
-          await f.update(id, plan.update).timeout(const Duration(seconds: 10));
+        if ((plan.updateId, plan.update) case (final id?, final fields?)) {
+          await f.putEntry(id, fields).timeout(const Duration(seconds: 10));
         }
       }
       error = null;
@@ -416,11 +419,11 @@ class BabyState extends ChangeNotifier {
     final m = _model;
     if (m == null) return false;
     try {
-      final props = m.setTimes(id: id, startMs: startMs, endMs: endMs);
+      final fields = m.setTimes(id: id, startMs: startMs, endMs: endMs);
       _redraw();
       final f = family;
-      if (f != null && props.isNotEmpty) {
-        await f.update(id, props).timeout(const Duration(seconds: 10));
+      if (f != null && fields != null) {
+        await f.putEntry(id, fields).timeout(const Duration(seconds: 10));
       }
       error = null;
       return true;
@@ -436,9 +439,6 @@ class BabyState extends ChangeNotifier {
   /// Net weggeswipet: meteen uit de lijst, nog voor de kern klaar is.
   final Set<String> hidden = {};
 
-  /// Wat er nodig is om een verwijderd event terug te zetten.
-  final Map<String, Map<String, Value>> _deleted = {};
-
   /// Eén swipe: weg. Geeft false als het niet lukte.
   Future<bool> delete(String id) async {
     final m = _model;
@@ -448,7 +448,7 @@ class BabyState extends ChangeNotifier {
     try {
       final f = family;
       if (f != null) {
-        _deleted[id] = await f.delete(id).timeout(const Duration(seconds: 10));
+        await f.removeEntry(id).timeout(const Duration(seconds: 10));
       }
       error = null;
       return true;
@@ -465,18 +465,32 @@ class BabyState extends ChangeNotifier {
   Future<void> restore(String id) async {
     final m = _model;
     if (m == null) return;
-    m.restoreLocal(id: id);
+    final fields = m.restoreLocal(id: id);
     _redraw();
-    final props = _deleted.remove(id);
     final f = family;
-    if (props == null || f == null) return;
+    if (fields == null || f == null) return;
     try {
-      await f.restore(props).timeout(const Duration(seconds: 10));
+      // Terug onder hetzelfde id.
+      await f.putEntry(id, fields).timeout(const Duration(seconds: 10));
       error = null;
     } catch (e) {
       error = 'Niet teruggezet: $e';
     }
     await refresh();
+  }
+
+  static int _utcOffset() => DateTime.now().timeZoneOffset.inMinutes;
+
+  /// Oude events (van vóór het log, elk een eigen resource) één keer omzetten.
+  Future<void> _migrate(FamilyStore f) async {
+    final m = _model;
+    final baby = m?.baby();
+    if (m == null || baby == null) return;
+    try {
+      if (await f.migrateLegacyEvents(m, baby) > 0) await refresh();
+    } catch (_) {
+      // Volgende start opnieuw; de oude events blijven tot dan gewoon staan.
+    }
   }
 
   @override

@@ -7,7 +7,7 @@
 //! regelt Atomic zelf: de eigen apparaten van een ouder delen diens agent, de
 //! andere ouder komt erbij met een uitnodiging (invite-token).
 
-use crate::mapping::{event_from_json_ad, event_to_props, PropValue, IS_A, PARENT};
+use crate::mapping::{day_page, event_to_entry, events_from_entries, legacy_entry, PropValue, IS_A, PARENT};
 use crate::model::{BabyEvent, ButtonAction, Millis};
 use crate::ontology::{OntologyUrls, CLASSES, ONTOLOGY_SHORTNAME, PROPERTIES};
 use atomic_lib::agents::ForAgent;
@@ -16,6 +16,25 @@ use atomic_lib::storelike::Query;
 use atomic_lib::values::SubResource;
 use atomic_lib::{Db, Storelike, Value};
 use std::path::Path;
+
+/// Verschil met UTC in minuten, voor de dagpagina's. Zet hem bij het
+/// opstarten met [`set_utc_offset_minutes`]; standaard UTC.
+static UTC_OFFSET: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+pub fn set_utc_offset_minutes(minutes: i32) {
+    UTC_OFFSET.store(minutes, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn utc_offset_minutes() -> i32 {
+    UTC_OFFSET.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Net verwijderde entries, voor ongedaan maken.
+fn removed() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, serde_json::Value>> {
+    static REMOVED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, serde_json::Value>>> =
+        std::sync::OnceLock::new();
+    REMOVED.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
 
 const URL_SHORTNAME: &str = "https://atomicdata.dev/properties/shortname";
 const URL_DESCRIPTION: &str = "https://atomicdata.dev/properties/description";
@@ -309,47 +328,63 @@ impl BabyNode {
         Ok(subject)
     }
 
-    /// Slaat een nieuw event op en geeft het subject terug.
-    pub async fn create_event(&self, event: &BabyEvent) -> Result<String> {
-        let mut e = event.clone();
-        if e.author.is_none() {
-            e.author = Some(self.agent_subject()?);
+    fn runtime(&self) -> atomic_lib::runtime::AtomicNode {
+        atomic_lib::runtime::AtomicNode::from_db(self.db.clone())
+    }
+
+    /// De velden van entry `id` zoals ze nu zijn.
+    async fn entry(&self, id: &str) -> Result<serde_json::Value> {
+        let (page, key) = id.rsplit_once('#').ok_or_else(|| format!("Geen entry-id: {id}"))?;
+        let mut r = self.db.get_resource(&page.to_string().into()).await?;
+        let v = r.live_doc()?.get_entry(key).ok_or_else(|| format!("Entry {id} bestaat niet (meer)"))?;
+        let mut json = serde_json::to_value(v).map_err(|e| e.to_string())?;
+        if let serde_json::Value::Object(o) = &mut json {
+            o.insert("id".into(), id.into());
         }
-        let props = event_to_props(&e, &self.config.ontology, &self.config.baby)?;
-        self.create(props).await
+        Ok(json)
+    }
+
+    /// Slaat een nieuw event op, als entry op de dagpagina van zijn begintijd,
+    /// en geeft het id (`<pagina>#<sleutel>`) terug. De auteur is de agent van
+    /// dit apparaat.
+    pub async fn create_event(&self, event: &BabyEvent) -> Result<String> {
+        let page = day_page(event.start_ms, utc_offset_minutes());
+        Ok(atomic_lib::host::log::append_log_entry(
+            &self.runtime(),
+            &atomic_lib::host::NoPush,
+            &self.config.baby,
+            &event_to_entry(event),
+            Some(&page),
+            None,
+        )
+        .await?)
+    }
+
+    async fn rewrite(&self, id: &str, change: impl FnOnce(&mut BabyEvent)) -> Result<()> {
+        let mut obj = self.entry(id).await?;
+        let o = obj.as_object_mut().ok_or("Entry is geen object")?;
+        let mut e = crate::mapping::event_from_entry(o).ok_or("Entry is geen babyevent")?;
+        change(&mut e);
+        atomic_lib::host::log::put_log_entry(&self.runtime(), &atomic_lib::host::NoPush, id, &event_to_entry(&e))
+            .await?;
+        Ok(())
     }
 
     /// Zet een eindtijd op een bestaand event (een slaap afsluiten).
     pub async fn close_event(&self, id: &str, end_ms: Millis) -> Result<()> {
-        let end = self
-            .config
-            .ontology
-            .prop("end")
-            .ok_or_else(|| crate::mapping::MappingError::Missing("end".into()))?
-            .to_string();
-        let mut r = self.db.get_resource(&id.to_string().into()).await?;
-        r.set_unsafe(end, Value::Timestamp(end_ms))?;
-        r.save_locally(&self.db).await?;
-        Ok(())
+        self.rewrite(id, |e| e.end_ms = Some(end_ms)).await
     }
 
     /// Past begin- en eindtijd van een event aan. `end_ms: None` laat de eindtijd
     /// zoals hij is.
     pub async fn set_times(&self, id: &str, start_ms: Millis, end_ms: Option<Millis>) -> Result<()> {
-        let prop = |n: &str| {
-            self.config
-                .ontology
-                .prop(n)
-                .map(str::to_string)
-                .ok_or_else(|| crate::mapping::MappingError::Missing(n.into()))
-        };
-        let mut r = self.db.get_resource(&id.to_string().into()).await?;
-        r.set_unsafe(prop("start")?, Value::Timestamp(start_ms))?;
-        if let Some(end) = end_ms {
-            r.set_unsafe(prop("end")?, Value::Timestamp(end))?;
-        }
-        r.save_locally(&self.db).await?;
-        Ok(())
+        self.rewrite(id, |e| {
+            e.start_ms = start_ms;
+            if end_ms.is_some() {
+                e.end_ms = end_ms;
+            }
+        })
+        .await
     }
 
     /// Naam en geboortedatum van de baby, uit de gedeelde drive. Zo zien
@@ -382,16 +417,19 @@ impl BabyNode {
         Ok(())
     }
 
-    /// Verwijdert een event: naar de prullenbak van de drive, zodat het met
-    /// [`Self::restore_event`] terug kan. Synct als gewone commit.
+    /// Verwijdert een event. [`Self::restore_event`] zet het terug onder
+    /// hetzelfde id, zolang dit proces draait.
     pub async fn delete_event(&self, id: &str) -> Result<()> {
-        atomic_lib::trash::trash(&self.db, id, &self.config.drive).await?;
+        let fields = self.entry(id).await?;
+        removed().insert(id.to_string(), fields);
+        atomic_lib::host::log::remove_log_entry(&self.runtime(), &atomic_lib::host::NoPush, id).await?;
         Ok(())
     }
 
-    /// Haalt een verwijderd event terug uit de prullenbak.
+    /// Zet een verwijderd event terug.
     pub async fn restore_event(&self, id: &str) -> Result<()> {
-        atomic_lib::trash::restore(&self.db, id, &self.config.drive).await?;
+        let fields = removed().remove(id).ok_or("Dit event is niet net verwijderd.")?;
+        atomic_lib::host::log::put_log_entry(&self.runtime(), &atomic_lib::host::NoPush, id, &fields).await?;
         Ok(())
     }
 
@@ -408,33 +446,51 @@ impl BabyNode {
 
     /// De laatste events van deze baby uit de lokale store, nieuwste eerst.
     pub async fn recent_events(&self, limit: usize) -> Result<Vec<BabyEvent>> {
-        let start = self
-            .config
-            .ontology
-            .prop("start")
-            .ok_or_else(|| crate::mapping::MappingError::Missing("start".into()))?;
+        let entries = atomic_lib::host::log::recent_log_entries(&self.db, &self.config.baby, limit).await?;
+        let mut events = events_from_entries(&serde_json::Value::Array(entries));
+        events.sort_by(|a, b| b.start_ms.cmp(&a.start_ms));
+        Ok(events)
+    }
+
+    /// Een event zoals vóór het log: een eigen resource. Alleen om de migratie te testen.
+    #[doc(hidden)]
+    pub async fn create_legacy_event(&self, event: &BabyEvent) -> Result<String> {
+        let props = crate::mapping::event_to_props(event, &self.config.ontology, &self.config.baby)?;
+        self.create(props).await
+    }
+
+    /// Zet events van vóór het log (elk een eigen resource onder de baby) om
+    /// naar entries en ruimt de oude resources op. Twee apparaten die dit
+    /// tegelijk doen maken dezelfde entries. Geeft het aantal omgezette events.
+    pub async fn migrate_legacy_events(&self) -> Result<usize> {
         let mut q = Query::new_prop_val(PARENT, &self.config.baby);
-        q.value = Some(Value::AtomicUrl(self.config.baby.clone().into()));
-        q.sort_by = Some(start.to_string());
-        q.sort_desc = true;
-        q.limit = Some(limit);
-        q.include_nested = true;
         q.include_external = true;
         q.for_agent = ForAgent::Sudo;
         q.drive = Some(self.config.drive.as_str().into());
-        let result = self.db.query(&q).await?;
-        let mut events: Vec<BabyEvent> = result
-            .resources
-            .iter()
-            .filter_map(|r| {
-                let json = r.to_json_ad(None).ok()?;
-                let mut obj: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&json).ok()?;
-                obj.insert("@id".into(), r.get_subject().to_string().into());
-                event_from_json_ad(&obj, &self.config.ontology)
-            })
-            .collect();
-        events.sort_by(|a, b| b.start_ms.cmp(&a.start_ms));
-        Ok(events)
+        let found = self.db.query(&q).await?;
+        let mut n = 0;
+        for subject in &found.subjects {
+            let Ok(r) = self.db.get_resource(subject).await else { continue };
+            let Ok(json) = r.to_json_ad(None) else { continue };
+            let Ok(mut obj) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&json) else {
+                continue;
+            };
+            obj.insert("@id".into(), subject.to_string().into());
+            let Some(old) = legacy_entry(&obj, &self.config.ontology) else { continue };
+            atomic_lib::host::log::append_log_entry(
+                &self.runtime(),
+                &atomic_lib::host::NoPush,
+                &self.config.baby,
+                &old.fields,
+                Some(&day_page(old.start_ms, utc_offset_minutes())),
+                Some(&old.key),
+            )
+            .await?;
+            let mut r = r;
+            r.destroy(&self.db).await?;
+            n += 1;
+        }
+        Ok(n)
     }
 
     /// Maakt de ontologie aan in de drive en geeft de subjects terug.

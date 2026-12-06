@@ -14,6 +14,7 @@ import uniffi.atomic_kotlin.AtomicNode
 import uniffi.babywatch_core.WatchButton
 import uniffi.babywatch_core.WatchCore
 import uniffi.babywatch_core.WatchDashboard
+import uniffi.babywatch_core.setUtcOffsetMinutes
 
 /** Configuratie die de telefoon via de Data Layer stuurt. De secret staat versleuteld. */
 class ConfigStore private constructor(context: Context) {
@@ -129,6 +130,8 @@ object Core {
     }
 
     private suspend fun get(context: Context): WatchCore? {
+        // Events komen op de pagina van hun lokale dag.
+        setUtcOffsetMinutes(java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000)
         core?.let { return it }
         val store = withContext(Dispatchers.IO) { ConfigStore.of(context) }
         if (!store.isSetUp) return null
