@@ -105,16 +105,21 @@ class MainActivity : Activity() {
         hint.visibility = if (live) android.view.View.VISIBLE else android.view.View.GONE
         // Niet "gekoppeld", maar wat echt waar is: live, of wanneer de laatste sync lukte.
         val last = Core.lastSyncedAt
-        val fmt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
         detail.text = when {
             err != null -> err.take(80)
             live -> ""
-            last > 0 && System.currentTimeMillis() - last > 24 * 3_600_000L ->
-                getString(R.string.last_synced_day, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(last)))
-            last > 0 -> getString(R.string.last_synced, fmt.format(java.util.Date(last)))
-            else -> getString(R.string.never_synced)
+            else -> listOfNotNull(syncedText(last), Core.dialError?.take(60)).joinToString("\n")
         }
         SmartButtonComplication.requestUpdateAll(this)
+    }
+
+    private fun syncedText(last: Long): String = when {
+        last <= 0 -> getString(R.string.never_synced)
+        System.currentTimeMillis() - last > 24 * 3_600_000L -> getString(
+            R.string.last_synced_day,
+            java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(last)),
+        )
+        else -> getString(R.string.last_synced, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(last)))
     }
 
     private fun openOnPhone() {

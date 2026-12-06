@@ -129,6 +129,10 @@ object Core {
     @Volatile var lastSyncedAt = 0L
         private set
 
+    /** Waarom de laatste poging om de telefoon te bellen mislukte (null = gelukt). */
+    @Volatile var dialError: String? = null
+        private set
+
     /** Laatste keer dat we de telefoon zelf (geforceerd) hebben gebeld. */
     private var lastDial = 0L
 
@@ -161,12 +165,22 @@ object Core {
         val now = System.currentTimeMillis()
         if (now - lastDial < 20_000) return
         lastDial = now
+        if (phoneIds.isEmpty()) dialError = "Geen telefoon in de koppeling"
         for (id in phoneIds) {
             val r = withTimeoutOrNull(10_000) { runCatching { n.pair(id) } }
             when {
-                r == null -> Log.w(TAG, "telefoon ${id.take(12)} niet bereikbaar (timeout)")
-                r.isFailure -> Log.w(TAG, "telefoon ${id.take(12)} niet bereikbaar: ${r.exceptionOrNull()?.message}")
-                else -> Log.i(TAG, "telefoon ${id.take(12)} gesynct: ${r.getOrNull()?.imported} binnen")
+                r == null -> {
+                    dialError = "Telefoon antwoordt niet"
+                    Log.w(TAG, "telefoon ${id.take(12)} niet bereikbaar (timeout)")
+                }
+                r.isFailure -> {
+                    dialError = r.exceptionOrNull()?.message ?: "Telefoon niet bereikbaar"
+                    Log.w(TAG, "telefoon ${id.take(12)} niet bereikbaar: $dialError")
+                }
+                else -> {
+                    dialError = null
+                    Log.i(TAG, "telefoon ${id.take(12)} gesynct: ${r.getOrNull()?.imported} binnen")
+                }
             }
         }
     }
@@ -176,7 +190,8 @@ object Core {
     private fun report(context: Context) {
         val id = node?.nodeId() ?: return
         val live = livePeers() > 0
-        val key = "$id|$live|${lastSyncedAt / 60_000}|$lastError"
+        val err = lastError ?: dialError.takeIf { !live }
+        val key = "$id|$live|${lastSyncedAt / 60_000}|$err"
         if (key == lastReport) return
         lastReport = key
         runCatching {
@@ -184,7 +199,7 @@ object Core {
                 dataMap.putString("nodeId", id)
                 dataMap.putBoolean("live", live)
                 dataMap.putLong("lastSyncedAt", lastSyncedAt)
-                dataMap.putString("error", lastError ?: "")
+                dataMap.putString("error", err ?: "")
                 dataMap.putLong("at", System.currentTimeMillis())
             }.asPutDataRequest()
             com.google.android.gms.wearable.Wearable.getDataClient(context).putDataItem(req)

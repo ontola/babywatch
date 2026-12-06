@@ -441,6 +441,7 @@ class BabyState extends ChangeNotifier {
       live: liveHere,
       lastSynced: last > 0 ? DateTime.fromMillisecondsSinceEpoch(last) : null,
       reported: report != null,
+      error: liveHere || (report?.live ?? false) ? null : report?.error.isNotEmpty == true ? report!.error : null,
     );
   }
 
@@ -698,7 +699,10 @@ class RestartNeeded implements Exception {
 
 /// De echte syncstatus van het horloge.
 class WatchSync {
-  const WatchSync({required this.live, required this.lastSynced, required this.reported});
+  const WatchSync({required this.live, required this.lastSynced, required this.reported, this.error});
+
+  /// Waarom het horloge de telefoon niet bereikt, zoals het horloge het meldt.
+  final String? error;
 
   /// Nu live verbonden met deze telefoon.
   final bool live;
@@ -717,8 +721,9 @@ class WatchSync {
   String get label {
     if (live) return 'Live verbonden';
     final t = lastSynced;
-    if (t != null) return 'Niet verbonden, laatst gesynct ${ago(t)}';
-    if (reported) return 'Nog nooit gesynct';
+    final why = error == null ? '' : ' ($error)';
+    if (t != null) return 'Niet verbonden, laatst gesynct ${ago(t)}$why';
+    if (reported) return 'Nog nooit gesynct$why';
     return 'Nog geen syncstatus van het horloge';
   }
 
