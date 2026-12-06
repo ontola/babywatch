@@ -66,7 +66,7 @@ class ActionList extends StatelessWidget {
     final active = hub.active;
     final own = hub.own;
     return ActionTile(
-      icon: Icons.child_care,
+      icon: Icons.mic_none,
       title: own != null
           ? 'Deze telefoon is de babyfoon'
           : active.isNotEmpty

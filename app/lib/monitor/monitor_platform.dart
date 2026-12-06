@@ -29,6 +29,17 @@ class MonitorPlatform {
   static Future<bool> hasMic() async =>
       supported && (await _ch.invokeMethod<bool>('hasMic') ?? false);
 
+  /// De naam van de telefoon ("Galaxy S24 van Anja"), of null.
+  static Future<String?> deviceName() async {
+    if (!supported) return null;
+    try {
+      final n = (await _ch.invokeMethod<String>('deviceName'))?.trim();
+      return n == null || n.isEmpty ? null : n;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   static Future<bool> requestMic() async =>
       supported && (await _ch.invokeMethod<bool>('requestMic') ?? false);
 

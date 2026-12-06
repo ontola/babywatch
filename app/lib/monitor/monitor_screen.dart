@@ -159,6 +159,15 @@ class _StartDialogState extends State<_StartDialog> {
   final _name = TextEditingController(text: 'Babyfoon');
 
   @override
+  void initState() {
+    super.initState();
+    // Standaard de naam van deze telefoon, zolang er nog niet getypt is.
+    MonitorPlatform.deviceName().then((n) {
+      if (n != null && mounted && _name.text == 'Babyfoon') _name.text = n;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Babyfoon aanzetten'),

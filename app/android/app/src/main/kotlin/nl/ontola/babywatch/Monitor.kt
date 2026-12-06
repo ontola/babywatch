@@ -72,6 +72,16 @@ object Monitor {
         MethodChannel(messenger, "babywatch/monitor").setMethodCallHandler { call, result ->
             when (call.method) {
                 "hasMic" -> result.success(hasMic())
+                // Naam van de telefoon uit de Android-instellingen, anders het model.
+                "deviceName" -> result.success(
+                    runCatching {
+                        android.provider.Settings.Global.getString(
+                            app.contentResolver, android.provider.Settings.Global.DEVICE_NAME,
+                        )
+                    }.getOrNull()?.takeIf { it.isNotBlank() }
+                        ?: listOf(android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }, android.os.Build.MODEL)
+                            .joinToString(" ").trim(),
+                )
                 "requestMic" -> MainActivity.requestMic { result.success(it) }
                 "startCapture" -> {
                     if (!hasMic()) {
