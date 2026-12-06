@@ -38,6 +38,15 @@ pub struct BabyEvent {
     pub end_ms: Option<Millis>,
     /// Subject van de agent die het logde (wie van jullie tweeën).
     pub author: Option<String>,
+    /// Wanneer het event gelogd is (niet wanneer het gebeurde), in ms.
+    #[serde(default)]
+    pub created_ms: Option<Millis>,
+    /// Begin van het node-ID van het apparaat waarop het gelogd is.
+    #[serde(default)]
+    pub device: Option<String>,
+    /// Soort apparaat: "phone", "tablet" of "watch".
+    #[serde(default)]
+    pub device_kind: Option<String>,
     pub feed_type: Option<FeedType>,
     pub amount_ml: Option<i64>,
     pub wet: Option<bool>,
@@ -53,6 +62,9 @@ impl BabyEvent {
             start_ms,
             end_ms: None,
             author: None,
+            created_ms: None,
+            device: None,
+            device_kind: None,
             feed_type: None,
             amount_ml: None,
             wet: None,

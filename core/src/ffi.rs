@@ -95,7 +95,8 @@ impl WatchCore {
         birth_ms: Option<i64>,
     ) -> Result<Arc<Self>, WatchError> {
         let config: Config = serde_json::from_str(&config_json).map_err(fail)?;
-        let backend = BabyNode::from_db(node.db().clone(), config);
+        let mut backend = BabyNode::from_db(node.db().clone(), config);
+        backend.device_kind = Some("watch".into());
         let events = backend.recent_events(300).await.map_err(fail)?;
         Ok(Arc::new(WatchCore { inner: Mutex::new(Inner { backend, events }), birth_ms }))
     }

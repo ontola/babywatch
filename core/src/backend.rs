@@ -7,7 +7,7 @@
 //! regelt Atomic zelf: de eigen apparaten van een ouder delen diens agent, de
 //! andere ouder komt erbij met een uitnodiging (invite-token).
 
-use crate::mapping::{day_page, event_to_entry, events_from_entries, legacy_entry, PropValue, IS_A, PARENT};
+use crate::mapping::{day_page, event_to_entry, events_from_entries, legacy_entry, with_device, PropValue, IS_A, PARENT};
 use crate::model::{BabyEvent, ButtonAction, Millis};
 use crate::ontology::{OntologyUrls, CLASSES, ONTOLOGY_SHORTNAME, PROPERTIES};
 use atomic_lib::agents::ForAgent;
@@ -140,6 +140,9 @@ async fn identity(db: &Db, agent_secret: Option<&str>, parent_name: &str) -> Res
 pub struct BabyNode {
     db: Db,
     pub config: Config,
+    /// Soort apparaat dat nieuwe events logt ("phone", "tablet", "watch"),
+    /// voor "gelogd op" bij elke entry.
+    pub device_kind: Option<String>,
 }
 
 impl BabyNode {
@@ -175,6 +178,7 @@ impl BabyNode {
         d.save_locally(&db).await?;
 
         let mut node = BabyNode {
+            device_kind: None,
             db,
             config: Config { drive: drive.clone(), ..Default::default() },
         };
@@ -189,7 +193,7 @@ impl BabyNode {
         let db = open_db(dir).await?;
         db.load_agent_from_secret(agent_secret).await?;
         db.set_active_drive(&config.drive)?;
-        Ok(BabyNode { db, config })
+        Ok(BabyNode { db, config, device_kind: None })
     }
 
     /// Leest de config (ontologie en baby) uit een gesynchroniseerde drive.
@@ -242,7 +246,7 @@ impl BabyNode {
     /// Op een store die al open is, zoals de `AtomicNode` van atomic_kotlin
     /// op het horloge. Agent, drive en peers regelt die node zelf.
     pub fn from_db(db: Db, config: Config) -> Self {
-        BabyNode { db, config }
+        BabyNode { db, config, device_kind: None }
     }
 
     /// Opent een apparaat dat al eens gekoppeld is.
@@ -346,14 +350,19 @@ impl BabyNode {
 
     /// Slaat een nieuw event op, als entry op de dagpagina van zijn begintijd,
     /// en geeft het id (`<pagina>#<sleutel>`) terug. De auteur is de agent van
-    /// dit apparaat.
+    /// dit apparaat; ook het apparaat zelf komt erbij.
     pub async fn create_event(&self, event: &BabyEvent) -> Result<String> {
         let page = day_page(event.start_ms, utc_offset_minutes());
+        let fields = with_device(
+            event_to_entry(event),
+            atomic_lib::sync::peer::get_node_id(),
+            self.device_kind.as_deref(),
+        );
         Ok(atomic_lib::host::log::append_log_entry(
             &self.runtime(),
             &atomic_lib::host::NoPush,
             &self.config.baby,
-            &event_to_entry(event),
+            &fields,
             Some(&page),
             None,
         )
@@ -672,7 +681,7 @@ pub mod p2p {
         if found.is_empty() {
             return Err("Geen ander apparaat van je gevonden. Open Babywatch op een telefoon waar je al in het gezin zit en probeer het opnieuw.".into());
         }
-        let mut node = BabyNode { db, config: Config::default() };
+        let mut node = BabyNode { db, config: Config::default(), device_kind: None };
         start(&node, device_name).await?;
         let me = node_id();
         let ids: Vec<String> = found.into_iter().filter(|id| Some(id) != me.as_ref()).collect();
@@ -769,7 +778,7 @@ pub mod p2p {
         let db = open_db(dir).await?;
         let (_agent, secret) = identity(&db, agent_secret, parent_name).await?;
         let config = Config { drive: invite.drive.clone(), peers: vec![invite.node_id.clone()], ..Default::default() };
-        let mut node = BabyNode { db, config };
+        let mut node = BabyNode { db, config, device_kind: None };
         start(&node, parent_name).await?;
         let endpoint = peer::endpoint().ok_or("Iroh draait niet")?;
         atomic_lib::sync::invite::redeem_at(endpoint, node.db(), &invite.node_id, &invite.token)
