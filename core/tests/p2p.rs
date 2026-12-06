@@ -89,6 +89,27 @@ async fn tijden_aanpassen() {
     assert_eq!((ev[0].start_ms, ev[0].end_ms), (8_000, Some(20_000)));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn oude_events_worden_entries() {
+    let tmp = std::env::temp_dir().join(format!("babywatch-migrate-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let (node, _) = BabyNode::create_family(&tmp, "Joep", "Baby", None).await.unwrap();
+    let mut feed = BabyEvent::new(EventKind::Feed, 1_000);
+    feed.amount_ml = Some(60);
+    node.create_legacy_event(&feed).await.unwrap();
+    node.create_legacy_event(&BabyEvent::new(EventKind::Diaper, 2_000)).await.unwrap();
+    node.create_event(&BabyEvent::new(EventKind::Sleep, 3_000)).await.unwrap();
+    assert_eq!(node.recent_events(10).await.unwrap().len(), 1, "alleen het nieuwe event is een entry");
+
+    assert_eq!(node.migrate_legacy_events().await.unwrap(), 2);
+    let ev = node.recent_events(10).await.unwrap();
+    assert_eq!(ev.len(), 3);
+    assert_eq!(ev[2].amount_ml, Some(60));
+    // Nog een keer: niets meer te doen, en geen dubbele entries.
+    assert_eq!(node.migrate_legacy_events().await.unwrap(), 0);
+    assert_eq!(node.recent_events(10).await.unwrap().len(), 3);
+}
+
 #[test]
 fn uitnodiging_als_link() {
     use babywatch_core::backend::Invite;

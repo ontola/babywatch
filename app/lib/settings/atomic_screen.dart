@@ -1,4 +1,5 @@
 import 'package:atomic_flutter/atomic_flutter.dart';
+import 'package:atomic_store_flutter/atomic_store_flutter.dart' show AtomicNodeSettings;
 // atomic_flutter bouwt op het Material uit de Flutter SDK; geef het dat als ouder.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as sdk;
@@ -9,7 +10,7 @@ import '../ui/theme.dart';
 
 /// Het Atomic-menu: dezelfde gedeelde instellingen als in de andere
 /// Atomic-apps (account, dit apparaat, gekoppelde apparaten), uit
-/// `atomic_flutter`. Babywatch levert alleen de gegevens via [BabyAtomicBackend].
+/// `atomic_flutter`, op de node van atomic_store_flutter ([BabyAtomicBackend]).
 class AtomicScreen extends StatelessWidget {
   const AtomicScreen({super.key, required this.state});
   final BabyState state;
@@ -23,7 +24,12 @@ class AtomicScreen extends StatelessWidget {
         data: babySdkTheme,
         child: sdk.Material(
           type: sdk.MaterialType.transparency,
-          child: AtomicUserPanel(backend: BabyAtomicBackend(state)),
+          child: state.family == null
+              ? const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('Maak eerst een gezin aan in de instellingen.'),
+                )
+              : AtomicUserPanel(backend: BabyAtomicBackend(state)),
         ),
       ),
     );
@@ -62,32 +68,14 @@ final babySdkTheme = sdk.ThemeData(
   ],
 );
 
-class BabyAtomicBackend extends AtomicSettingsBackend {
-  BabyAtomicBackend(this.state);
+/// Het standaard Atomic-menu op de node van atomic_store_flutter, met wat
+/// Babywatch anders doet: één gedeelde drive per gezin, en de uitnodiging is
+/// de Babywatch-link (die de app zelf opent).
+class BabyAtomicBackend extends AtomicNodeSettings {
+  BabyAtomicBackend(this.state) : super(state.family!.node);
   final BabyState state;
 
-  @override
-  Future<AtomicIdentity?> getActiveAgent() async {
-    final info = state.atomicInfo();
-    if (info == null) return null;
-    return AtomicIdentity(subject: info.agent, name: state.agentName());
-  }
-
-  @override
-  Future<String> exportSecret() async {
-    final s = state.settings.agentSecret;
-    if (s == null) throw 'Geen secret op dit apparaat';
-    return s;
-  }
-
-  @override
-  Future<List<String>> listDrives() async {
-    final d = state.atomicInfo()?.drive;
-    return d == null ? const [] : [d];
-  }
-
-  @override
-  String? getActiveDrive() => state.atomicInfo()?.drive;
+  static const _oneDrive = 'Babywatch gebruikt één gedeelde drive per gezin';
 
   @override
   Future<String> getDriveName(String drive) async {
@@ -96,45 +84,22 @@ class BabyAtomicBackend extends AtomicSettingsBackend {
   }
 
   @override
-  Future<void> createDrive(String name) async =>
-      throw 'Babywatch gebruikt één gedeelde drive per gezin';
+  Future<void> createDrive(String name) async => throw _oneDrive;
 
   @override
   Future<void> switchDrive(String drive) async {
-    if (drive != getActiveDrive()) throw 'Babywatch gebruikt één gedeelde drive per gezin';
+    if (drive != getActiveDrive()) throw _oneDrive;
   }
 
+  /// Uitloggen of met een andere secret inloggen zou het gezin loskoppelen.
   @override
-  Future<String?> getPeerId() async => state.nodeId;
+  Future<void> Function()? get signOut => null;
 
   @override
-  Future<String> getDeviceName() async => state.deviceName();
+  Future<String> Function(String secret)? get signInWithSecret => null;
 
   @override
-  Future<void> setDeviceName(String name) async => state.setDeviceName(name);
-
-  @override
-  Future<List<Map<String, String>>> getKnownPeers() async => [
-        for (final p in state.atomicInfo()?.peers ?? const [])
-          {
-            'node_id': p.nodeId,
-            'name': p.name,
-            if (p.lastSyncedMs != null) 'last_synced': '${p.lastSyncedMs}',
-          },
-      ];
-
-  @override
-  Future<Set<String>> livePeerIds() async => state.livePeerIds().toSet();
-
-  @override
-  Future<void> removeKnownPeer(String nodeId) async => state.removePeer(nodeId);
-
-  /// Koppelen gaat in Babywatch via de uitnodiging voor de andere ouder en
-  /// vanzelf voor het horloge.
-  @override
-  Future<void> pair(BuildContext context) async {
-    Navigator.of(context).pop();
-  }
+  Future<String> Function(String linkOrToken)? get openInvite => null;
 
   @override
   Future<String> Function({required bool canEdit})? get inviteLink =>

@@ -1,7 +1,8 @@
 //! Kotlin-API voor het horloge, via UniFFI. Zelfde gedrag als de Flutter-brug:
 //! de watchface roept `dashboard` aan voor de complicaties en `press` bij een tik.
 
-use crate::backend::{p2p, BabyNode, Config};
+use crate::backend::{BabyNode, Config};
+use atomic_kotlin::AtomicNode;
 use crate::needs::NeedLevel;
 use crate::{apply, button_faces, derive_status, insights, press, BabyEvent, ButtonAction, SmartButton};
 use std::sync::Arc;
@@ -46,12 +47,6 @@ pub struct WatchDashboard {
     pub slept_last_24h_minutes: i64,
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct WatchSync {
-    pub live_peers: u32,
-    pub node_id: String,
-}
-
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum WatchError {
     #[error("{msg}")]
@@ -72,9 +67,6 @@ fn level(l: NeedLevel) -> WatchLevel {
     }
 }
 
-/// De kern van dit proces, zodra die draait.
-static CORE: Mutex<Option<Arc<WatchCore>>> = Mutex::const_new(None);
-
 /// Na zo lang is een schone luier echt aan de beurt (ring vol).
 pub const DIAPER_FULL_MS: i64 = 5 * 60 * 60 * 1000;
 
@@ -83,6 +75,8 @@ struct Inner {
     events: Vec<BabyEvent>,
 }
 
+/// De babylogica op de Atomic-node van het horloge. De node zelf (store,
+/// agent, Iroh, peers) komt uit atomic_kotlin; Kotlin opent en beheert hem.
 #[derive(uniffi::Object)]
 pub struct WatchCore {
     inner: Mutex<Inner>,
@@ -91,75 +85,27 @@ pub struct WatchCore {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl WatchCore {
-    /// Opent de lokale store van het horloge in `data_dir` en start Iroh. De
-    /// config (met het node-ID van de telefoon in `peers`) en de agent-secret
-    /// komen via de Wear Data Layer van de telefoon.
+    /// `node` is de geopende `AtomicNode` van het horloge, al ingelogd met de
+    /// agent van de telefoon. `config_json` is de gezinsconfig die de telefoon
+    /// via de Wear Data Layer stuurt (drive, baby, ontologie).
     #[uniffi::constructor]
-    pub async fn connect(
-        data_dir: String,
+    pub async fn create(
+        node: Arc<AtomicNode>,
         config_json: String,
-        agent_secret: String,
         birth_ms: Option<i64>,
     ) -> Result<Arc<Self>, WatchError> {
-        // Eén kern per proces: de store en de Iroh-node blijven open zodra ze
-        // gestart zijn. Een tweede `connect` (na een herstart van de service,
-        // of een afgebroken eerste poging) krijgt dezelfde kern terug, anders
-        // botst hij op "store is already open". De start loopt als eigen taak,
-        // zodat een geannuleerde aanroeper hem niet halverwege afbreekt.
-        let task = tokio::spawn(async move {
-            let mut slot = CORE.lock().await;
-            let config: Config = serde_json::from_str(&config_json).map_err(fail)?;
-            if let Some(core) = slot.as_ref() {
-                let mut inner = core.inner.lock().await;
-                for p in &config.peers {
-                    if !inner.backend.config.peers.contains(p) {
-                        atomic_lib::sync::peer::add_known_peer_for_drive(
-                            inner.backend.db(),
-                            p,
-                            "",
-                            &inner.backend.config.drive,
-                        );
-                        inner.backend.config.peers.push(p.clone());
-                    }
-                }
-                p2p::sync_now(&inner.backend).await;
-                inner.events = inner.backend.recent_events(300).await.map_err(fail)?;
-                return Ok(core.clone());
-            }
-            let backend = BabyNode::open(std::path::Path::new(&data_dir), &agent_secret, config)
-                .await
-                .map_err(fail)?;
-            p2p::start(&backend, "Horloge").await.map_err(fail)?;
-            let core = Arc::new(WatchCore {
-                inner: Mutex::new(Inner { backend, events: Vec::new() }),
-                birth_ms,
-            });
-            *slot = Some(core.clone());
-            let mut inner = core.inner.lock().await;
-            p2p::sync_now(&inner.backend).await;
-            inner.events = inner.backend.recent_events(300).await.map_err(fail)?;
-            drop(inner);
-            Ok(core)
-        });
-        task.await.map_err(fail)?
+        let config: Config = serde_json::from_str(&config_json).map_err(fail)?;
+        let backend = BabyNode::from_db(node.db().clone(), config);
+        let events = backend.recent_events(300).await.map_err(fail)?;
+        Ok(Arc::new(WatchCore { inner: Mutex::new(Inner { backend, events }), birth_ms }))
     }
 
     /// Leest de lokale store opnieuw; wat andere apparaten loggen komt daar
-    /// via de live-sync vanzelf in. Synct eerst met peers die nog niet live zijn.
+    /// via de live-sync vanzelf in.
     pub async fn refresh(&self) -> Result<(), WatchError> {
         let mut inner = self.inner.lock().await;
-        p2p::sync_now(&inner.backend).await;
         inner.events = inner.backend.recent_events(300).await.map_err(fail)?;
         Ok(())
-    }
-
-    /// Hoeveel apparaten nu live verbonden zijn, en het eigen node-ID. Voor een
-    /// statusregel op het horloge en in de logs.
-    pub fn sync_status(&self) -> WatchSync {
-        WatchSync {
-            live_peers: atomic_lib::sync::peer::live_peer_count() as u32,
-            node_id: p2p::node_id().unwrap_or_default(),
-        }
     }
 
     /// Hoeveel events er lokaal staan (diagnose).
@@ -229,4 +175,11 @@ pub fn dashboard_for(events: &[BabyEvent], birth_ms: Option<i64>, now_ms: i64) -
         slept_last_6h_minutes: i.slept_last_6h_ms / 60_000,
         slept_last_24h_minutes: i.slept_last_24h_ms / 60_000,
     }
+}
+
+/// Het verschil met UTC in minuten, voor de dagpagina's van het log. Roep aan
+/// voor [`WatchCore::create`] en bij een tijdzonewissel.
+#[uniffi::export]
+pub fn set_utc_offset_minutes(minutes: i32) {
+    crate::backend::set_utc_offset_minutes(minutes);
 }

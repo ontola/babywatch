@@ -2,6 +2,7 @@
 name = "babywatch_core"
 version = "0.1.0"
 edition = "2021"
+default-run = "babywatch"
 description = "Gedeelde kern van Babywatch: datamodel, slimme knoppen en Atomic Data-sync"
 license = "MIT"
 
@@ -14,8 +15,9 @@ crate-type = ["rlib", "cdylib", "staticlib"]
 default = ["atomic"]
 # Zonder deze feature compileert alleen het pure datamodel, handig voor snelle tests.
 atomic = ["dep:atomic_lib", "dep:tokio"]
-# Kotlin-bindings voor het horloge.
-ffi = ["atomic", "dep:uniffi"]
+# Kotlin-bindings voor het horloge: de kern plus atomic_kotlin (de Atomic-node,
+# peers en uitnodigingen) in één native library.
+ffi = ["atomic", "dep:uniffi", "dep:atomic_kotlin"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -23,7 +25,10 @@ serde_json = "1"
 base64 = "0.22"
 thiserror = "2"
 log = "0.4"
-atomic_lib = { version = "0.41.2", optional = true, features = ["db-redb", "iroh", "discovery"] }
+# Uit atomic-server zelf, zodat de kern, atomic_kotlin (horloge) en
+# atomic_store_flutter (telefoon) dezelfde atomic_lib delen.
+atomic_lib = { git = "https://github.com/ontola/atomic-server", rev = "916122ee2046e6d34c76f6fc86f7695ffadf253e", optional = true, features = ["db-redb", "iroh", "discovery"] }
+atomic_kotlin = { git = "https://github.com/ontola/atomic-server", rev = "916122ee2046e6d34c76f6fc86f7695ffadf253e", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"], optional = true }
 uniffi = { version = "0.33", features = ["tokio"], optional = true }
 

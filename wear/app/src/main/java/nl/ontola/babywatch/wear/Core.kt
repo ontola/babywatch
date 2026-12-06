@@ -9,9 +9,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import org.json.JSONObject
+import uniffi.atomic_kotlin.AtomicNode
 import uniffi.babywatch_core.WatchButton
 import uniffi.babywatch_core.WatchCore
 import uniffi.babywatch_core.WatchDashboard
+import uniffi.babywatch_core.setUtcOffsetMinutes
 
 /** Configuratie die de telefoon via de Data Layer stuurt. De secret staat versleuteld. */
 class ConfigStore private constructor(context: Context) {
@@ -75,12 +78,14 @@ class ConfigStore private constructor(context: Context) {
 }
 
 /**
- * Eén gedeelde Rust-kern voor het hele horloge-proces. De data staat lokaal;
- * de kern synct via Iroh met de telefoon. Hooguit eens per minuut opnieuw lezen.
+ * Eén gedeelde Atomic-node en babykern voor het hele horloge-proces. De node
+ * (lokale store, agent, Iroh, peers) komt uit atomic_kotlin; de babylogica
+ * draait in de Rust-kern op diezelfde node. Hooguit eens per minuut opnieuw lezen.
  */
 object Core {
     private const val TAG = "BabywatchCore"
     private val lock = Mutex()
+    private var node: AtomicNode? = null
     private var core: WatchCore? = null
     private var lastRefresh = 0L
 
@@ -101,31 +106,51 @@ object Core {
 
     /** Aantal live verbonden apparaten (meestal de telefoon). */
     fun livePeers(): Int {
-        val n = core?.syncStatus()?.livePeers?.toInt() ?: 0
+        val n = node?.livePeerCount()?.toInt() ?: 0
         if (n > 0) lastConnectedAt = System.currentTimeMillis()
         return n
     }
 
+    /** Nieuwe koppeling van de telefoon: de kern opnieuw opbouwen. De node blijft open. */
     fun reset() {
         core = null
         lastRefresh = 0L
     }
 
+    /** Eén node per proces: store en Iroh blijven open zodra ze gestart zijn. */
+    private suspend fun node(context: Context, store: ConfigStore): AtomicNode {
+        node?.let { return it }
+        val dataDir = context.filesDir.resolve("atomic").absolutePath
+        Log.i(TAG, "Atomic-node openen in $dataDir")
+        val n = AtomicNode.open(dataDir)
+        n.signIn(store.secret!!)
+        n.startPeer("Horloge")
+        node = n
+        return n
+    }
+
     private suspend fun get(context: Context): WatchCore? {
+        // Events komen op de pagina van hun lokale dag.
+        setUtcOffsetMinutes(java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000)
         core?.let { return it }
         val store = withContext(Dispatchers.IO) { ConfigStore.of(context) }
         if (!store.isSetUp) return null
-        // Eigen lokale Atomic-store op het horloge; synct peer-to-peer met de telefoon.
-        val dataDir = context.filesDir.resolve("atomic").absolutePath
-        Log.i(TAG, "kern starten in $dataDir")
         return runCatching {
-            WatchCore.connect(dataDir, store.configJson!!, store.secret!!, store.birthMs)
+            val n = node(context, store)
+            val config = JSONObject(store.configJson!!)
+            // Dezelfde agent als de telefoon (ook na opnieuw koppelen), en de drive van het gezin.
+            n.signIn(store.secret!!)
+            n.setActiveDrive(config.getString("drive"))
+            // Het node-ID van de telefoon: Iroh belt hem zelf zodra hij bereikbaar is.
+            val peers = config.optJSONArray("peers")
+            for (i in 0 until (peers?.length() ?: 0)) n.addPeer(peers!!.getString(i))
+            withTimeoutOrNull(8_000) { n.syncNow(8_000u) }
+            WatchCore.create(n, store.configJson!!, store.birthMs)
         }.onSuccess {
             core = it
             lastRefresh = System.currentTimeMillis()
             lastError = null
-            val s = it.syncStatus()
-            Log.i(TAG, "kern draait: node ${s.nodeId.take(12)}, ${s.livePeers} live peers, ${it.eventCount()} events")
+            Log.i(TAG, "kern draait: node ${node?.nodeId()?.take(12)}, ${livePeers()} live peers, ${it.eventCount()} events")
         }.onFailure {
             lastError = it.message
             Log.e(TAG, "kern starten mislukt", it)
@@ -139,11 +164,14 @@ object Core {
         val interval = if (c.eventCount() == 0u) 10_000 else 60_000
         if (now - lastRefresh > interval) {
             val before = c.eventCount()
-            runCatching { c.refresh() }
-                .onFailure { lastError = it.message; Log.w(TAG, "verversen mislukt", it) }
+            runCatching {
+                // Eerst syncen met peers die nog niet live zijn, dan opnieuw lezen.
+                withTimeoutOrNull(8_000) { node?.syncNow(8_000u) }
+                c.refresh()
+            }.onFailure { lastError = it.message; Log.w(TAG, "verversen mislukt", it) }
             lastRefresh = now
             val after = c.eventCount()
-            Log.i(TAG, "ververst: ${c.syncStatus().livePeers} live peers, $after events")
+            Log.i(TAG, "ververst: ${livePeers()} live peers, $after events")
             // Nieuwe data via de sync: laat de watchface de knoppen opnieuw ophalen.
             if (after != before) SmartButtonComplication.requestUpdateAll(context)
         }
@@ -162,8 +190,8 @@ object Core {
      * Daarna bevriest Samsung de app en zou de tik wachten tot de volgende keer.
      */
     suspend fun push(context: Context) = lock.withLock {
-        val c = get(context) ?: return@withLock
-        val ok = withTimeoutOrNull(8_000) { runCatching { c.refresh() }.isSuccess }
+        val n = node ?: return@withLock
+        val ok = withTimeoutOrNull(8_000) { runCatching { n.syncNow(8_000u) }.isSuccess }
         lastRefresh = System.currentTimeMillis()
         Log.i(TAG, "na tik: ${livePeers()} live peers, sync=${ok ?: "timeout"}")
     }

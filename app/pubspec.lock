@@ -61,8 +61,26 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/atomic_flutter"
-      ref: HEAD
-      resolved-ref: "3b86fa985dcfa837c4c9eeb342de3dc05ea6c7ec"
+      ref: "916122ee2046e6d34c76f6fc86f7695ffadf253e"
+      resolved-ref: "916122ee2046e6d34c76f6fc86f7695ffadf253e"
+      url: "https://github.com/ontola/atomic-server"
+    source: git
+    version: "0.1.0"
+  atomic_store:
+    dependency: "direct main"
+    description:
+      path: "packages/atomic_store"
+      ref: "916122ee2046e6d34c76f6fc86f7695ffadf253e"
+      resolved-ref: "916122ee2046e6d34c76f6fc86f7695ffadf253e"
+      url: "https://github.com/ontola/atomic-server"
+    source: git
+    version: "0.1.0"
+  atomic_store_flutter:
+    dependency: "direct main"
+    description:
+      path: "packages/atomic_store_flutter"
+      ref: "916122ee2046e6d34c76f6fc86f7695ffadf253e"
+      resolved-ref: "916122ee2046e6d34c76f6fc86f7695ffadf253e"
       url: "https://github.com/ontola/atomic-server"
     source: git
     version: "0.1.0"
@@ -236,10 +254,10 @@ packages:
     dependency: "direct main"
     description:
       name: flutter_rust_bridge
-      sha256: "37ef40bc6f863652e865f0b2563ea07f0d3c58d8efad803cc01933a4b2ee067e"
+      sha256: e87d6b9ee934dcd24a128ccb2bd91905d2d5fe5c06245d6a8f5477d4907a437a
       url: "https://pub.dev"
     source: hosted
-    version: "2.11.1"
+    version: "2.12.0"
   flutter_secure_storage:
     dependency: "direct main"
     description:

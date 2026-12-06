@@ -136,6 +136,127 @@ pub fn events_from_body(body: &Json, urls: &OntologyUrls) -> Vec<BabyEvent> {
     out
 }
 
+// ── Log-entries ──
+//
+// Sinds 2026-12-06 is een event geen eigen resource meer maar een entry in het
+// log van de baby: ChatLog-pagina's, één per dag (zie `atomic_lib::host::log`).
+// Een entry is een plat JSON-object met korte veldnamen. `a` (auteur) en `c`
+// (aangemaakt) vult Atomic zelf in; `t` is wat de Atomic-app als tekst toont.
+
+/// Het label per soort, zoals de app ze toont.
+pub fn kind_label(kind: EventKind) -> &'static str {
+    match kind {
+        EventKind::Feed => "Eten",
+        EventKind::Sleep => "Slapen",
+        EventKind::Diaper => "Luier",
+    }
+}
+
+/// De velden van een event als log-entry.
+pub fn event_to_entry(e: &BabyEvent) -> Json {
+    let mut o = Map::new();
+    o.insert("t".into(), kind_label(e.kind).into());
+    o.insert("kind".into(), kind_shortname(e.kind).into());
+    o.insert("start".into(), e.start_ms.into());
+    if let Some(end) = e.end_ms {
+        o.insert("end".into(), end.into());
+    }
+    if let Some(t) = e.feed_type {
+        o.insert("ft".into(), feed_type_str(t).into());
+    }
+    if let Some(ml) = e.amount_ml {
+        o.insert("ml".into(), ml.into());
+    }
+    if let Some(w) = e.wet {
+        o.insert("wet".into(), w.into());
+    }
+    if let Some(d) = e.dirty {
+        o.insert("dirty".into(), d.into());
+    }
+    if let Some(n) = &e.note {
+        o.insert("note".into(), n.clone().into());
+    }
+    Json::Object(o)
+}
+
+/// Een event uit een log-entry (velden plus `id`). `None` voor iets anders.
+pub fn event_from_entry(o: &Map<String, Json>) -> Option<BabyEvent> {
+    let kind = match o.get("kind")?.as_str()? {
+        "feed" => EventKind::Feed,
+        "sleep" => EventKind::Sleep,
+        "diaper" => EventKind::Diaper,
+        _ => return None,
+    };
+    let mut e = BabyEvent::new(kind, o.get("start")?.as_i64()?);
+    e.id = o.get("id").and_then(Json::as_str).unwrap_or_default().to_string();
+    e.end_ms = o.get("end").and_then(Json::as_i64);
+    e.feed_type = o.get("ft").and_then(Json::as_str).and_then(feed_type_parse);
+    e.amount_ml = o.get("ml").and_then(Json::as_i64);
+    e.wet = o.get("wet").and_then(Json::as_bool);
+    e.dirty = o.get("dirty").and_then(Json::as_bool);
+    e.note = o.get("note").and_then(Json::as_str).map(str::to_string);
+    e.author = o.get("a").and_then(Json::as_str).map(str::to_string);
+    Some(e)
+}
+
+/// Alle events uit een JSON-lijst van entries (zoals de store ze teruggeeft).
+pub fn events_from_entries(entries: &Json) -> Vec<BabyEvent> {
+    entries
+        .as_array()
+        .map(|a| a.iter().filter_map(Json::as_object).filter_map(event_from_entry).collect())
+        .unwrap_or_default()
+}
+
+/// De naam van de dagpagina voor een tijdstip: de lokale datum
+/// (`2026-12-06`), met `offset_minutes` het verschil met UTC.
+pub fn day_page(ms: i64, offset_minutes: i32) -> String {
+    let days = (ms + offset_minutes as i64 * 60_000).div_euclid(86_400_000);
+    // Burgerlijke datum uit dagen sinds 1970-01-01 (Howard Hinnant).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// Een oud event (een eigen resource) omgezet naar een entry, voor de
+/// migratie. De sleutel volgt uit het oude subject, zodat twee apparaten die
+/// tegelijk migreren dezelfde entry maken in plaats van twee.
+pub struct LegacyEntry {
+    pub subject: String,
+    pub key: String,
+    pub fields: Json,
+    pub start_ms: i64,
+}
+
+/// Leest een oud event (JSON-AD) als entry. `None` voor andere resources.
+pub fn legacy_entry(obj: &Map<String, Json>, urls: &OntologyUrls) -> Option<LegacyEntry> {
+    let e = event_from_json_ad(obj, urls)?;
+    if e.id.is_empty() {
+        return None;
+    }
+    let mut fields = event_to_entry(&e);
+    if let (Json::Object(o), Some(a)) = (&mut fields, &e.author) {
+        o.insert("a".into(), a.clone().into());
+    }
+    if let Json::Object(o) = &mut fields {
+        o.insert("c".into(), e.start_ms.into());
+    }
+    // FNV-1a over het subject: stabiel op elk apparaat.
+    let mut h: u32 = 0x811c_9dc5;
+    for b in e.id.bytes() {
+        h ^= b as u32;
+        h = h.wrapping_mul(0x0100_0193);
+    }
+    Some(LegacyEntry { key: format!("{:x}-{h:08x}", e.start_ms.max(0)), subject: e.id, fields, start_ms: e.start_ms })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,5 +302,50 @@ mod tests {
         let e = BabyEvent::new(EventKind::Feed, 1);
         let err = event_to_props(&e, &OntologyUrls::default(), "b").unwrap_err();
         assert_eq!(err, MappingError::Missing("feed".into()));
+    }
+
+    #[test]
+    fn entries_round_trip_and_stay_small() {
+        let mut e = BabyEvent::new(EventKind::Feed, 1000);
+        e.end_ms = Some(2000);
+        e.amount_ml = Some(90);
+        let fields = event_to_entry(&e);
+        assert_eq!(fields["t"], json!("Eten"));
+        let mut o = fields.as_object().unwrap().clone();
+        o.insert("id".into(), json!("atomic:page#k"));
+        o.insert("a".into(), json!("did:ad:agent:me"));
+        let back = event_from_entry(&o).unwrap();
+        assert_eq!(back.id, "atomic:page#k");
+        assert_eq!(back.amount_ml, Some(90));
+        assert_eq!(back.end_ms, Some(2000));
+        assert_eq!(back.author.as_deref(), Some("did:ad:agent:me"));
+        assert!(fields.to_string().len() < 80, "{fields}");
+        assert_eq!(events_from_entries(&json!([o, {"kind": "other"}])).len(), 1);
+    }
+
+    #[test]
+    fn day_pages_follow_the_local_date() {
+        // 2026-12-05 23:30 UTC is in Amsterdam (UTC+1) al 6 december.
+        let t = 1_796_513_400_000;
+        assert_eq!(day_page(t, 0), "2026-12-05");
+        assert_eq!(day_page(t, 60), "2026-12-06");
+        assert_eq!(day_page(0, 0), "1970-01-01");
+        assert_eq!(day_page(951_782_400_000, 0), "2000-02-29");
+    }
+
+    #[test]
+    fn legacy_events_get_a_stable_key() {
+        let u = urls();
+        let obj = json!({"@id": "atomic:old", IS_A: ["atomic:c-feed"], "atomic:p-start": 4096,
+                          "atomic:p-logged-by": "did:ad:agent:joep"});
+        let a = legacy_entry(obj.as_object().unwrap(), &u).unwrap();
+        let b = legacy_entry(obj.as_object().unwrap(), &u).unwrap();
+        assert_eq!(a.key, b.key);
+        assert!(a.key.starts_with("1000-"), "{}", a.key);
+        assert_eq!(a.subject, "atomic:old");
+        assert_eq!(a.fields["a"], json!("did:ad:agent:joep"));
+        assert_eq!(a.fields["c"], json!(4096));
+        let other = json!({"@id": "atomic:old2", IS_A: ["atomic:c-feed"], "atomic:p-start": 4096});
+        assert_ne!(legacy_entry(other.as_object().unwrap(), &u).unwrap().key, a.key);
     }
 }

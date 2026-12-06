@@ -48,7 +48,12 @@ fn save(dir: &Path, node: &BabyNode, secret: Option<&str>) -> Res<()> {
 async fn load(dir: &Path) -> Res<BabyNode> {
     let config: Config = serde_json::from_str(&std::fs::read_to_string(dir.join("babywatch.json"))?)?;
     let secret = std::fs::read_to_string(dir.join("secret"))?;
-    Ok(BabyNode::open(&dir.join("db"), secret.trim(), config).await?)
+    let node = BabyNode::open(&dir.join("db"), secret.trim(), config).await?;
+    let n = node.migrate_legacy_events().await?;
+    if n > 0 {
+        println!("{n} oude events omgezet naar het log");
+    }
+    Ok(node)
 }
 
 async fn print_status(node: &BabyNode) -> Res<()> {

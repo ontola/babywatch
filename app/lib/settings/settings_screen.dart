@@ -310,8 +310,8 @@ class _WatchTileState extends State<_WatchTile> {
     final linked = st.settings.linkedWatch;
     final nearby = linked != null && w.watches.contains(linked);
     // Het horloge is ook een Iroh-apparaat ("Horloge"): daar komt de laatste sync vandaan.
-    final peer = st.atomicInfo()?.peers.where((p) => p.name.toLowerCase().contains('horloge')).firstOrNull;
-    final synced = peer?.lastSyncedMs?.toInt();
+    final peer = st.family?.node.peers.known.where((p) => p.name.toLowerCase().contains('horloge')).firstOrNull;
+    final synced = peer?.lastSynced?.millisecondsSinceEpoch;
 
     final String title;
     final String subtitle;
