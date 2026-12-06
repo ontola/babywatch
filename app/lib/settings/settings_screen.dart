@@ -4,8 +4,9 @@ import 'package:share_plus/share_plus.dart';
 
 import '../camera/camera_overview.dart';
 import '../state.dart';
-import 'atomic_screen.dart';
+import '../ui/atomic_place_logo.dart';
 import '../ui/theme.dart';
+import 'atomic_screen.dart';
 
 /// Gezin koppelen (peer-to-peer, zonder server) en Home Assistant instellen.
 class SettingsScreen extends StatefulWidget {
@@ -156,8 +157,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _WatchTile(state: widget.state),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.hub_outlined),
-          title: const Text('Atomic'),
+          leading: const AtomicPlaceLogo(size: 28),
+          title: const Text('Atomic Sync'),
           subtitle: const Text('Account, dit apparaat en gekoppelde apparaten'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(

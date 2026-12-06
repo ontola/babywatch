@@ -19,7 +19,7 @@ class AtomicScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     AtomicLocale.override = 'nl';
     return Scaffold(
-      appBar: AppBar(title: const Text('Atomic')),
+      appBar: AppBar(title: const Text('Atomic Sync')),
       body: sdk.Theme(
         data: babySdkTheme,
         child: sdk.Material(
