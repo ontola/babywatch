@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../camera/camera_wizard.dart';
-import '../monitor/monitor_hub.dart';
-import '../monitor/monitor_screen.dart';
 import '../settings/settings_screen.dart';
 import '../state.dart';
 import 'theme.dart';
@@ -44,7 +42,6 @@ class ActionList extends StatelessWidget {
           action: 'Koppelen',
           onTap: () => open(CameraWizard(state: state, haOnly: true)),
         ),
-      if (state.settings.hasAtomic) _monitorAction(open),
       if (!watchLinked) _watchAction(),
       if (state.settings.hasAtomic && state.baby != null && state.baby!.birthMs == null)
         ActionTile(
@@ -55,24 +52,6 @@ class ActionList extends StatelessWidget {
           onTap: () => open(SettingsScreen(state: state)),
         ),
     ];
-  }
-
-  Widget _monitorAction(void Function(Widget) open) {
-    final hub = MonitorHub.of(state);
-    return ListenableBuilder(listenable: hub, builder: (context, _) => _monitorTile(context, hub));
-  }
-
-  ActionTile _monitorTile(BuildContext context, MonitorHub hub) {
-    final on = hub.own != null;
-    return ActionTile(
-      icon: Icons.mic_none,
-      title: on ? 'Deze telefoon is de babyfoon' : 'Telefoon als babyfoon',
-      body: on
-          ? 'De status staat bovenaan het hoofdscherm.'
-          : 'Leg deze telefoon bij het bedje. Op de andere telefoons zie je hem dan bovenaan staan.',
-      action: on ? 'Stoppen' : 'Aanzetten',
-      onTap: () => on ? stopBabyfoon(context, hub) : startBabyfoon(context, hub),
-    );
   }
 
   ActionTile _watchAction() {

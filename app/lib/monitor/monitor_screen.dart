@@ -476,7 +476,39 @@ class MonitorHomeCards extends StatelessWidget {
             if (!active.any((m) => m.node == node)) hub.stopListening(node);
           }
         });
-        if (own == null && active.isEmpty) return const SizedBox.shrink();
+        if (state.family == null) return const SizedBox.shrink();
+        // Nog geen babyfoon aan: dezelfde kaart, om deze telefoon aan te zetten.
+        if (own == null && active.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Material(
+              color: BabyColors.sleep.withValues(alpha: 0.06),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: BabyColors.sleep.withValues(alpha: 0.18)),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => startBabyfoon(context, hub),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+                  child: Row(children: [
+                    const Icon(Icons.mic_none, color: BabyColors.muted),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text('Babyfoon staat uit',
+                          style: TextStyle(fontSize: 15, color: BabyColors.muted)),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: () => startBabyfoon(context, hub),
+                      child: const Text('Deze telefoon'),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          );
+        }
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Column(children: [

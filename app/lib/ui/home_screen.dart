@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../camera/camera_card.dart';
 import '../camera/cry_timeline.dart';
-import '../monitor/monitor_hub.dart';
 import '../monitor/monitor_screen.dart';
 import '../settings/settings_screen.dart';
 import '../settings/welcome_screen.dart';
@@ -57,19 +56,6 @@ class HomeScreen extends StatelessWidget {
                     )),
                   );
                 }),
-              if (state.settings.hasAtomic)
-                ListenableBuilder(
-                  listenable: MonitorHub.of(state),
-                  builder: (context, _) {
-                    final hub = MonitorHub.of(state);
-                    final on = hub.own != null;
-                    return IconButton(
-                      tooltip: on ? 'Babyfoon stoppen' : 'Deze telefoon als babyfoon',
-                      icon: Icon(on ? Icons.mic : Icons.mic_none),
-                      onPressed: () => on ? stopBabyfoon(context, hub) : startBabyfoon(context, hub),
-                    );
-                  },
-                ),
               IconButton(
                 tooltip: 'Analyse',
                 icon: const Icon(Icons.bar_chart_rounded),
