@@ -379,9 +379,10 @@ impl BabyModel {
             slept_last_6h_minutes: i.slept_last_6h_ms / 60_000,
             slept_last_24h_minutes: i.slept_last_24h_ms / 60_000,
             diaper_ago_minutes: i.diaper_ago_ms.map(|m| m / 60_000),
+            // Alles wat de store gaf (de app vraagt de recentste ~300 op):
+            // de hele log en de slaapanalyse rekenen ermee.
             events: events
                 .into_iter()
-                .take(50)
                 .map(|e| EventDto { id: e.id, kind: kind(e.kind), start_ms: e.start_ms, end_ms: e.end_ms, author: e.author })
                 .collect(),
             source: if self.config.is_some() { "atomic" } else { "demo" }.into(),

@@ -9,6 +9,8 @@ import '../state.dart';
 import 'baby_icons.dart';
 import 'day_strip.dart';
 import 'edit_times.dart';
+import 'sleep_screen.dart';
+import 'sleep_stats.dart';
 import 'theme.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -42,6 +44,12 @@ class HomeScreen extends StatelessWidget {
                     behavior: SnackBarBehavior.floating,
                   )),
                 ),
+              IconButton(
+                tooltip: 'Slaapanalyse',
+                icon: const Icon(Icons.bar_chart_rounded),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => SleepScreen(state: state))),
+              ),
               IconButton(
                 tooltip: 'Instellingen',
                 icon: const Icon(Icons.settings_outlined),
@@ -264,7 +272,15 @@ class _EventTile extends StatelessWidget {
         contentPadding: EdgeInsets.zero,
         onTap: () => editTimes(context, state, e),
         leading: BabyIcon(icon, color: color),
-        title: Text(label),
+        title: e.kind == 'sleep'
+            ? Text.rich(TextSpan(text: label, children: [
+                TextSpan(
+                  text: '  ${shortDuration(((end?.toInt() ?? nowMs()) - e.startMs.toInt()) ~/ 60000)}',
+                  style: const TextStyle(
+                      color: BabyColors.sleep, fontFeatures: [FontFeature.tabularFigures()]),
+                ),
+              ]))
+            : Text(label),
         trailing: when,
       ),
     );
