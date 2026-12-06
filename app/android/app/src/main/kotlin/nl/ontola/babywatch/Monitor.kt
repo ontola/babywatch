@@ -75,6 +75,23 @@ object Monitor {
         MethodChannel(messenger, "babywatch/monitor").also { channel = it }.setMethodCallHandler { call, result ->
             when (call.method) {
                 "hasMic" -> result.success(hasMic())
+                // Mag het alarmscherm over alles heen (Android 14+ vraagt toestemming)?
+                "fullScreenAllowed" -> result.success(
+                    Build.VERSION.SDK_INT < 34 ||
+                        app.getSystemService(NotificationManager::class.java).canUseFullScreenIntent(),
+                )
+                "openFullScreenSettings" -> {
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        runCatching {
+                            app.startActivity(
+                                Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                                    .setData(android.net.Uri.parse("package:${app.packageName}"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    }
+                    result.success(true)
+                }
                 // Naam van de telefoon uit de Android-instellingen, anders het model.
                 "deviceName" -> result.success(
                     runCatching {
@@ -431,6 +448,7 @@ object Alarm {
             ringtone = null
             vibrator?.cancel()
             nm.cancel(ID)
+            AlarmActivity.closeAll()
             return
         }
         nm.createNotificationChannel(
@@ -440,6 +458,13 @@ object Alarm {
         )
         val open = PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        // Het alarmscherm, over alles heen (ook vergrendeld).
+        val screen = Intent(ctx, AlarmActivity::class.java)
+            .putExtra(AlarmActivity.EXTRA_TEXT, text)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val full = PendingIntent.getActivity(
+            ctx, 2, screen, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val stop = PendingIntent.getBroadcast(
             ctx, 1, Intent(ctx, AlarmStopReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
@@ -451,7 +476,8 @@ object Alarm {
                 .setContentTitle("Babyfoon niet bereikbaar")
                 .setContentText(text)
                 .setCategory(Notification.CATEGORY_ALARM)
-                .setContentIntent(open)
+                .setContentIntent(full)
+                .setFullScreenIntent(full, true)
                 .setOngoing(true)
                 // Altijd uit te zetten, ook zonder de app te openen.
                 .addAction(
@@ -460,6 +486,9 @@ object Alarm {
                 .setDeleteIntent(stop)
                 .build(),
         )
+        // Staat de app voor, dan meteen het scherm tonen; anders doet de
+        // full-screen-melding dat.
+        runCatching { ctx.startActivity(screen) }
         if (ringtone?.isPlaying == true) return
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -482,10 +511,14 @@ object Alarm {
 
 /** "Alarm stoppen" in de melding: geluid en trillen uit, en Dart weet het. */
 class AlarmStopReceiver : android.content.BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        Alarm.set(context, false, "")
-        Handler(Looper.getMainLooper()).post {
-            runCatching { Monitor.channel?.invokeMethod("alarmStopped", null) }
+    override fun onReceive(context: Context, intent: Intent) = stop(context)
+
+    companion object {
+        fun stop(context: Context) {
+            Alarm.set(context, false, "")
+            Handler(Looper.getMainLooper()).post {
+                runCatching { Monitor.channel?.invokeMethod("alarmStopped", null) }
+            }
         }
     }
 }

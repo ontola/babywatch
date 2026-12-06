@@ -514,6 +514,7 @@ class MonitorHomeCards extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 12),
           child: Column(children: [
             if (own != null) _OwnMonitorCard(hub: hub, m: own),
+            if (active.isNotEmpty) const _FullScreenHint(),
             for (final m in active)
               _LiveMonitorCard(
                 spec: m,
@@ -718,6 +719,55 @@ class SoundDots extends StatelessWidget {
       color: CryRow.color,
       fromMs: end - SoundHistory.slots * SoundHistory.slotMs,
       toMs: end,
+    );
+  }
+}
+
+/// Zonder toestemming kan het alarmscherm niet over alles heen komen
+/// (Android 14+). Dan hier een knop om dat aan te zetten.
+class _FullScreenHint extends StatefulWidget {
+  const _FullScreenHint();
+
+  @override
+  State<_FullScreenHint> createState() => _FullScreenHintState();
+}
+
+class _FullScreenHintState extends State<_FullScreenHint> with WidgetsBindingObserver {
+  bool _allowed = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Terug uit de instellingen: opnieuw kijken.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final ok = await MonitorPlatform.fullScreenAllowed();
+    if (mounted && ok != _allowed) setState(() => _allowed = ok);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_allowed) return const SizedBox.shrink();
+    return _Card(
+      icon: Icons.warning_amber,
+      title: 'Alarmscherm staat uit',
+      body: 'Valt de babyfoon weg, dan moet het alarm over alles heen komen. Zet dat aan.',
+      action: 'Aanzetten',
+      onTap: MonitorPlatform.openFullScreenSettings,
     );
   }
 }

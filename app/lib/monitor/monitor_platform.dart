@@ -40,6 +40,20 @@ class MonitorPlatform {
     }
   }
 
+  /// Mag het alarmscherm over alles heen komen?
+  static Future<bool> fullScreenAllowed() async {
+    if (!supported) return true;
+    try {
+      return await _ch.invokeMethod<bool>('fullScreenAllowed') ?? true;
+    } on PlatformException {
+      return true;
+    }
+  }
+
+  static Future<void> openFullScreenSettings() async {
+    if (supported) await _ch.invokeMethod<bool>('openFullScreenSettings');
+  }
+
   static Future<bool> requestMic() async =>
       supported && (await _ch.invokeMethod<bool>('requestMic') ?? false);
 
