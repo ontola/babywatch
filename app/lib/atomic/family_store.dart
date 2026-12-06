@@ -21,14 +21,30 @@ class FamilyStore {
   /// Eén keer per proces, voor [open].
   static Future<void> init() => AtomicFlutter.init();
 
+  /// De node per map die in dit proces al open is. Iroh is één endpoint per
+  /// proces: wie na het zoeken naar een gezin toch een nieuw gezin begint,
+  /// werkt verder op dezelfde node in plaats van een tweede te openen.
+  static final Map<String, Future<AtomicNode>> _nodes = {};
+
+  static Future<AtomicNode> _node(String dir,
+      {String? secret, String agentName = 'Ouder', String? drive}) async {
+    final open = _nodes[dir] ??= AtomicFlutter.open(
+        path: dir, agentSecret: secret, agentName: agentName, drive: drive);
+    try {
+      return await open;
+    } catch (_) {
+      _nodes.remove(dir);
+      rethrow;
+    }
+  }
+
   /// Een gezin dat al op deze telefoon staat. Iroh start op de achtergrond:
   /// zonder netwerk opent de app gewoon met wat er lokaal staat.
   static Future<FamilyStore> open(
       {required String dir,
       required String secret,
       required String drive}) async {
-    final node =
-        await AtomicFlutter.open(path: dir, agentSecret: secret, drive: drive);
+    final node = await _node(dir, secret: secret, drive: drive);
     return FamilyStore._(node).._named();
   }
 
@@ -47,8 +63,7 @@ class FamilyStore {
       required String parentName,
       required String babyName,
       int? birthMs}) async {
-    final node = await AtomicFlutter.open(
-        path: dir, agentSecret: agentSecret, agentName: parentName);
+    final node = await _node(dir, secret: agentSecret, agentName: parentName);
     final store = FamilyStore._(node).._named();
     final config = await store._setUp(babyName, birthMs);
     return (store, config);
@@ -63,8 +78,7 @@ class FamilyStore {
       required String parentName,
       required String link}) async {
     final invite = parseInvite(link: link);
-    final node = await AtomicFlutter.open(
-        path: dir, agentSecret: agentSecret, agentName: parentName);
+    final node = await _node(dir, secret: agentSecret, agentName: parentName);
     final store = FamilyStore._(node).._named();
     await node.sharing.acceptInvite(
         Sharing.inviteUrl(null, invite.token, nodes: [invite.nodeId]));
@@ -77,19 +91,28 @@ class FamilyStore {
   /// via de privé drive en synct die; daarin staat welke drives deze ouder
   /// heeft (en, van oudere versies, een verwijzing naar het gezin). Lukt
   /// alleen als er een ander apparaat van deze ouder online is.
+  ///
+  /// Geeft op na [quiet] als er geen enkel ander apparaat opduikt, en na
+  /// [timeout] als er wel een is maar het gezin niet binnenkomt. Stopt met
+  /// [SearchCancelled] zodra [cancelled] true geeft.
   static Future<(FamilyStore, String)> restoreFamily(
       {required String dir,
       required String secret,
+      bool Function()? cancelled,
+      Duration quiet = const Duration(seconds: 20),
       Duration timeout = const Duration(minutes: 2)}) async {
-    final node = await AtomicFlutter.open(path: dir, agentSecret: secret);
+    final node = await _node(dir, secret: secret);
     final store = FamilyStore._(node).._named();
     // Een vers apparaat begint in de privé drive van de sleutel.
     final home = node.store.drive;
     if (home == null) throw 'Deze sleutel heeft geen eigen drive.';
-    final until = DateTime.now().add(timeout);
+    final started = DateTime.now();
+    final until = started.add(timeout);
     var sawDevice = false;
     while (DateTime.now().isBefore(until)) {
+      if (cancelled?.call() ?? false) throw const SearchCancelled();
       sawDevice |= node.peers.known.isNotEmpty || node.peers.liveIds.isNotEmpty;
+      if (!sawDevice && DateTime.now().difference(started) > quiet) break;
       for (final drive in await store._familyCandidates(home)) {
         try {
           await node.peers.syncNow();
@@ -103,8 +126,9 @@ class FamilyStore {
           // Nog niet compleet binnen, of geen Babywatch-drive.
         }
       }
-      await store.nextChange(const Duration(seconds: 3));
+      await store.nextChange(const Duration(seconds: 2));
     }
+    if (cancelled?.call() ?? false) throw const SearchCancelled();
     throw sawDevice
         ? 'Je andere apparaten zijn bereikbaar, maar het gezin kwam niet binnen. '
             'Open Babywatch daar en probeer het opnieuw.'
@@ -337,6 +361,11 @@ class FamilyStore {
       'peers': <String>[],
     });
   }
+}
+
+/// Het zoeken naar een gezin is gestopt omdat de ouder iets anders koos.
+class SearchCancelled implements Exception {
+  const SearchCancelled();
 }
 
 // De Rust-functies onder een naam die niet botst met de methodes hierboven.

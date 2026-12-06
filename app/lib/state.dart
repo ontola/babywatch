@@ -176,19 +176,35 @@ class BabyState extends ChangeNotifier {
 
   /// Een nieuw apparaat van een ouder die al in een gezin zit: zoekt met de
   /// sleutel de andere apparaten op en haalt het gezin daar vandaan.
+  /// Gooit [SearchCancelled] als de ouder intussen iets anders koos.
   Future<void> restoreFamily(String secret) async {
     if (inFamily) throw 'Deze telefoon zit al in een gezin.';
+    _searchCancelled = false;
     final (f, config) = await FamilyStore.restoreFamily(
-      dir: await _newDataDir(),
+      dir: await _accountDir(),
       secret: secret,
+      cancelled: () => _searchCancelled,
     );
     await _adopt(f, config);
   }
 
+  bool _searchCancelled = false;
+
+  /// Stopt het zoeken naar een gezin (de ouder koos een nieuw gezin of een
+  /// uitnodiging).
+  void stopSearching() => _searchCancelled = true;
+
+  /// De map van de node die bij het zoeken met het account al open ging:
+  /// een nieuw gezin of uitnodiging gaat daarin verder.
+  String? _searchDir;
+
+  Future<String> _accountDir() async => _searchDir ??= await _newDataDir();
+
   /// Eerste telefoon van het gezin.
   Future<void> createFamily(String parentName, String babyName) async {
+    stopSearching();
     final (f, config) = await FamilyStore.createFamily(
-      dir: await _newDataDir(),
+      dir: accountSecret != null ? await _accountDir() : await _newDataDir(),
       agentSecret: accountSecret,
       parentName: parentName,
       babyName: babyName,
@@ -213,8 +229,9 @@ class BabyState extends ChangeNotifier {
       await settings.save();
       throw const RestartNeeded();
     }
+    stopSearching();
     final (f, config) = await FamilyStore.acceptInvite(
-      dir: await _newDataDir(),
+      dir: accountSecret != null ? await _accountDir() : await _newDataDir(),
       agentSecret: accountSecret,
       parentName: parentName,
       link: link,

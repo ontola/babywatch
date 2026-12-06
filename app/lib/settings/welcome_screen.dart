@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:atomic_flutter/atomic_flutter.dart';
 // atomic_flutter bouwt op het Material uit de Flutter SDK; geef het dat als ouder.
 // ignore: deprecated_member_use
@@ -7,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../src/rust/api/babywatch.dart' show isInviteLink;
+import '../atomic/family_store.dart' show SearchCancelled;
 import '../state.dart';
 import '../ui/baby_icons.dart';
 import '../ui/theme.dart';
@@ -61,6 +64,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   _Step _step = _Step.choose;
   String? _busy;
   String? _error;
+
+  /// Zoekt op de achtergrond naar het gezin op je andere apparaten. De keuzes
+  /// blijven ondertussen gewoon staan.
+  bool _searching = false;
   final _parent = TextEditingController();
   final _baby = TextEditingController();
   final _paste = TextEditingController();
@@ -97,20 +104,36 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         state
           ..accountSecret = found.secret
           ..accountAddress = found.address;
-        await _findFamily();
+        unawaited(_findFamily());
       });
 
-  /// Met de sleutel van het account je andere apparaten zoeken.
+  /// Met de sleutel van het account je andere apparaten zoeken, op de
+  /// achtergrond: wie een nieuw gezin wil, kiest dat ondertussen gewoon.
   Future<void> _findFamily() async {
     final secret = state.accountSecret;
-    if (secret == null) return;
-    setState(() => _busy = 'Je gezin zoeken op je andere apparaten...');
+    if (secret == null || _searching) return;
+    setState(() {
+      _searching = true;
+      _error = null;
+    });
     try {
       await state.restoreFamily(secret);
+    } on SearchCancelled {
+      // De ouder koos iets anders.
     } catch (e) {
       // Niets gevonden: dan kies je hieronder zelf.
       if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _searching = false);
     }
+  }
+
+  void _choose(_Step step) {
+    state.stopSearching();
+    setState(() {
+      _step = step;
+      _error = null;
+    });
   }
 
   Future<void> _pasteKey() async {
@@ -134,7 +157,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
     if (key == null || key.isEmpty) return;
     state.accountSecret = key;
-    await _run('Je gezin zoeken op je andere apparaten...', () => state.restoreFamily(key));
+    await _findFamily();
   }
 
   Future<void> _create() async {
@@ -181,8 +204,19 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               const LinearProgressIndicator(),
               const SizedBox(height: 12),
               Text(busy, textAlign: TextAlign.center),
-            ] else
+            ] else ...[
+              if (_searching && _step == _Step.choose) ...[
+                const LinearProgressIndicator(),
+                const SizedBox(height: 8),
+                const Text(
+                  'Je gezin zoeken op je andere apparaten. Nieuw hier? Begin hieronder gewoon een gezin.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: BabyColors.muted, fontSize: 13),
+                ),
+                const SizedBox(height: 20),
+              ],
               ..._body(signedIn),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 16),
               Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: BabyColors.feed)),
@@ -241,28 +275,22 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               style: TextStyle(color: BabyColors.muted, fontSize: 13),
             ),
             const SizedBox(height: 24),
-          ] else ...[
+          ] else if (!_searching) ...[
             FilledButton.tonalIcon(
-              onPressed: () => _run('Je gezin zoeken op je andere apparaten...', _findFamily),
+              onPressed: _findFamily,
               icon: const Icon(Icons.refresh),
               label: const Text('Opnieuw zoeken naar je gezin'),
             ),
             const SizedBox(height: 12),
           ],
           OutlinedButton.icon(
-            onPressed: () => setState(() {
-              _step = _Step.newFamily;
-              _error = null;
-            }),
+            onPressed: () => _choose(_Step.newFamily),
             icon: const Icon(Icons.child_care),
             label: const Text('Nieuw gezin beginnen'),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: () => setState(() {
-              _step = _Step.invited;
-              _error = null;
-            }),
+            onPressed: () => _choose(_Step.invited),
             icon: const Icon(Icons.family_restroom),
             label: const Text('Ik ben uitgenodigd'),
           ),
