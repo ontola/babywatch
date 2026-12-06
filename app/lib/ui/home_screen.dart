@@ -81,14 +81,94 @@ class HomeScreen extends StatelessWidget {
                       Text('Vandaag',
                           style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 8),
-                      for (final e in d.events.where((e) => !state.hidden.contains(e.id)).take(20))
+                      for (final e in state.visibleEvents.take(5))
                         _EventTile(e, state),
+                      if (state.visibleEvents.length > 5)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => LogScreen(state: state))),
+                            icon: const Icon(Icons.history),
+                            label: const Text('Toon alles'),
+                          ),
+                        ),
                       if (!watchLinked) ...[const SizedBox(height: 24), _WatchCard(state)],
                     ],
                   ),
                 ),
         );
       },
+    );
+  }
+}
+
+/// De hele log op een eigen pagina. ListView.builder bouwt alleen de regels
+/// die in beeld komen, dus de lijst scrollt soepel hoe lang hij ook wordt.
+/// Een kopje per dag, omdat de regels zelf alleen de tijd tonen.
+class LogScreen extends StatelessWidget {
+  const LogScreen({super.key, required this.state});
+
+  final BabyState state;
+
+  static const _days = ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag', 'zondag'];
+  static const _months = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+
+  static DateTime _day(EventDto e) {
+    final d = DateTime.fromMillisecondsSinceEpoch(e.startMs.toInt());
+    return DateTime(d.year, d.month, d.day);
+  }
+
+  static String _dayLabel(DateTime day) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final diff = today.difference(day).inDays;
+    if (diff == 0) return 'Vandaag';
+    if (diff == 1) return 'Gisteren';
+    final name = _days[day.weekday - 1];
+    return '${name[0].toUpperCase()}${name.substring(1)} ${day.day} ${_months[day.month - 1]}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Log')),
+      body: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) {
+          final events = state.visibleEvents;
+          if (events.isEmpty) {
+            return const Center(
+                child: Text('Nog niets gelogd', style: TextStyle(color: BabyColors.muted)));
+          }
+          return RefreshIndicator(
+            onRefresh: state.refresh,
+            child: ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              itemCount: events.length,
+              itemBuilder: (context, i) {
+                final e = events[i];
+                final day = _day(e);
+                final first = i == 0 || _day(events[i - 1]) != day;
+                final tile = _EventTile(e, state);
+                if (!first) return tile;
+                return Column(
+                  key: ValueKey('day-${e.id}'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.only(top: i == 0 ? 8 : 20, bottom: 4),
+                      child: Text(_dayLabel(day),
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ),
+                    tile,
+                  ],
+                );
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 }

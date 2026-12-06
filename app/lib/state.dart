@@ -400,6 +400,10 @@ class BabyState extends ChangeNotifier {
   /// Net weggeswipet: meteen uit de lijst, nog voor de kern klaar is.
   final Set<String> hidden = {};
 
+  /// De events zonder de net weggeswipete, nieuwste eerst.
+  List<EventDto> get visibleEvents =>
+      dashboard?.events.where((e) => !hidden.contains(e.id)).toList() ?? const [];
+
   /// Eén swipe: weg. Geeft false als het niet lukte.
   Future<bool> delete(String id) async {
     final c = _client;
