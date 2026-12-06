@@ -115,12 +115,19 @@ Future<String?> reolinkScheme(String host,
   final c = client ?? lanClient(timeout: timeout);
   try {
     for (final scheme in ['http', 'https']) {
-      try {
-        final res = await c
-            .get(Uri.parse('$scheme://$host/cgi-bin/api.cgi?cmd=GetDevInfo'))
-            .timeout(timeout);
-        if (res.body.contains('rspCode') || res.body.contains('please login first')) return scheme;
-      } catch (_) {}
+      for (final path in ['cgi-bin/api.cgi', 'api.cgi']) {
+        try {
+          final res = await c
+              .post(Uri.parse('$scheme://$host/$path?cmd=GetDevInfo'),
+                  headers: {'Content-Type': 'application/json'},
+                  body: '[{"cmd":"GetDevInfo","action":0,"param":{}}]')
+              .timeout(timeout);
+          if (res.body.contains('rspCode') || res.body.contains('please login first')) return scheme;
+        } on TimeoutException {
+          // Niemand thuis op dit adres: de rest ook niet proberen.
+          if (scheme == 'http' && path == 'cgi-bin/api.cgi') break;
+        } catch (_) {}
+      }
     }
     return null;
   } finally {
@@ -139,7 +146,7 @@ Future<List<String>> scanForReolink() async {
     for (final nic in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
       for (final a in nic.addresses) {
         final ip = a.address;
-        if (a.isLoopback || !_isPrivate(ip)) continue;
+        if (a.isLoopback || !isPrivateIp(ip)) continue;
         final prefix = ip.substring(0, ip.lastIndexOf('.'));
         for (var i = 1; i < 255; i++) {
           final h = '$prefix.$i';
@@ -150,25 +157,40 @@ Future<List<String>> scanForReolink() async {
   } catch (_) {
     return const [];
   }
-  const timeout = Duration(milliseconds: 1500);
-  final client = lanClient(timeout: timeout);
-  final found = <String>[];
-  try {
-    final list = hosts.toList();
-    for (var i = 0; i < list.length; i += 64) {
-      final batch = list.sublist(i, min(i + 64, list.length));
-      final ok = await Future.wait(batch.map((h) => reolinkScheme(h, client: client, timeout: timeout)));
-      for (var j = 0; j < batch.length; j++) {
-        if (ok[j] != null) found.add(batch[j]);
-      }
+  // Eerst alleen kijken wie poort 9000 (Reolink-media) open heeft; dat is
+  // snel. Daarna die adressen bevestigen via de API.
+  const quick = Duration(milliseconds: 800);
+  final list = hosts.toList();
+  final open = <String>[];
+  for (var i = 0; i < list.length; i += 128) {
+    final batch = list.sublist(i, min(i + 128, list.length));
+    final ok = await Future.wait(batch.map((h) => _portOpen(h, 9000, quick)));
+    for (var j = 0; j < batch.length; j++) {
+      if (ok[j]) open.add(batch[j]);
     }
+  }
+  final client = lanClient(timeout: const Duration(seconds: 2));
+  try {
+    final api = await Future.wait(open.map((h) => reolinkScheme(h, client: client)));
+    // Poort 9000 alleen is niet genoeg (ook Portainer en zo gebruiken hem).
+    return [for (var j = 0; j < open.length; j++) if (api[j] != null) open[j]];
   } finally {
     client.close();
   }
-  return found;
 }
 
-bool _isPrivate(String ip) {
+/// Staat [port] open? Poort 9000 is de Reolink-mediapoort (Baichuan).
+Future<bool> _portOpen(String host, int port, Duration timeout) async {
+  try {
+    final s = await Socket.connect(host, port, timeout: timeout);
+    s.destroy();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+bool isPrivateIp(String ip) {
   if (ip.startsWith('10.') || ip.startsWith('192.168.')) return true;
   final m = RegExp(r'^172\.(\d+)\.').firstMatch(ip);
   final second = int.tryParse(m?.group(1) ?? '');
@@ -188,7 +210,11 @@ String _randomPassword() {
 /// nieuw wachtwoord.
 Future<ReolinkGuest> createReolinkGuest(String host, String adminUser, String adminPassword,
     {http.Client? client}) async {
-  final scheme = await reolinkScheme(host, client: client) ?? 'http';
+  final scheme = await reolinkScheme(host, client: client);
+  if (scheme == null) {
+    throw ReolinkException('De camera heeft HTTP en HTTPS uit. Zet in de Reolink-app onder '
+        'Instellingen > Netwerk > Geavanceerd > Poortinstellingen HTTPS aan en probeer het opnieuw.');
+  }
   final api = ReolinkApi(host, client: client ?? lanClient(), scheme: scheme);
   await api.login(adminUser, adminPassword);
   try {

@@ -254,9 +254,11 @@ class _CameraWizardState extends State<CameraWizard> {
           child: ListTile(
             leading: const Icon(Icons.videocam_outlined),
             title: Text(d.label),
-            subtitle: Text(d.reolink
-                ? d.host
-                : '${d.host}. Rechtstreeks koppelen kan nog niet; via Home Assistant wel.'),
+            subtitle: Text(!d.reolink
+                ? '${d.host}. Rechtstreeks koppelen kan nog niet; via Home Assistant wel.'
+                : d.indoor
+                    ? '${d.host}. Binnencamera, waarschijnlijk je babycamera'
+                    : d.host),
             trailing: d.reolink ? const Icon(Icons.chevron_right) : null,
             enabled: d.reolink,
             onTap: _busy || !d.reolink ? null : () => _openReolink(d),
