@@ -313,6 +313,9 @@ class BabyState extends ChangeNotifier {
       dir: await _accountDir(),
       secret: secret,
       cancelled: () => _searchCancelled,
+      // De keuzes blijven staan tijdens het zoeken: rustig een minuut
+      // wachten tot een ander apparaat via relay en discovery opduikt.
+      quiet: const Duration(minutes: 1),
     );
     await _adopt(f, config);
   }
@@ -448,6 +451,39 @@ class BabyState extends ChangeNotifier {
       reported: report != null,
       error: liveHere || (report?.live ?? false) ? null : report?.error.isNotEmpty == true ? report!.error : null,
     );
+  }
+
+  /// De drive van het gezin waar dit apparaat in zit.
+  String? get familyDrive {
+    final cfg = settings.atomicConfigJson;
+    if (cfg == null) return null;
+    try {
+      return (jsonDecode(cfg) as Map<String, dynamic>)['drive'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Korte, leesbare code van het gezin: op elk apparaat in hetzelfde gezin
+  /// dezelfde. Zo zie je meteen of twee apparaten in hetzelfde gezin zitten.
+  String? get familyCode {
+    final d = familyDrive;
+    if (d == null) return null;
+    final chars = d.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    if (chars.length < 6) return chars.toUpperCase();
+    final tail = chars.substring(chars.length - 6).toUpperCase();
+    return '${tail.substring(0, 3)}-${tail.substring(3)}';
+  }
+
+  /// Andere apparaten in dit gezin die dit apparaat kent (telefoons,
+  /// tablets, horloges), en hoeveel er nu live verbonden zijn.
+  (int known, int live) get familyDevices {
+    final peers = family?.node.peers;
+    if (peers == null) return (0, 0);
+    final known = peers.known;
+    final live = peers.liveIds;
+    final ids = {...known.map((p) => p.nodeId), ...live};
+    return (ids.length, live.length);
   }
 
   /// Het horloge krijgt dezelfde agent en synct met deze telefoon.

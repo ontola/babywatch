@@ -136,6 +136,31 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     });
   }
 
+  /// Ingelogd met een account: een nieuw gezin is een apart gezin dat niet
+  /// synct met je andere apparaten. Dat mag niet ongemerkt gebeuren.
+  Future<void> _newFamily() async {
+    if (state.accountSecret == null) return _choose(_Step.newFamily);
+    final pick = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Een apart, nieuw gezin?'),
+        content: Text(
+          '${_searching ? 'Je gezin is nog niet gevonden. ' : 'Op je andere apparaten is geen gezin gevonden. '}'
+          'Een nieuw gezin synct niet met je telefoon of de andere ouder.\n\n'
+          'Zit je telefoon al in een gezin? Maak daar een uitnodiging '
+          '(Instellingen, Andere ouder uitnodigen) en open die hier. '
+          'Of open Babywatch op die telefoon en zoek opnieuw.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop('new'), child: const Text('Toch nieuw gezin')),
+          FilledButton(onPressed: () => Navigator.of(context).pop('invite'), child: const Text('Uitnodiging openen')),
+        ],
+      ),
+    );
+    if (!mounted || pick == null) return;
+    _choose(pick == 'new' ? _Step.newFamily : _Step.invited);
+  }
+
   Future<void> _pasteKey() async {
     final key = await showDialog<String>(
       context: context,
@@ -284,7 +309,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             const SizedBox(height: 12),
           ],
           OutlinedButton.icon(
-            onPressed: () => _choose(_Step.newFamily),
+            onPressed: _newFamily,
             icon: const Icon(Icons.child_care),
             label: const Text('Nieuw gezin beginnen'),
           ),

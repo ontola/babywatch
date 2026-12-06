@@ -6,7 +6,9 @@ import '../camera/camera_overview.dart';
 import '../state.dart';
 import '../ui/atomic_place_logo.dart';
 import '../ui/theme.dart';
+import '../src/rust/api/babywatch.dart' show isInviteLink;
 import 'atomic_screen.dart';
+import 'join_screen.dart';
 
 /// Gezin koppelen (peer-to-peer, zonder server) en Home Assistant instellen.
 class SettingsScreen extends StatefulWidget {
@@ -128,6 +130,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  /// In welk gezin dit apparaat zit en met hoeveel apparaten het synct.
+  String _familyLine() {
+    final st = widget.state;
+    final code = st.familyCode;
+    final (known, live) = st.familyDevices;
+    final devices = known == 0
+        ? 'nog geen andere apparaten'
+        : '$known ${known == 1 ? 'ander apparaat' : 'andere apparaten'}, $live live';
+    return [if (code != null) 'Gezin $code', devices].join(' · ');
+  }
+
+  /// Zit dit apparaat in het verkeerde gezin? Met een uitnodiging uit het
+  /// goede gezin stap je over.
+  Future<void> _joinOther() async {
+    final link = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        final c = TextEditingController();
+        return AlertDialog(
+          title: const Text('Ander gezin openen'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Dit apparaat zit nu in gezin ${widget.state.familyCode ?? ''}. '
+                'Maak op een apparaat in het goede gezin een uitnodiging '
+                '(Instellingen, Andere ouder uitnodigen) en plak de link hier.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: c,
+              decoration: const InputDecoration(labelText: 'Uitnodigingslink', border: OutlineInputBorder()),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Annuleren')),
+            FilledButton(onPressed: () => Navigator.of(context).pop(c.text.trim()), child: const Text('Openen')),
+          ],
+        );
+      },
+    );
+    if (link == null || link.isEmpty || !mounted) return;
+    if (!isInviteLink(link: link)) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Dit is geen Babywatch-uitnodiging.')));
+      return;
+    }
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => JoinScreen(state: widget.state, link: link)));
+  }
+
   List<Widget> _family(BuildContext context) {
     final title = Text('Gezin', style: Theme.of(context).textTheme.titleMedium);
     if (s.hasAtomic) {
@@ -141,7 +190,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: Text((widget.state.baby?.name ?? '').isEmpty
               ? 'Baby (nog niet binnen)'
               : widget.state.baby!.name),
-          subtitle: const Text('Gedeeld met de andere ouder'),
+          subtitle: Text(_familyLine()),
           trailing: const Icon(Icons.edit_outlined),
           onTap: _renameBaby,
         ),
@@ -151,6 +200,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed: _showInvite,
             icon: const Icon(Icons.qr_code_2),
             label: const Text('Andere ouder uitnodigen'),
+          ),
+          TextButton.icon(
+            onPressed: _joinOther,
+            icon: const Icon(Icons.swap_horiz),
+            label: const Text('Ander gezin openen'),
           ),
         ]),
         const SizedBox(height: 8),
