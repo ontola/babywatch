@@ -7,6 +7,7 @@ import '../ui/theme.dart';
 import 'auto_crop.dart';
 import 'camera_overview.dart';
 import 'cameras.dart';
+import 'reolink.dart';
 import 'crop.dart';
 import 'live_video.dart';
 
@@ -44,7 +45,7 @@ class _CameraScreenState extends State<CameraScreen> {
       final a = await imageAspect(f);
       if (mounted) setState(() => (_frame = f, _error = null, _aspect = a));
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = friendlyCameraError(e));
     }
   }
 
@@ -149,7 +150,7 @@ class _CropEditorState extends State<CropEditor> {
         });
       }
     }).catchError((Object e) {
-      if (mounted) setState(() => _hint = '$e');
+      if (mounted) setState(() => _hint = friendlyCameraError(e));
     });
     if (widget.initial == CropRect.full) _suggest();
   }

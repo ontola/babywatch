@@ -7,6 +7,7 @@ import '../state.dart';
 import '../ui/theme.dart';
 import 'camera_screen.dart';
 import 'cameras.dart';
+import 'reolink.dart';
 import 'camera_overview.dart';
 import 'crop.dart';
 import 'live_video.dart';
@@ -84,7 +85,7 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
       final a = _frame == null ? await imageAspect(f) : _aspect;
       if (mounted && cam == _camera) setState(() => (_frame = f, _error = null, _aspect = a));
     } catch (e) {
-      if (mounted && cam == _camera) setState(() => _error = '$e');
+      if (mounted && cam == _camera) setState(() => _error = friendlyCameraError(e));
     }
   }
 

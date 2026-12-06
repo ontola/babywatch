@@ -8,6 +8,7 @@ import '../ui/theme.dart';
 import 'camera_screen.dart';
 import 'camera_wizard.dart';
 import 'cameras.dart';
+import 'reolink.dart';
 import 'crop.dart';
 
 /// Alle camera's van het gezin, met een los beeld per camera en wat dit
@@ -66,7 +67,7 @@ class _CameraOverviewState extends State<CameraOverview> {
     try {
       await job();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyCameraError(e))));
     }
   }
 
@@ -193,7 +194,7 @@ class _CameraTileState extends State<_CameraTile> {
       final f = await s.snapshot();
       if (mounted && s.key == widget.source?.key) setState(() => (_frame = f, _error = null));
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = friendlyCameraError(e));
     }
   }
 

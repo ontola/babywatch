@@ -28,6 +28,8 @@ class CameraSpec {
     this.rtspPort = 554,
     this.rtspMain,
     this.rtspSub,
+    this.scheme = 'http',
+    this.certSha256,
     this.entity,
     this.cryEntity,
     this.crop = CropRect.full,
@@ -46,6 +48,11 @@ class CameraSpec {
   final int rtspPort;
   final String? rtspMain;
   final String? rtspSub;
+
+  /// `http` of `https`, en bij https de vingerafdruk van het
+  /// zelfondertekende certificaat van de camera (vastgelegd bij koppelen).
+  final String scheme;
+  final String? certSha256;
 
   // Home Assistant: de camera, en de huilsensor (ook voor een Reolink-camera
   // die ook in HA hangt; alleen bruikbaar op toestellen met HA).
@@ -81,6 +88,8 @@ class CameraSpec {
         'rtspPort': rtspPort,
         'rtspMain': rtspMain,
         'rtspSub': rtspSub,
+        'scheme': scheme,
+        'cert': certSha256,
         'entity': entity,
         'cry': cryEntity,
         'cropX': crop.x,
@@ -110,6 +119,8 @@ class CameraSpec {
       rtspPort: (f['rtspPort'] as num?)?.toInt() ?? 554,
       rtspMain: s('rtspMain'),
       rtspSub: s('rtspSub'),
+      scheme: s('scheme') ?? 'http',
+      certSha256: s('cert'),
       entity: s('entity'),
       cryEntity: s('cry'),
       crop: CropRect(d('cropX', 0), d('cropY', 0), d('cropW', 1), d('cropH', 1)),
@@ -131,6 +142,8 @@ class CameraSpec {
         rtspPort: rtspPort,
         rtspMain: rtspMain,
         rtspSub: rtspSub,
+        scheme: scheme,
+        certSha256: certSha256,
         entity: entity,
         cryEntity: cryEntity ?? this.cryEntity,
         crop: crop ?? this.crop,
@@ -167,6 +180,9 @@ abstract class CameraSource {
   /// een Authorization-header, en een direct live-adres (alleen Reolink).
   String get snapUrl;
   String? get snapAuth;
+
+  /// SHA-256 van het certificaat dat [snapUrl] (https) mag hebben.
+  String? get snapPin => null;
   String? get liveUrl;
 }
 
@@ -236,7 +252,8 @@ class ReolinkSource extends CameraSource with _HaCry {
   String get key => 'reolink|${spec.host}|${spec.password.hashCode}';
 
   @override
-  Future<Uint8List> snapshot() => reolinkSnapshot(spec.host!, spec.user!, spec.password!);
+  Future<Uint8List> snapshot() => reolinkSnapshot(spec.host!, spec.user!, spec.password!,
+      scheme: spec.scheme, pin: spec.certSha256);
 
   Uri rtsp(String path) => Uri.parse('rtsp://${Uri.encodeComponent(spec.user!)}:'
       '${Uri.encodeComponent(spec.password!)}@${spec.host}:${spec.rtspPort}/$path');
@@ -245,9 +262,12 @@ class ReolinkSource extends CameraSource with _HaCry {
   Future<(Uri, VideoFormat?)> live() async => (rtsp(spec.rtspMain ?? 'Preview_01_main'), null);
 
   @override
-  String get snapUrl => reolinkSnapUri(spec.host!, spec.user!, spec.password!).toString();
+  String get snapUrl =>
+      reolinkSnapUri(spec.host!, spec.user!, spec.password!, scheme: spec.scheme).toString();
   @override
   String? get snapAuth => null;
+  @override
+  String? get snapPin => spec.certSha256;
 
   /// Het horloge krijgt de lichtere substream.
   @override

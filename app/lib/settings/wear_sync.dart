@@ -40,6 +40,7 @@ class WearSync {
     return {
       'snapUrl': cam == null ? null : await _resolveLocal(cam.snapUrl),
       'snapAuth': cam?.snapAuth,
+      'snapPin': cam?.snapPin,
       'liveUrl': cam?.liveUrl,
       'haUrl': ha == null ? null : await _resolveLocal(ha.url),
       'haToken': ha?.token,

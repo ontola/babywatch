@@ -90,7 +90,7 @@ class _CameraWizardState extends State<CameraWizard> {
     try {
       await job();
     } catch (e) {
-      _error = '$e';
+      _error = friendlyCameraError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -134,6 +134,8 @@ class _CameraWizardState extends State<CameraWizard> {
           rtspPort: guest.rtspPort,
           rtspMain: guest.rtspMain,
           rtspSub: guest.rtspSub,
+          scheme: guest.scheme,
+          certSha256: guest.certSha256,
           cryEntity: cry,
         ));
       });

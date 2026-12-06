@@ -31,6 +31,7 @@ class ConfigListenerService : WearableListenerService() {
             store.birthMs = map.getLong("birthMs", -1).takeIf { it >= 0 }
             store.snapUrl = map.getString("snapUrl")
             store.snapAuth = map.getString("snapAuth")
+            store.snapPin = map.getString("snapPin")
             store.liveUrl = map.getString("liveUrl")
             store.haUrl = map.getString("haUrl")
             store.haToken = map.getString("haToken")

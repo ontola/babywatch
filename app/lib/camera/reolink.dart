@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
@@ -18,7 +19,16 @@ class ReolinkGuest {
     this.rtspPort = 554,
     this.rtspMain = 'Preview_01_main',
     this.rtspSub = 'Preview_01_sub',
+    this.scheme = 'http',
+    this.certSha256,
   });
+
+  /// `https` als de camera HTTP uit heeft of doorstuurt naar HTTPS.
+  final String scheme;
+
+  /// Vingerafdruk van het eigen certificaat van de camera, bij de eerste
+  /// koppeling vastgelegd; daarna accepteren we alleen dat certificaat.
+  final String? certSha256;
 
   final String host;
   final String user;
@@ -103,9 +113,19 @@ class ReolinkException implements Exception {
 
 /// Een client die het zelfondertekende certificaat van een camera op het
 /// thuisnetwerk accepteert (nieuwere Reolinks hebben alleen HTTPS aan).
-http.Client lanClient({Duration? timeout}) => IOClient(HttpClient()
-  ..connectionTimeout = timeout
-  ..badCertificateCallback = (_, _, _) => true);
+///
+/// Met [pin] alleen het certificaat met die SHA-256-vingerafdruk; zonder
+/// [pin] elk certificaat, en [seen] hoort welke het was (eerste koppeling).
+http.Client lanClient({Duration? timeout, String? pin, void Function(String sha256)? seen}) =>
+    IOClient(HttpClient()
+      ..connectionTimeout = timeout
+      ..badCertificateCallback = (cert, _, _) {
+        final fp = certFingerprint(cert.der);
+        seen?.call(fp);
+        return pin == null || pin == fp;
+      });
+
+String certFingerprint(List<int> der) => sha256.convert(der).toString();
 
 /// Is er op dit adres een Reolink, en via welk protocol? De API antwoordt
 /// zonder inlog met een JSON-fout (`"rspCode" : -6`, "please login first").
@@ -210,12 +230,14 @@ String _randomPassword() {
 /// nieuw wachtwoord.
 Future<ReolinkGuest> createReolinkGuest(String host, String adminUser, String adminPassword,
     {http.Client? client}) async {
+  String? fingerprint;
+  client ??= lanClient(seen: (fp) => fingerprint = fp);
   final scheme = await reolinkScheme(host, client: client);
   if (scheme == null) {
     throw ReolinkException('De camera heeft HTTP en HTTPS uit. Zet in de Reolink-app onder '
         'Instellingen > Netwerk > Geavanceerd > Poortinstellingen HTTPS aan en probeer het opnieuw.');
   }
-  final api = ReolinkApi(host, client: client ?? lanClient(), scheme: scheme);
+  final api = ReolinkApi(host, client: client, scheme: scheme);
   await api.login(adminUser, adminPassword);
   try {
     var name = 'Reolink';
@@ -273,9 +295,12 @@ Future<ReolinkGuest> createReolinkGuest(String host, String adminUser, String ad
       name: name,
       rtspPort: rtspPort,
       rtspMain: rtspMain,
+      scheme: scheme,
+      certSha256: scheme == 'https' ? fingerprint : null,
     );
     // Controleren dat het gastaccount echt beeld krijgt.
-    await reolinkSnapshot(guest.host, guest.user, guest.password, client: client);
+    await reolinkSnapshot(guest.host, guest.user, guest.password,
+        scheme: scheme, client: client);
     return guest;
   } finally {
     await api.logout();
@@ -284,8 +309,8 @@ Future<ReolinkGuest> createReolinkGuest(String host, String adminUser, String ad
 
 /// Het snapshot-adres met de inlog erin (zo kunnen ook het horloge en de
 /// telefoondienst het ophalen zonder sessie).
-Uri reolinkSnapUri(String host, String user, String password) =>
-    Uri.parse('http://$host/cgi-bin/api.cgi').replace(queryParameters: {
+Uri reolinkSnapUri(String host, String user, String password, {String scheme = 'http'}) =>
+    Uri.parse('$scheme://$host/cgi-bin/api.cgi').replace(queryParameters: {
       'cmd': 'Snap',
       'channel': '0',
       'rs': 'babywatch',
@@ -294,11 +319,11 @@ Uri reolinkSnapUri(String host, String user, String password) =>
     });
 
 Future<Uint8List> reolinkSnapshot(String host, String user, String password,
-    {http.Client? client}) async {
-  final c = client ?? http.Client();
+    {String scheme = 'http', String? pin, http.Client? client}) async {
+  final c = client ?? lanClient(pin: pin);
   try {
     final res = await c
-        .get(reolinkSnapUri(host, user, password))
+        .get(reolinkSnapUri(host, user, password, scheme: scheme))
         .timeout(const Duration(seconds: 6));
     final type = res.headers['content-type'] ?? '';
     if (res.statusCode != 200 || !type.startsWith('image/')) {
@@ -309,3 +334,16 @@ Future<Uint8List> reolinkSnapshot(String host, String user, String password,
     if (client == null) c.close();
   }
 }
+
+/// Een fout als zin voor op het scherm, nooit een ruwe exception.
+String friendlyCameraError(Object e) => switch (e) {
+      ReolinkException(:final message) => message,
+      HandshakeException() || TlsException() =>
+        'De beveiligde verbinding met de camera lukte niet. Het certificaat van de camera '
+            'is veranderd of wordt niet herkend. Koppel de camera opnieuw.',
+      TimeoutException() => 'De camera reageert niet. Staat je telefoon op het thuiswifi?',
+      SocketException() => 'De camera is niet bereikbaar. Staat je telefoon op het thuiswifi?',
+      http.ClientException() => 'De verbinding met de camera viel weg. Probeer het opnieuw.',
+      FormatException() => 'De camera gaf een onverwacht antwoord.',
+      _ => '$e',
+    };
