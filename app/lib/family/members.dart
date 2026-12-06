@@ -94,6 +94,16 @@ class FamilyMember {
 
 String normalizeNode(String id) => id.replaceFirst('did:ad:node:', '').toLowerCase();
 
+/// Hoeveel tekens van het node-ID een babyevent bewaart (`d`), gelijk aan
+/// `DEVICE_ID_LEN` in de Rust-core.
+const deviceIdLength = 16;
+
+/// Het begin van een node-ID zoals een babyevent het bewaart.
+String shortDeviceId(String nodeId) {
+  final n = normalizeNode(nodeId);
+  return n.length <= deviceIdLength ? n : n.substring(0, deviceIdLength);
+}
+
 /// Voegt de rechten op de drive en de apparaat-entries samen tot leden.
 /// [writers] en [readers] komen uit de rechten van de drive; een agent met
 /// apparaten maar zonder eigen recht (bijvoorbeeld de maker, die het via de

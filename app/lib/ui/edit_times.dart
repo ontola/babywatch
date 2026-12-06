@@ -145,6 +145,11 @@ class _EditTimesState extends State<_EditTimes> {
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(label, style: Theme.of(context).textTheme.titleLarge),
+          // Wie, op welk apparaat en wanneer dit gelogd is.
+          if (widget.state.originText(widget.event.id) case final origin?) ...[
+            const SizedBox(height: 2),
+            Text(origin, style: const TextStyle(color: BabyColors.muted, fontSize: 13)),
+          ],
           const SizedBox(height: 12),
           if (_isSleep) ...[
             Row(children: [

@@ -283,15 +283,20 @@ class _EventTile extends StatelessWidget {
         contentPadding: EdgeInsets.zero,
         onTap: () => editTimes(context, state, e),
         leading: BabyIcon(icon, color: color),
-        title: e.kind == 'sleep'
-            ? Text.rich(TextSpan(text: label, children: [
-                TextSpan(
-                  text: '  ${shortDuration(((end?.toInt() ?? nowMs()) - e.startMs.toInt()) ~/ 60000)}',
-                  style: const TextStyle(
-                      color: BabyColors.sleep, fontFeatures: [FontFeature.tabularFigures()]),
-                ),
-              ]))
-            : Text(label),
+        title: Text.rich(TextSpan(text: label, children: [
+          if (e.kind == 'sleep')
+            TextSpan(
+              text: '  ${shortDuration(((end?.toInt() ?? nowMs()) - e.startMs.toInt()) ~/ 60000)}',
+              style: const TextStyle(
+                  color: BabyColors.sleep, fontFeatures: [FontFeature.tabularFigures()]),
+            ),
+          // Subtiel wie het logde; tik voor wanneer en op welk apparaat.
+          if (state.loggedByName(e.id) case final who?)
+            TextSpan(
+              text: '  $who',
+              style: const TextStyle(color: BabyColors.muted, fontSize: 12),
+            ),
+        ])),
         trailing: when,
       ),
     );

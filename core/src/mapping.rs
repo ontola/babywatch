@@ -176,7 +176,44 @@ pub fn event_to_entry(e: &BabyEvent) -> Json {
     if let Some(n) = &e.note {
         o.insert("note".into(), n.clone().into());
     }
+    // Wie, wanneer en waarop: bij een nieuw event vult Atomic `a` en `c` zelf
+    // in en zet het apparaat `d` en `dev`. Bij aanpassen of terugzetten
+    // blijven ze zo staan.
+    if let Some(a) = &e.author {
+        o.insert("a".into(), a.clone().into());
+    }
+    if let Some(c) = e.created_ms {
+        o.insert("c".into(), c.into());
+    }
+    if let Some(d) = &e.device {
+        o.insert("d".into(), d.clone().into());
+    }
+    if let Some(k) = &e.device_kind {
+        o.insert("dev".into(), k.clone().into());
+    }
     Json::Object(o)
+}
+
+/// Hoeveel tekens van het node-ID een entry bewaart: genoeg om het apparaat
+/// in de ledenlijst terug te vinden, zonder 64 tekens per entry.
+pub const DEVICE_ID_LEN: usize = 16;
+
+/// Het begin van een node-ID zoals een entry het bewaart.
+pub fn short_device_id(node_id: &str) -> String {
+    node_id.trim_start_matches("did:ad:node:").to_lowercase().chars().take(DEVICE_ID_LEN).collect()
+}
+
+/// Zet het apparaat waarop een nieuw event gelogd wordt in de velden.
+pub fn with_device(mut fields: Json, node_id: Option<&str>, kind: Option<&str>) -> Json {
+    if let Json::Object(o) = &mut fields {
+        if let Some(id) = node_id.filter(|i| !i.is_empty()) {
+            o.entry("d").or_insert_with(|| short_device_id(id).into());
+        }
+        if let Some(k) = kind {
+            o.entry("dev").or_insert_with(|| k.into());
+        }
+    }
+    fields
 }
 
 /// Een event uit een log-entry (velden plus `id`). `None` voor iets anders.
@@ -196,6 +233,9 @@ pub fn event_from_entry(o: &Map<String, Json>) -> Option<BabyEvent> {
     e.dirty = o.get("dirty").and_then(Json::as_bool);
     e.note = o.get("note").and_then(Json::as_str).map(str::to_string);
     e.author = o.get("a").and_then(Json::as_str).map(str::to_string);
+    e.created_ms = o.get("c").and_then(Json::as_i64);
+    e.device = o.get("d").and_then(Json::as_str).map(str::to_string);
+    e.device_kind = o.get("dev").and_then(Json::as_str).map(str::to_string);
     Some(e)
 }
 
@@ -241,13 +281,9 @@ pub fn legacy_entry(obj: &Map<String, Json>, urls: &OntologyUrls) -> Option<Lega
     if e.id.is_empty() {
         return None;
     }
-    let mut fields = event_to_entry(&e);
-    if let (Json::Object(o), Some(a)) = (&mut fields, &e.author) {
-        o.insert("a".into(), a.clone().into());
-    }
-    if let Json::Object(o) = &mut fields {
-        o.insert("c".into(), e.start_ms.into());
-    }
+    let mut e = e;
+    e.created_ms = Some(e.start_ms);
+    let fields = event_to_entry(&e);
     // FNV-1a over het subject: stabiel op elk apparaat.
     let mut h: u32 = 0x811c_9dc5;
     for b in e.id.bytes() {
@@ -321,6 +357,34 @@ mod tests {
         assert_eq!(back.author.as_deref(), Some("did:ad:agent:me"));
         assert!(fields.to_string().len() < 80, "{fields}");
         assert_eq!(events_from_entries(&json!([o, {"kind": "other"}])).len(), 1);
+    }
+
+    #[test]
+    fn who_when_and_device_survive_an_edit() {
+        let e = BabyEvent::new(EventKind::Diaper, 1000);
+        let node = "did:ad:node:ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+        let fields = with_device(event_to_entry(&e), Some(node), Some("watch"));
+        assert_eq!(fields["d"], json!("abcdef0123456789"));
+        assert_eq!(fields["dev"], json!("watch"));
+        // Zoals de store hem teruggeeft: met auteur, aanmaaktijd en id.
+        let mut o = fields.as_object().unwrap().clone();
+        o.insert("id".into(), json!("atomic:page#k"));
+        o.insert("a".into(), json!("did:ad:agent:joep"));
+        o.insert("c".into(), json!(1234));
+        let mut back = event_from_entry(&o).unwrap();
+        assert_eq!(back.created_ms, Some(1234));
+        assert_eq!(back.device.as_deref(), Some("abcdef0123456789"));
+        assert_eq!(back.device_kind.as_deref(), Some("watch"));
+        // Tijd aanpassen of na wegvegen terugzetten: alles blijft staan.
+        back.start_ms = 2000;
+        let again = event_to_entry(&back);
+        assert_eq!(again["a"], json!("did:ad:agent:joep"));
+        assert_eq!(again["c"], json!(1234));
+        assert_eq!(again["d"], json!("abcdef0123456789"));
+        assert_eq!(again["dev"], json!("watch"));
+        // Een apparaat dat al in de velden staat wordt niet overschreven.
+        let kept = with_device(again, Some("ffff"), Some("phone"));
+        assert_eq!(kept["dev"], json!("watch"));
     }
 
     #[test]

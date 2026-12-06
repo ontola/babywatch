@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:atomic_store/atomic_store.dart';
 import 'package:atomic_store_flutter/atomic_store_flutter.dart';
 
+import '../family/members.dart' show shortDeviceId;
 import '../src/rust/api/babywatch.dart';
 
 /// De Atomic-kant van Babywatch op deze telefoon: één [AtomicNode] uit
@@ -242,10 +243,18 @@ class FamilyStore {
   Future<String> recentEntries(String baby, {int limit = 300}) async =>
       jsonEncode(await node.log.recent(baby, limit: limit));
 
-  /// Voegt een entry toe op dagpagina [page] en geeft het id terug.
+  /// Voegt een entry toe op dagpagina [page] en geeft het id terug. Atomic
+  /// zet er de ouder (`a`) en het tijdstip (`c`) bij; [deviceKind] en het
+  /// begin van het node-ID van deze telefoon (`dev`, `d`) zetten we zelf, zodat
+  /// je later ziet waarop het gelogd is.
   Future<String> appendEntry(String baby, String fieldsJson, String page,
-          {String? key}) =>
-      node.log.append(baby, _fields(fieldsJson), page: page, key: key);
+      {String? key, String? deviceKind}) {
+    final fields = _fields(fieldsJson);
+    final id = nodeId;
+    if (id != null && id.isNotEmpty) fields['d'] ??= shortDeviceId(id);
+    if (deviceKind != null) fields['dev'] ??= deviceKind;
+    return node.log.append(baby, fields, page: page, key: key);
+  }
 
   /// Vervangt de velden van entry [id]; zet ook een verwijderde terug.
   Future<void> putEntry(String id, String fieldsJson) =>

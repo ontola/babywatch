@@ -12,6 +12,7 @@ import 'atomic/family_store.dart';
 import 'camera/cameras.dart';
 import 'camera/cry_watch.dart';
 import 'family/members.dart';
+import 'family/origin.dart';
 import 'home_widget.dart';
 import 'monitor/monitor_hub.dart';
 import 'settings/settings.dart';
@@ -574,6 +575,45 @@ class BabyState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Wie elk event logde, wanneer en waarop, per entry-id.
+  Map<String, EntryOrigin> _origins = const {};
+
+  void _readOrigins(String entriesJson) {
+    final out = <String, EntryOrigin>{};
+    try {
+      for (final e in jsonDecode(entriesJson) as List<dynamic>) {
+        if (e is! Map<String, dynamic>) continue;
+        final id = e['id'];
+        if (id is String) out[id] = EntryOrigin.fromFields(e);
+      }
+    } catch (_) {}
+    _origins = out;
+  }
+
+  EntryOrigin? originOf(String eventId) => _origins[eventId];
+
+  /// Voornaam van wie [eventId] logde, voor subtiel in de lijst. Alleen als
+  /// er meer dan één ouder is; anders zegt het niets.
+  String? loggedByName(String eventId) {
+    final agent = _origins[eventId]?.agent;
+    if (agent == null || members.length < 2) return null;
+    final name = members.where((m) => m.agent == agent).firstOrNull?.name ?? '';
+    if (name.isEmpty) return null;
+    return name.split(' ').first;
+  }
+
+  /// "Gelogd door Joep op de telefoon, vandaag 14:27", voor de details.
+  String? originText(String eventId) {
+    final o = _origins[eventId];
+    if (o == null) return null;
+    final me = family?.nodeId;
+    return describeOrigin(o,
+        members: members,
+        isMe: isMe,
+        isThisDevice: (id) => me != null && shortDeviceId(me) == id,
+        now: DateTime.now());
+  }
+
   /// Telefoon of tablet, naar de schermmaat.
   static DeviceKind get _ownKind {
     final views = PlatformDispatcher.instance.views;
@@ -754,10 +794,11 @@ class BabyState extends ChangeNotifier {
     final subject = m?.baby();
     if (m != null && f != null && subject != null) {
       try {
-        m.setEntries(
-            entriesJson: await f
-                .recentEntries(subject)
-                .timeout(const Duration(seconds: 10)));
+        final entries = await f
+            .recentEntries(subject)
+            .timeout(const Duration(seconds: 10));
+        m.setEntries(entriesJson: entries);
+        _readOrigins(entries);
         unawaited(loadBaby());
         unawaited(loadCameras().catchError((_) {}));
         unawaited(loadMembers().catchError((_) {}));
@@ -791,7 +832,7 @@ class BabyState extends ChangeNotifier {
       if (f != null && baby != null) {
         if (plan.create case final fields?) {
           final id = await f
-              .appendEntry(baby, fields, plan.page)
+              .appendEntry(baby, fields, plan.page, deviceKind: _ownKind.name)
               .timeout(const Duration(seconds: 10));
           m.created(localId: plan.localId, subject: id);
         }
