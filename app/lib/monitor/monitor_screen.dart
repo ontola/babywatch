@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../state.dart';
 import '../ui/day_strip.dart';
@@ -628,10 +629,20 @@ class _Never implements Listenable {
 
 /// Deze telefoon wordt de babyfoon, zonder apart scherm: naam kiezen,
 /// microfoon toestaan, aan. De status staat daarna bovenaan het hoofdscherm.
+const _babyfoonNameKey = 'babyfoonName';
+
 Future<void> startBabyfoon(BuildContext context, MonitorHub hub) async {
   if (hub.own != null) return;
-  final name = await showDialog<String>(context: context, builder: (_) => const _StartDialog());
-  if (name == null || !context.mounted) return;
+  // De eerste keer een naam kiezen; daarna meteen aan met dezelfde naam.
+  final prefs = await SharedPreferences.getInstance();
+  var name = prefs.getString(_babyfoonNameKey);
+  if (name == null) {
+    if (!context.mounted) return;
+    name = await showDialog<String>(context: context, builder: (_) => const _StartDialog());
+    if (name == null) return;
+    await prefs.setString(_babyfoonNameKey, name);
+  }
+  if (!context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
   if (!await MonitorPlatform.requestMic()) {
     messenger.showSnackBar(const SnackBar(
