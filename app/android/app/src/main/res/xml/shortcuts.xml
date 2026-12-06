@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="babyfoon"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_babyfoon"
+        android:shortcutLongLabel="@string/shortcut_babyfoon_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="babywatch://babyfoon"
+            android:targetPackage="nl.ontola.babywatch"
+            android:targetClass="nl.ontola.babywatch.MainActivity" />
+    </shortcut>
+</shortcuts>

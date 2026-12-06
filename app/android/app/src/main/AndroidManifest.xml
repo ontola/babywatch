@@ -55,7 +55,12 @@
                 <data android:scheme="babywatch" android:host="open" />
                 <!-- babywatch://press/feed: een tik op de widget als de app niet draait. -->
                 <data android:scheme="babywatch" android:host="press" />
+                <!-- babywatch://babyfoon: snelkoppeling op het homescreen. -->
+                <data android:scheme="babywatch" android:host="babyfoon" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
         <service
             android:name=".SyncService"

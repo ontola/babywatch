@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Eten, Luier en Slapen loggen met één tik</string>
+    <string name="shortcut_babyfoon">Babyfoon</string>
+    <string name="shortcut_babyfoon_long">Telefoon als babyfoon</string>
 </resources>

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../camera/camera_card.dart';
 import '../camera/cry_timeline.dart';
+import '../monitor/monitor_screen.dart';
 import '../settings/settings_screen.dart';
 import '../settings/welcome_screen.dart';
 import '../src/rust/api/babywatch.dart';
@@ -55,6 +56,13 @@ class HomeScreen extends StatelessWidget {
                     )),
                   );
                 }),
+              if (state.settings.hasAtomic)
+                IconButton(
+                  tooltip: 'Babyfoon',
+                  icon: const Icon(Icons.mic_none),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => MonitorHubScreen(state: state))),
+                ),
               IconButton(
                 tooltip: 'Analyse',
                 icon: const Icon(Icons.bar_chart_rounded),
