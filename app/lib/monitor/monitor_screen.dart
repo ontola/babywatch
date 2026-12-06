@@ -449,3 +449,138 @@ class _Card extends StatelessWidget {
     );
   }
 }
+
+/// Bovenaan het hoofdscherm, boven de camera: elke actieve babyfoon van het
+/// gezin met zijn live status, en meeluisteren in één tik. Verbindt vanzelf.
+/// Is deze telefoon zelf de babyfoon, dan staat dat er ook.
+class MonitorHomeCards extends StatelessWidget {
+  const MonitorHomeCards({super.key, required this.state});
+  final BabyState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final hub = MonitorHub.of(state);
+    return ListenableBuilder(
+      listenable: hub,
+      builder: (context, _) {
+        final own = hub.own;
+        final active = hub.active;
+        // Na deze frame: nieuwe babyfoons volgen, gestopte loslaten.
+        // (listenTo en stopListening melden een wijziging; niet tijdens build.)
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (state.family == null) return;
+          for (final m in active) {
+            if (hub.listeners[m.node] == null) hub.listenTo(m);
+          }
+          for (final node in hub.listeners.keys.toList()) {
+            if (!active.any((m) => m.node == node)) hub.stopListening(node);
+          }
+        });
+        if (own == null && active.isEmpty) return const SizedBox.shrink();
+        void open(Widget page) =>
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(children: [
+            if (own != null)
+              _Card(
+                icon: Icons.mic,
+                title: 'Deze telefoon is de babyfoon',
+                body: own.name,
+                action: 'Openen',
+                onTap: () => open(BabyMonitorScreen(hub: hub)),
+              ),
+            for (final m in active)
+              _LiveMonitorCard(
+                spec: m,
+                listener: hub.listeners[m.node],
+                onOpen: () => open(MonitorListenScreen(hub: hub, spec: m)),
+              ),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+class _LiveMonitorCard extends StatelessWidget {
+  const _LiveMonitorCard({required this.spec, required this.listener, required this.onOpen});
+  final MonitorSpec spec;
+  final MonitorListener? listener;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = listener;
+    return ListenableBuilder(
+      listenable: l ?? const _Never(),
+      builder: (context, _) {
+        final hb = l?.last;
+        final sound = hb?.state ?? SoundState.quiet;
+        final lost = l?.link == LinkState.lost;
+        final color = lost ? const Color(0xFFFF6B6B) : _stateColor(sound);
+        final line = switch (l?.link) {
+          LinkState.lost => 'Niet bereikbaar',
+          _ when hb == null => 'Verbinden...',
+          _ => _stateLine(sound, hb.since),
+        };
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: color.withValues(alpha: lost ? 0.18 : 0.08),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: color.withValues(alpha: 0.3)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onOpen,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                child: Row(children: [
+                  Icon(Icons.mic_none, color: color),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(spec.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13, color: BabyColors.muted)),
+                      const SizedBox(height: 2),
+                      Text(line,
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: color)),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 8,
+                        child: LevelMeter(level: hb?.level ?? -96, floor: hb?.floor ?? -60, color: color),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(width: 10),
+                  if (l != null && l.alarm)
+                    FilledButton(onPressed: l.dismissAlarm, child: const Text('Alarm uit'))
+                  else
+                    IconButton.filledTonal(
+                      tooltip: l?.listening == true ? 'Geluid uit' : 'Meeluisteren',
+                      iconSize: 28,
+                      onPressed: l == null ? null : () => l.setListening(!l.listening),
+                      icon: Icon(l?.listening == true ? Icons.volume_up : Icons.headphones),
+                    ),
+                ]),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Een Listenable die nooit iets meldt, voor een kaart zonder verbinding.
+class _Never implements Listenable {
+  const _Never();
+  @override
+  void addListener(VoidCallback listener) {}
+  @override
+  void removeListener(VoidCallback listener) {}
+}

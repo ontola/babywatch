@@ -77,6 +77,15 @@ class MonitorPlatform {
     unawaited(_ch.invokeMethod<void>('play', ulaw));
   }
 
+  /// Wordt aangeroepen als het alarm via de melding is gestopt.
+  static void onAlarmStopped(void Function() f) {
+    if (!supported) return;
+    _ch.setMethodCallHandler((call) async {
+      if (call.method == 'alarmStopped') f();
+      return null;
+    });
+  }
+
   static Future<void> alarm(bool on, {String text = ''}) async {
     if (!supported) return;
     await _ch.invokeMethod<bool>('alarm', {'on': on, 'text': text});

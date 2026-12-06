@@ -57,6 +57,9 @@ object Monitor {
     /** Opname naar Dart: per frame [dBFS als signed byte] + 160 bytes µ-law. */
     private var frames: EventChannel.EventSink? = null
 
+    /** Om Dart te laten weten dat het alarm via de melding is gestopt. */
+    var channel: MethodChannel? = null
+
     fun register(engine: FlutterEngine, ctx: Context) {
         app = ctx.applicationContext
         val messenger = engine.dartExecutor.binaryMessenger
@@ -69,7 +72,7 @@ object Monitor {
                 frames = null
             }
         })
-        MethodChannel(messenger, "babywatch/monitor").setMethodCallHandler { call, result ->
+        MethodChannel(messenger, "babywatch/monitor").also { channel = it }.setMethodCallHandler { call, result ->
             when (call.method) {
                 "hasMic" -> result.success(hasMic())
                 // Naam van de telefoon uit de Android-instellingen, anders het model.
@@ -438,6 +441,9 @@ object Alarm {
         val open = PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
+        val stop = PendingIntent.getBroadcast(
+            ctx, 1, Intent(ctx, AlarmStopReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
         nm.notify(
             ID,
             Notification.Builder(ctx, CHANNEL)
@@ -447,6 +453,11 @@ object Alarm {
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setContentIntent(open)
                 .setOngoing(true)
+                // Altijd uit te zetten, ook zonder de app te openen.
+                .addAction(
+                    Notification.Action.Builder(null, "Alarm stoppen", stop).build(),
+                )
+                .setDeleteIntent(stop)
                 .build(),
         )
         if (ringtone?.isPlaying == true) return
@@ -465,6 +476,16 @@ object Alarm {
         val audio = ctx.getSystemService(AudioManager::class.java)
         if (audio.getStreamVolume(AudioManager.STREAM_ALARM) == 0) {
             audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM) / 2, 0)
+        }
+    }
+}
+
+/** "Alarm stoppen" in de melding: geluid en trillen uit, en Dart weet het. */
+class AlarmStopReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        Alarm.set(context, false, "")
+        Handler(Looper.getMainLooper()).post {
+            runCatching { Monitor.channel?.invokeMethod("alarmStopped", null) }
         }
     }
 }

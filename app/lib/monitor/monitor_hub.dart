@@ -6,13 +6,21 @@ import '../settings/wear_sync.dart';
 import '../state.dart';
 import 'baby_monitor.dart';
 import 'monitor_listener.dart';
+import 'monitor_platform.dart';
 import 'monitor_protocol.dart';
 import 'sound_detector.dart';
 
 /// De babyfoons van het gezin, op dit toestel: of deze telefoon zelf de
 /// babyfoon is, en naar welke babyfoons hij luistert. Eén per [BabyState].
 class MonitorHub extends ChangeNotifier {
-  MonitorHub._(this.state);
+  MonitorHub._(this.state) {
+    // "Alarm stoppen" in de melding: alle verbindingen weten het.
+    MonitorPlatform.onAlarmStopped(() {
+      for (final l in listeners.values) {
+        unawaited(l.dismissAlarm());
+      }
+    });
+  }
 
   static final _hubs = Expando<MonitorHub>();
 

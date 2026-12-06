@@ -90,6 +90,9 @@
             android:name=".WidgetPressReceiver"
             android:exported="false" />
         <receiver
+            android:name=".AlarmStopReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".StartupReceiver"
             android:exported="true">
             <intent-filter>

@@ -93,6 +93,8 @@ class HomeScreen extends StatelessWidget {
                               'Voorbeelddata. Tik hier om in te loggen of een gezin te beginnen.'),
                         ),
                       if (state.error != null) _Banner(state.error!),
+                      // Actieve babyfoon: live status en meeluisteren, boven de camera.
+                      MonitorHomeCards(state: state),
                       CameraCard(state: state),
                       CryHistory(
                         state: state,
