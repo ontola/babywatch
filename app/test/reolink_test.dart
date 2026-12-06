@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:babywatch/camera/cameras.dart';
 import 'package:babywatch/camera/crop.dart';
+import 'package:babywatch/camera/discovery.dart';
 import 'package:babywatch/camera/reolink.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,6 +32,13 @@ void main() {
           req.response.headers.contentType = ContentType('image', 'jpeg');
           req.response.add([0xff, 0xd8, 0xff, 0xd9]);
         }
+        await req.response.close();
+        return;
+      }
+      if (req.method == 'GET') {
+        // Zo antwoordt een echte Reolink zonder inlog.
+        req.response.write('[ { "cmd" : "Unknown", "code" : 1, "error" : '
+            '{ "detail" : "please login first", "rspCode" : -6 } } ]');
         await req.response.close();
         return;
       }
@@ -80,6 +88,22 @@ void main() {
   test('herkent een Reolink zonder in te loggen', () async {
     expect(await isReolink(host), isTrue);
     expect(await isReolink('127.0.0.1:1'), isFalse);
+  });
+
+  test('leest een ONVIF ProbeMatch', () {
+    const xml = '<?xml version="1.0"?><SOAP-ENV:Envelope><SOAP-ENV:Body><d:ProbeMatches><d:ProbeMatch>'
+        '<d:Types>dn:NetworkVideoTransmitter</d:Types>'
+        '<d:Scopes>onvif://www.onvif.org/type/video_encoder onvif://www.onvif.org/name/Kinder%20kamer '
+        'onvif://www.onvif.org/hardware/E1_Pro onvif://www.onvif.org/mfr/Reolink</d:Scopes>'
+        '<d:XAddrs>http://192.168.1.20:8000/onvif/device_service</d:XAddrs>'
+        '</d:ProbeMatch></d:ProbeMatches></SOAP-ENV:Body></SOAP-ENV:Envelope>';
+    final c = parseProbeMatch(xml, '192.168.1.20')!;
+    expect(c.host, '192.168.1.20');
+    expect(c.name, 'Kinder kamer');
+    expect(c.maker, 'Reolink');
+    expect(c.reolink, isTrue);
+    expect(c.onvif, 'http://192.168.1.20:8000/onvif/device_service');
+    expect(parseProbeMatch('<Hello/>', '1.2.3.4'), isNull);
   });
 
   test('verkeerd wachtwoord geeft een duidelijke fout', () async {

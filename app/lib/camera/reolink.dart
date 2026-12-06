@@ -5,17 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
-
-/// Een Reolink-camera op het thuisnetwerk, nog zonder inlog.
-class ReolinkDevice {
-  const ReolinkDevice(this.host);
-  final String host;
-
-  @override
-  bool operator ==(Object other) => other is ReolinkDevice && other.host == host;
-  @override
-  int get hashCode => host.hashCode;
-}
+import 'package:http/io_client.dart';
 
 /// Wat Babywatch van een camera bewaart (in het gezin): een eigen gastaccount
 /// dat alleen kan kijken, plus de RTSP-paden.
@@ -111,25 +101,39 @@ class ReolinkException implements Exception {
   String toString() => message;
 }
 
-/// Is er op dit adres een Reolink? De API antwoordt zonder inlog met een
-/// JSON-fout ("please login first").
-Future<bool> isReolink(String host, {http.Client? client, Duration timeout = const Duration(milliseconds: 1500)}) async {
-  final c = client ?? http.Client();
+/// Een client die het zelfondertekende certificaat van een camera op het
+/// thuisnetwerk accepteert (nieuwere Reolinks hebben alleen HTTPS aan).
+http.Client lanClient({Duration? timeout}) => IOClient(HttpClient()
+  ..connectionTimeout = timeout
+  ..badCertificateCallback = (_, _, _) => true);
+
+/// Is er op dit adres een Reolink, en via welk protocol? De API antwoordt
+/// zonder inlog met een JSON-fout (`"rspCode" : -6`, "please login first").
+/// Geeft `http`, `https` of `null`.
+Future<String?> reolinkScheme(String host,
+    {http.Client? client, Duration timeout = const Duration(milliseconds: 1500)}) async {
+  final c = client ?? lanClient(timeout: timeout);
   try {
-    final res = await c
-        .get(Uri.parse('http://$host/cgi-bin/api.cgi?cmd=GetDevInfo'))
-        .timeout(timeout);
-    return res.body.contains('"cmd"') && res.body.contains('GetDevInfo');
-  } catch (_) {
-    return false;
+    for (final scheme in ['http', 'https']) {
+      try {
+        final res = await c
+            .get(Uri.parse('$scheme://$host/cgi-bin/api.cgi?cmd=GetDevInfo'))
+            .timeout(timeout);
+        if (res.body.contains('rspCode') || res.body.contains('please login first')) return scheme;
+      } catch (_) {}
+    }
+    return null;
   } finally {
     if (client == null) c.close();
   }
 }
 
+Future<bool> isReolink(String host, {http.Client? client}) async =>
+    await reolinkScheme(host, client: client) != null;
+
 /// Zoekt Reolink-camera's op het thuisnetwerk: elk adres in het /24-netwerk
 /// van deze telefoon, in groepjes, een paar seconden in totaal.
-Future<List<ReolinkDevice>> discoverReolink() async {
+Future<List<String>> scanForReolink() async {
   final hosts = <String>{};
   try {
     for (final nic in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
@@ -146,15 +150,16 @@ Future<List<ReolinkDevice>> discoverReolink() async {
   } catch (_) {
     return const [];
   }
-  final client = http.Client();
-  final found = <ReolinkDevice>[];
+  const timeout = Duration(milliseconds: 1500);
+  final client = lanClient(timeout: timeout);
+  final found = <String>[];
   try {
     final list = hosts.toList();
     for (var i = 0; i < list.length; i += 64) {
       final batch = list.sublist(i, min(i + 64, list.length));
-      final ok = await Future.wait(batch.map((h) => isReolink(h, client: client)));
+      final ok = await Future.wait(batch.map((h) => reolinkScheme(h, client: client, timeout: timeout)));
       for (var j = 0; j < batch.length; j++) {
-        if (ok[j]) found.add(ReolinkDevice(batch[j]));
+        if (ok[j] != null) found.add(batch[j]);
       }
     }
   } finally {
@@ -183,7 +188,8 @@ String _randomPassword() {
 /// nieuw wachtwoord.
 Future<ReolinkGuest> createReolinkGuest(String host, String adminUser, String adminPassword,
     {http.Client? client}) async {
-  final api = ReolinkApi(host, client: client);
+  final scheme = await reolinkScheme(host, client: client) ?? 'http';
+  final api = ReolinkApi(host, client: client ?? lanClient(), scheme: scheme);
   await api.login(adminUser, adminPassword);
   try {
     var name = 'Reolink';

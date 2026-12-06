@@ -7,6 +7,7 @@ import '../ui/theme.dart';
 import 'camera_screen.dart';
 import 'cameras.dart';
 import 'crop.dart';
+import 'discovery.dart';
 import 'ha_camera.dart';
 import 'ha_connect.dart';
 import 'reolink.dart';
@@ -36,11 +37,11 @@ enum _Step { search, reolinkLogin, haLogin, pick }
 class _CameraWizardState extends State<CameraWizard> {
   _Step _step = _Step.search;
   List<HaInstance>? _foundHa;
-  List<ReolinkDevice>? _foundReolink;
+  List<NetworkCamera>? _foundCameras;
   final _manual = TextEditingController();
   final _adminUser = TextEditingController(text: 'admin');
   final _adminPassword = TextEditingController();
-  ReolinkDevice? _reolink;
+  NetworkCamera? _reolink;
   String? _base;
   String? _token;
   List<HaCameraEntity>? _cameras;
@@ -65,7 +66,7 @@ class _CameraWizardState extends State<CameraWizard> {
   Future<void> _search() async {
     setState(() {
       _foundHa = null;
-      _foundReolink = widget.haOnly ? const [] : null;
+      _foundCameras = widget.haOnly ? const [] : null;
       _error = null;
     });
     await Future.wait([
@@ -73,10 +74,10 @@ class _CameraWizardState extends State<CameraWizard> {
         if (mounted) setState(() => _foundHa = f);
       }),
       if (!widget.haOnly)
-        discoverReolink().then((f) {
+        discoverCameras().then((f) {
           // Al gekoppelde camera's niet nog eens aanbieden.
           final known = {for (final c in widget.state.cameras) c.host};
-          if (mounted) setState(() => _foundReolink = [for (final d in f) if (!known.contains(d.host)) d]);
+          if (mounted) setState(() => _foundCameras = [for (final d in f) if (!known.contains(d.host)) d]);
         }),
     ]);
   }
@@ -100,7 +101,7 @@ class _CameraWizardState extends State<CameraWizard> {
         final input = _manual.text.trim();
         final host = input.replaceFirst(RegExp(r'^https?://'), '').replaceAll(RegExp(r'/.*$'), '');
         if (!widget.haOnly && host.isNotEmpty && await isReolink(host)) {
-          _openReolink(ReolinkDevice(host));
+          _openReolink(NetworkCamera(host: host, reolink: true));
           return;
         }
         final base = await checkAddress(input);
@@ -112,7 +113,7 @@ class _CameraWizardState extends State<CameraWizard> {
         await _loginHa(base);
       });
 
-  void _openReolink(ReolinkDevice d) => setState(() {
+  void _openReolink(NetworkCamera d) => setState(() {
         _reolink = d;
         _step = _Step.reolinkLogin;
         _error = null;
@@ -238,24 +239,27 @@ class _CameraWizardState extends State<CameraWizard> {
 
   List<Widget> _searchStep() {
     final ha = _foundHa;
-    final reolink = _foundReolink;
-    final searching = ha == null || reolink == null;
+    final cameras = _foundCameras;
+    final searching = ha == null || cameras == null;
     return [
       Text(widget.haOnly
           ? 'Kies je Home Assistant en log in op het vertrouwde scherm van HA. '
               'De koppeling blijft op dit toestel.'
           : 'Babywatch zoekt camera\'s op je thuisnetwerk. Een Reolink koppel je '
               'rechtstreeks; daarna kijkt het hele gezin mee. Andere camera\'s gaan '
-              'via Home Assistant.'),
+              '(nog) via Home Assistant.'),
       const SizedBox(height: 16),
-      for (final d in reolink ?? const <ReolinkDevice>[])
+      for (final d in cameras ?? const <NetworkCamera>[])
         Card(
           child: ListTile(
             leading: const Icon(Icons.videocam_outlined),
-            title: const Text('Reolink-camera'),
-            subtitle: Text(d.host),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _busy ? null : () => _openReolink(d),
+            title: Text(d.label),
+            subtitle: Text(d.reolink
+                ? d.host
+                : '${d.host}. Rechtstreeks koppelen kan nog niet; via Home Assistant wel.'),
+            trailing: d.reolink ? const Icon(Icons.chevron_right) : null,
+            enabled: d.reolink,
+            onTap: _busy || !d.reolink ? null : () => _openReolink(d),
           ),
         ),
       for (final h in ha ?? const <HaInstance>[])
@@ -271,7 +275,7 @@ class _CameraWizardState extends State<CameraWizard> {
       if (searching)
         const ListTile(leading: CircularProgressIndicator(), title: Text('Zoeken op je netwerk…'))
       else ...[
-        if (ha.isEmpty && reolink.isEmpty)
+        if (ha.isEmpty && cameras.isEmpty)
           const Text('Niets gevonden. Staat je telefoon op het thuiswifi?'),
         Align(
           alignment: Alignment.centerLeft,
