@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'home_widget.dart';
+import 'monitor/monitor_hub.dart';
 import 'monitor/monitor_screen.dart';
 import 'settings/join_screen.dart';
 import 'settings/settings.dart';
@@ -89,9 +90,8 @@ class _BabywatchAppState extends State<BabywatchApp> {
     }
     // Snelkoppeling op het homescreen (lang drukken op het app-icoon).
     if (uri.scheme == 'babywatch' && uri.host == 'babyfoon') {
-      _navigator.currentState?.push(MaterialPageRoute(
-        builder: (_) => MonitorHubScreen(state: widget.state),
-      ));
+      final ctx = _navigator.currentContext;
+      if (ctx != null) unawaited(startBabyfoon(ctx, MonitorHub.of(widget.state)));
       return;
     }
     final link = uri.toString();

@@ -477,24 +477,14 @@ class MonitorHomeCards extends StatelessWidget {
           }
         });
         if (own == null && active.isEmpty) return const SizedBox.shrink();
-        void open(Widget page) =>
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Column(children: [
-            if (own != null)
-              _Card(
-                icon: Icons.mic,
-                title: 'Deze telefoon is de babyfoon',
-                body: own.name,
-                action: 'Openen',
-                onTap: () => open(BabyMonitorScreen(hub: hub)),
-              ),
+            if (own != null) _OwnMonitorCard(hub: hub, m: own),
             for (final m in active)
               _LiveMonitorCard(
                 spec: m,
                 listener: hub.listeners[m.node],
-                onOpen: () => open(MonitorListenScreen(hub: hub, spec: m)),
               ),
           ]),
         );
@@ -504,10 +494,9 @@ class MonitorHomeCards extends StatelessWidget {
 }
 
 class _LiveMonitorCard extends StatelessWidget {
-  const _LiveMonitorCard({required this.spec, required this.listener, required this.onOpen});
+  const _LiveMonitorCard({required this.spec, required this.listener});
   final MonitorSpec spec;
   final MonitorListener? listener;
-  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -534,7 +523,7 @@ class _LiveMonitorCard extends StatelessWidget {
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: onOpen,
+              onTap: l == null ? null : () => l.setListening(!l.listening),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
                 child: Row(children: [
@@ -583,4 +572,94 @@ class _Never implements Listenable {
   void addListener(VoidCallback listener) {}
   @override
   void removeListener(VoidCallback listener) {}
+}
+
+/// Deze telefoon wordt de babyfoon, zonder apart scherm: naam kiezen,
+/// microfoon toestaan, aan. De status staat daarna bovenaan het hoofdscherm.
+Future<void> startBabyfoon(BuildContext context, MonitorHub hub) async {
+  if (hub.own != null) return;
+  final name = await showDialog<String>(context: context, builder: (_) => const _StartDialog());
+  if (name == null || !context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  if (!await MonitorPlatform.requestMic()) {
+    messenger.showSnackBar(const SnackBar(
+        content: Text('Babywatch mag de microfoon niet gebruiken. Zet het aan bij de app-instellingen.')));
+    return;
+  }
+  final err = await hub.startOwn(name);
+  messenger.showSnackBar(SnackBar(content: Text(err ?? 'De babyfoon staat aan.')));
+}
+
+/// Vraagt even of de babyfoon echt uit moet, en zet hem dan uit.
+Future<void> stopBabyfoon(BuildContext context, MonitorHub hub) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Babyfoon stoppen?'),
+      content: const Text('Wie meeluistert krijgt dan een melding.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Doorgaan')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Stoppen')),
+      ],
+    ),
+  );
+  if (ok == true) await hub.stopOwn();
+}
+
+/// Deze telefoon als babyfoon, op het hoofdscherm: status, niveau, wie er
+/// meeluistert, en stoppen.
+class _OwnMonitorCard extends StatelessWidget {
+  const _OwnMonitorCard({required this.hub, required this.m});
+  final MonitorHub hub;
+  final BabyMonitor m;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = m.detector;
+    final color = _stateColor(d.state);
+    final b = m.battery;
+    final info = [
+      switch ((m.listenerCount, m.audioListenerCount)) {
+        (0, _) => 'Nog niemand verbonden',
+        (final n, 0) => '$n verbonden',
+        (final n, final a) => '$n verbonden, $a luistert mee',
+      },
+      if (b != null && !b.charging) 'leg hem aan de lader (${b.level}%)',
+      if (m.micError != null) 'microfoon: ${m.micError}',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: color.withValues(alpha: 0.08),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: color.withValues(alpha: 0.3)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          child: Row(children: [
+            Icon(Icons.mic, color: color),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Deze telefoon is de babyfoon (${m.name})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, color: BabyColors.muted)),
+                const SizedBox(height: 2),
+                Text(_stateLine(d.state, d.since == 0 ? nowMs() : d.since),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: color)),
+                const SizedBox(height: 8),
+                SizedBox(height: 8, child: LevelMeter(level: m.level, floor: d.floor, color: color)),
+                const SizedBox(height: 6),
+                Text(info, style: const TextStyle(fontSize: 12, color: BabyColors.muted)),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            OutlinedButton(onPressed: () => stopBabyfoon(context, hub), child: const Text('Stoppen')),
+          ]),
+        ),
+      ),
+    );
+  }
 }

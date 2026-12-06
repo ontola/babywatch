@@ -59,26 +59,19 @@ class ActionList extends StatelessWidget {
 
   Widget _monitorAction(void Function(Widget) open) {
     final hub = MonitorHub.of(state);
-    return ListenableBuilder(listenable: hub, builder: (context, _) => _monitorTile(hub, open));
+    return ListenableBuilder(listenable: hub, builder: (context, _) => _monitorTile(context, hub));
   }
 
-  ActionTile _monitorTile(MonitorHub hub, void Function(Widget) open) {
-    final active = hub.active;
-    final own = hub.own;
+  ActionTile _monitorTile(BuildContext context, MonitorHub hub) {
+    final on = hub.own != null;
     return ActionTile(
       icon: Icons.mic_none,
-      title: own != null
-          ? 'Deze telefoon is de babyfoon'
-          : active.isNotEmpty
-              ? 'Babyfoon: ${active.first.name}'
-              : 'Telefoon als babyfoon',
-      body: own != null
-          ? 'Tik om de babyfoon te openen of te stoppen.'
-          : active.isNotEmpty
-              ? 'Luister mee en zie of het stil is.'
-              : 'Leg een oude telefoon bij het bedje en luister hier mee.',
-      action: active.isNotEmpty && own == null ? 'Luisteren' : 'Openen',
-      onTap: () => open(MonitorHubScreen(state: state)),
+      title: on ? 'Deze telefoon is de babyfoon' : 'Telefoon als babyfoon',
+      body: on
+          ? 'De status staat bovenaan het hoofdscherm.'
+          : 'Leg deze telefoon bij het bedje. Op de andere telefoons zie je hem dan bovenaan staan.',
+      action: on ? 'Stoppen' : 'Aanzetten',
+      onTap: () => on ? stopBabyfoon(context, hub) : startBabyfoon(context, hub),
     );
   }
 
