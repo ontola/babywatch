@@ -630,6 +630,7 @@ class _Never implements Listenable {
 /// Deze telefoon wordt de babyfoon, zonder apart scherm: naam kiezen,
 /// microfoon toestaan, aan. De status staat daarna bovenaan het hoofdscherm.
 const _babyfoonNameKey = 'babyfoonName';
+const _stopAskedKey = 'babyfoonStopAsked';
 
 Future<void> startBabyfoon(BuildContext context, MonitorHub hub) async {
   if (hub.own != null) return;
@@ -655,6 +656,13 @@ Future<void> startBabyfoon(BuildContext context, MonitorHub hub) async {
 
 /// Vraagt even of de babyfoon echt uit moet, en zet hem dan uit.
 Future<void> stopBabyfoon(BuildContext context, MonitorHub hub) async {
+  // Alleen de eerste keer vragen; daarna meteen stoppen.
+  final prefs = await SharedPreferences.getInstance();
+  if (prefs.getBool(_stopAskedKey) == true) {
+    await hub.stopOwn();
+    return;
+  }
+  if (!context.mounted) return;
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -666,7 +674,9 @@ Future<void> stopBabyfoon(BuildContext context, MonitorHub hub) async {
       ],
     ),
   );
-  if (ok == true) await hub.stopOwn();
+  if (ok != true) return;
+  await prefs.setBool(_stopAskedKey, true);
+  await hub.stopOwn();
 }
 
 /// Deze telefoon als babyfoon, op het hoofdscherm: status, niveau, wie er
