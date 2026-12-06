@@ -90,7 +90,7 @@ class ActionList extends StatelessWidget {
       _ => const ActionTile(
           icon: icon,
           title: 'Ook op je horloge',
-          body: 'Knoppen en camerabeeld op een Galaxy Watch.',
+          body: 'Knoppen en camerabeeld op elk Wear OS-horloge (Wear OS 4 of nieuwer).',
         ),
     };
   }

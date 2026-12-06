@@ -318,7 +318,7 @@ class _WatchTileState extends State<_WatchTile> {
       subtitle = 'Installeer Babywatch via de Play Store op je horloge';
     } else {
       title = 'Geen horloge';
-      subtitle = 'Werkt met een Galaxy Watch';
+      subtitle = 'Werkt met elk Wear OS-horloge (Wear OS 4 of nieuwer)';
     }
     final online = sync?.ok ?? false;
     return ListTile(
