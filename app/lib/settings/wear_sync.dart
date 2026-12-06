@@ -63,6 +63,19 @@ class WearSync {
     }
   }
 
+  /// De camera meldt huilen (of dat het stopte): melding op de telefoon,
+  /// trillen op het horloge en een paar minuten vaker beeld.
+  static Future<void> cry(bool crying) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<bool>('cry', {'crying': crying});
+    } on PlatformException {
+      // Dan alleen het rode randje in de app.
+    } on MissingPluginException {
+      // idem
+    }
+  }
+
   /// Houdt de p2p-node ook op de achtergrond in leven (Android-dienst met
   /// een stille melding), zodat het horloge altijd kan syncen.
   static Future<void> keepSyncing() async {

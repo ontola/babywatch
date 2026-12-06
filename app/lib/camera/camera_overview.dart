@@ -202,7 +202,9 @@ class _CameraTileState extends State<_CameraTile> {
     final c = widget.camera;
     if (widget.source == null) return 'Via Home Assistant. Koppel HA op dit toestel om mee te kijken.';
     if (_error != null) return 'Niet bereikbaar. Alleen thuis te zien.';
-    final cry = c.cryEntity != null && widget.haHere ? ', met huildetectie' : '';
+    final cry = c.kind == CameraKind.reolink || (c.cryEntity != null && widget.haHere)
+        ? ', met huildetectie'
+        : '';
     return '${c.kindLabel}$cry';
   }
 

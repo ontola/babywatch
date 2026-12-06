@@ -116,6 +116,23 @@ object CameraEvents {
         start(ctx)
     }
 
+    /**
+     * Huilen dat de app rechtstreeks van de camera hoort (Reolink, zonder
+     * Home Assistant): zelfde melding, trillen en beelden als via HA.
+     */
+    fun cryFromCamera(ctx: Context, now: Boolean) {
+        app = ctx.applicationContext
+        worker.execute {
+            val was = crying
+            crying = now
+            val cam = load()
+            if (now && !was) alertCry()
+            if (cam != null) {
+                if (now) startBurst(cam) else sendFrame(cam)
+            }
+        }
+    }
+
     fun start(ctx: Context) {
         app = ctx.applicationContext
         worker.execute { connect() }

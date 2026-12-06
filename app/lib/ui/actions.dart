@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../camera/camera_wizard.dart';
-import '../camera/cameras.dart';
 import '../settings/settings_screen.dart';
 import '../state.dart';
 import 'theme.dart';
@@ -18,7 +17,6 @@ class ActionList extends StatelessWidget {
     void open(Widget page) =>
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
     final main = state.mainCamera;
-    final haHere = state.settings.haLink != null;
     return [
       if (state.dashboard?.source == 'demo')
         ActionTile(
@@ -41,14 +39,6 @@ class ActionList extends StatelessWidget {
           icon: Icons.home_outlined,
           title: 'Meekijken met ${main.name}',
           body: 'Deze camera gaat via Home Assistant. Koppel HA op dit toestel.',
-          action: 'Koppelen',
-          onTap: () => open(CameraWizard(state: state, haOnly: true)),
-        )
-      else if (main != null && main.kind == CameraKind.reolink && !haHere)
-        ActionTile(
-          icon: Icons.hearing,
-          title: 'Huilmeldingen',
-          body: 'Een melding en trillend horloge als de baby huilt. Gaat nu nog via Home Assistant.',
           action: 'Koppelen',
           onTap: () => open(CameraWizard(state: state, haOnly: true)),
         ),

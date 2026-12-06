@@ -79,6 +79,11 @@ object Channels {
                     main.post { result.success(status) }
                 }.start()
                 // Camera-instellingen voor de gebeurtenissen (CameraEvents).
+                // De app hoort rechtstreeks van de Reolink dat de baby huilt.
+                "cry" -> {
+                    CameraEvents.cryFromCamera(ctx, call.argument<Boolean>("crying") ?: false)
+                    result.success(true)
+                }
                 "cameraConfig" -> {
                     CameraEvents.configure(
                         ctx,
