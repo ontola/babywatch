@@ -1,0 +1,81 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+/// Eén frame van 20 ms uit de microfoon: het niveau in dBFS en het geluid als
+/// 160 bytes µ-law (8 kHz).
+class MicFrame {
+  const MicFrame(this.db, this.ulaw);
+  final double db;
+  final Uint8List ulaw;
+}
+
+/// Wat de babyfoon over zijn batterij meldt.
+class Battery {
+  const Battery(this.level, this.charging, this.temperature);
+  final int level;
+  final bool charging;
+  final double temperature;
+}
+
+/// Geluid in en uit via Android (Monitor.kt). Het netwerk zit in Dart.
+class MonitorPlatform {
+  static const _ch = MethodChannel('babywatch/monitor');
+  static const _frames = EventChannel('babywatch/monitor/frames');
+
+  static bool get supported => Platform.isAndroid;
+
+  static Future<bool> hasMic() async =>
+      supported && (await _ch.invokeMethod<bool>('hasMic') ?? false);
+
+  static Future<bool> requestMic() async =>
+      supported && (await _ch.invokeMethod<bool>('requestMic') ?? false);
+
+  /// Start de opname (voorgrondservice met melding) en geeft de frames.
+  static Stream<MicFrame> capture() {
+    late StreamController<MicFrame> out;
+    StreamSubscription<dynamic>? sub;
+    out = StreamController<MicFrame>(
+      onListen: () async {
+        sub = _frames.receiveBroadcastStream().listen((e) {
+          final b = e as Uint8List;
+          if (b.length < 2) return;
+          out.add(MicFrame(b.buffer.asByteData(b.offsetInBytes).getInt8(0).toDouble(),
+              Uint8List.sublistView(b, 1)));
+        }, onError: out.addError);
+        try {
+          await _ch.invokeMethod<bool>('startCapture');
+        } on PlatformException catch (e) {
+          out.addError(e.message ?? 'Microfoon niet te starten');
+        }
+      },
+      onCancel: () async {
+        await sub?.cancel();
+        await _ch.invokeMethod<bool>('stopCapture');
+      },
+    );
+    return out.stream;
+  }
+
+  static Future<void> startPlayback() => _ch.invokeMethod<bool>('startPlayback');
+  static Future<void> stopPlayback() => _ch.invokeMethod<bool>('stopPlayback');
+
+  /// Eén frame µ-law naar de luidspreker (met jitterbuffer).
+  static void play(Uint8List ulaw) {
+    unawaited(_ch.invokeMethod<void>('play', ulaw));
+  }
+
+  static Future<void> alarm(bool on, {String text = ''}) async {
+    if (!supported) return;
+    await _ch.invokeMethod<bool>('alarm', {'on': on, 'text': text});
+  }
+
+  static Future<Battery?> battery() async {
+    if (!supported) return null;
+    final m = await _ch.invokeMapMethod<String, Object?>('battery');
+    if (m == null) return null;
+    return Battery((m['level'] as num?)?.toInt() ?? -1, m['charging'] as bool? ?? false,
+        (m['temperature'] as num?)?.toDouble() ?? 0);
+  }
+}

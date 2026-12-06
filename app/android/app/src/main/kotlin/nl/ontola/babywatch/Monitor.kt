@@ -1,0 +1,460 @@
+package nl.ontola.babywatch
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaRecorder
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.net.wifi.WifiManager
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.LinkedBlockingDeque
+import java.util.concurrent.TimeUnit
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.sqrt
+
+/**
+ * De babyfoon aan de kant van Android: opnemen (babyfoonstand), afspelen
+ * (luisteren) en het alarm als de babyfoon wegvalt. Het netwerk (Iroh) en de
+ * logica zitten in Dart; dit deel doet alleen geluid in en uit.
+ *
+ * Geluid: 8 kHz mono, frames van 20 ms (160 samples), als G.711 µ-law (één
+ * byte per sample, 64 kbit/s). Telefoonkwaliteit is genoeg voor een babyfoon
+ * en vraagt geen codec.
+ */
+object Monitor {
+    const val RATE = 8000
+    const val FRAME = 160
+
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var app: Context
+
+    /** Opname naar Dart: per frame [dBFS als signed byte] + 160 bytes µ-law. */
+    private var frames: EventChannel.EventSink? = null
+
+    fun register(engine: FlutterEngine, ctx: Context) {
+        app = ctx.applicationContext
+        val messenger = engine.dartExecutor.binaryMessenger
+        EventChannel(messenger, "babywatch/monitor/frames").setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                frames = events
+            }
+
+            override fun onCancel(arguments: Any?) {
+                frames = null
+            }
+        })
+        MethodChannel(messenger, "babywatch/monitor").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "hasMic" -> result.success(hasMic())
+                "requestMic" -> MainActivity.requestMic { result.success(it) }
+                "startCapture" -> {
+                    if (!hasMic()) {
+                        result.error("mic", "Geen toegang tot de microfoon", null)
+                    } else {
+                        MonitorService.start(app, MonitorService.MODE_MONITOR)
+                        result.success(true)
+                    }
+                }
+                "stopCapture" -> {
+                    MonitorService.stop(app, MonitorService.MODE_MONITOR)
+                    result.success(true)
+                }
+                "startPlayback" -> {
+                    MonitorService.start(app, MonitorService.MODE_LISTEN)
+                    Player.start()
+                    result.success(true)
+                }
+                "play" -> {
+                    (call.arguments as? ByteArray)?.let { Player.push(it) }
+                    result.success(null)
+                }
+                "stopPlayback" -> {
+                    Player.stop()
+                    MonitorService.stop(app, MonitorService.MODE_LISTEN)
+                    result.success(true)
+                }
+                "alarm" -> {
+                    Alarm.set(app, call.argument<Boolean>("on") ?: false, call.argument<String>("text") ?: "")
+                    result.success(true)
+                }
+                "battery" -> result.success(battery())
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    fun hasMic() = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun battery(): Map<String, Any> {
+        val i = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val plugged = (i?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        val temp = (i?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
+        return mapOf(
+            "level" to if (level < 0) -1 else level * 100 / max(scale, 1),
+            "charging" to plugged,
+            "temperature" to temp,
+        )
+    }
+
+    /** Vanuit de opnamedraad: naar Dart, op de main thread. */
+    fun emit(frame: ByteArray) {
+        main.post { frames?.success(frame) }
+    }
+
+    fun emitError(message: String) {
+        main.post { frames?.error("capture", message, null) }
+    }
+
+    // ── µ-law (G.711) ──
+
+    private const val BIAS = 0x84
+    private const val CLIP = 32635
+
+    fun encode(sample: Short): Byte {
+        var s = sample.toInt()
+        val sign = if (s < 0) 0x80 else 0
+        if (s < 0) s = -s
+        if (s > CLIP) s = CLIP
+        s += BIAS
+        var exponent = 7
+        var mask = 0x4000
+        while (exponent > 0 && (s and mask) == 0) {
+            exponent--
+            mask = mask shr 1
+        }
+        val mantissa = (s shr (exponent + 3)) and 0x0F
+        return (sign or (exponent shl 4) or mantissa).inv().toByte()
+    }
+
+    private val decodeTable = ShortArray(256) { i ->
+        val u = i.inv() and 0xFF
+        val sign = u and 0x80
+        val exponent = (u shr 4) and 0x07
+        val mantissa = u and 0x0F
+        val magnitude = (((mantissa shl 3) + BIAS) shl exponent) - BIAS
+        (if (sign != 0) -magnitude else magnitude).toShort()
+    }
+
+    fun decode(b: Byte): Short = decodeTable[b.toInt() and 0xFF]
+}
+
+/**
+ * Houdt opnemen of luisteren in leven met het scherm uit: een
+ * voorgrondservice met melding, een wakelock en een wifilock.
+ */
+class MonitorService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private var wake: PowerManager.WakeLock? = null
+    private var wifi: WifiManager.WifiLock? = null
+    private var recorder: Thread? = null
+
+    @Volatile
+    var recording = false
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Babyfoon", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
+        )
+        val monitor = modes.contains(MODE_MONITOR)
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(if (monitor) "Babyfoon staat aan" else "Je luistert naar de babyfoon")
+            .setContentText(if (monitor) "Deze telefoon luistert naar de baby." else "Tik om de babyfoon te openen.")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= 30) {
+            var type = 0
+            if (monitor) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            if (modes.contains(MODE_LISTEN)) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            startForeground(ID, n, type)
+        } else {
+            startForeground(ID, n)
+        }
+        if (wake == null) {
+            wake = getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "babywatch:monitor").apply { acquire() }
+        }
+        if (wifi == null) {
+            @Suppress("DEPRECATION")
+            val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            wifi = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+                .createWifiLock(mode, "babywatch:monitor").apply { acquire() }
+        }
+        if (monitor && !recording) startRecording()
+        if (!monitor && recording) recording = false
+        current = this
+        return START_NOT_STICKY
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startRecording() {
+        recording = true
+        recorder = Thread {
+            val min = AudioRecord.getMinBufferSize(Monitor.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            val rec = try {
+                AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    Monitor.RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    max(min, Monitor.FRAME * 2 * 10),
+                )
+            } catch (e: Exception) {
+                Monitor.emitError("Microfoon niet te openen: ${e.message}")
+                recording = false
+                return@Thread
+            }
+            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                Monitor.emitError("Microfoon niet beschikbaar")
+                rec.release()
+                recording = false
+                return@Thread
+            }
+            rec.startRecording()
+            val pcm = ShortArray(Monitor.FRAME)
+            try {
+                while (recording) {
+                    var got = 0
+                    while (got < Monitor.FRAME && recording) {
+                        val n = rec.read(pcm, got, Monitor.FRAME - got)
+                        if (n < 0) {
+                            Monitor.emitError("Microfoon gaf fout $n")
+                            recording = false
+                            break
+                        }
+                        got += n
+                    }
+                    if (got < Monitor.FRAME) break
+                    var sum = 0.0
+                    val out = ByteArray(Monitor.FRAME + 1)
+                    for (i in 0 until Monitor.FRAME) {
+                        val s = pcm[i]
+                        sum += s.toDouble() * s
+                        out[i + 1] = Monitor.encode(s)
+                    }
+                    val rms = sqrt(sum / Monitor.FRAME)
+                    val db = if (rms < 1) -96.0 else 20 * log10(rms / 32768.0)
+                    out[0] = db.coerceIn(-127.0, 0.0).toInt().toByte()
+                    Monitor.emit(out)
+                }
+            } finally {
+                rec.stop()
+                rec.release()
+            }
+        }.apply {
+            name = "babywatch-mic"
+            priority = Thread.MAX_PRIORITY
+            start()
+        }
+    }
+
+    override fun onDestroy() {
+        recording = false
+        recorder?.join(500)
+        wake?.let { if (it.isHeld) it.release() }
+        wifi?.let { if (it.isHeld) it.release() }
+        if (current === this) current = null
+        super.onDestroy()
+    }
+
+    companion object {
+        const val MODE_MONITOR = "monitor"
+        const val MODE_LISTEN = "listen"
+        private const val CHANNEL = "monitor"
+        private const val ID = 2
+
+        private val modes = mutableSetOf<String>()
+        private var current: MonitorService? = null
+
+        fun start(ctx: Context, mode: String) {
+            modes += mode
+            ctx.startForegroundService(Intent(ctx, MonitorService::class.java))
+        }
+
+        fun stop(ctx: Context, mode: String) {
+            modes -= mode
+            if (modes.isEmpty()) {
+                ctx.stopService(Intent(ctx, MonitorService::class.java))
+            } else if (mode == MODE_MONITOR) {
+                // Niet opnieuw starten: vanaf de achtergrond mag dat niet
+                // met het type microfoon. Alleen de opname stoppen.
+                current?.recording = false
+            }
+        }
+    }
+}
+
+/**
+ * Afspelen met een kleine jitterbuffer: eerst 200 ms verzamelen, bij een gat
+ * 20 ms stilte, en loopt de buffer op tot boven 600 ms, dan inhalen.
+ */
+object Player {
+    private const val START_FRAMES = 10
+    private const val MAX_FRAMES = 30
+
+    private val queue = LinkedBlockingDeque<ByteArray>()
+
+    @Volatile
+    private var running = false
+    private var thread: Thread? = null
+
+    fun push(frame: ByteArray) {
+        if (!running) return
+        queue.offer(frame)
+        while (queue.size > MAX_FRAMES) queue.poll()
+    }
+
+    fun start() {
+        if (running) return
+        running = true
+        queue.clear()
+        thread = Thread {
+            val min = AudioTrack.getMinBufferSize(Monitor.RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(Monitor.RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .build(),
+                )
+                .setBufferSizeInBytes(max(min, Monitor.FRAME * 2 * 4))
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+            val pcm = ShortArray(Monitor.FRAME)
+            val silence = ShortArray(Monitor.FRAME)
+            track.play()
+            try {
+                var buffering = true
+                while (running) {
+                    if (buffering) {
+                        if (queue.size < START_FRAMES) {
+                            track.write(silence, 0, silence.size)
+                            continue
+                        }
+                        buffering = false
+                    }
+                    val frame = queue.poll(40, TimeUnit.MILLISECONDS)
+                    if (frame == null) {
+                        track.write(silence, 0, silence.size)
+                        buffering = true
+                        continue
+                    }
+                    val n = minOf(frame.size, Monitor.FRAME)
+                    for (i in 0 until n) pcm[i] = Monitor.decode(frame[i])
+                    for (i in n until Monitor.FRAME) pcm[i] = 0
+                    track.write(pcm, 0, Monitor.FRAME)
+                }
+            } finally {
+                track.stop()
+                track.release()
+            }
+        }.apply {
+            name = "babywatch-speaker"
+            priority = Thread.MAX_PRIORITY
+            start()
+        }
+    }
+
+    fun stop() {
+        running = false
+        thread?.join(500)
+        thread = null
+        queue.clear()
+    }
+}
+
+/** Luid alarm (alarmkanaal, ook bij stil) met trilling en een melding. */
+object Alarm {
+    private const val CHANNEL = "monitor_alarm"
+    private const val ID = 3
+    private var ringtone: Ringtone? = null
+
+    fun set(ctx: Context, on: Boolean, text: String) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        val vibrator = ctx.getSystemService(Vibrator::class.java)
+        if (!on) {
+            ringtone?.stop()
+            ringtone = null
+            vibrator?.cancel()
+            nm.cancel(ID)
+            return
+        }
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Babyfoon weg", NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null)
+            },
+        )
+        val open = PendingIntent.getActivity(
+            ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        nm.notify(
+            ID,
+            Notification.Builder(ctx, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Babyfoon niet bereikbaar")
+                .setContentText(text)
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setContentIntent(open)
+                .setOngoing(true)
+                .build(),
+        )
+        if (ringtone?.isPlaying == true) return
+        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        ringtone = RingtoneManager.getRingtone(ctx, uri)?.apply {
+            audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            if (Build.VERSION.SDK_INT >= 28) isLooping = true
+            play()
+        }
+        vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 400), 0))
+        // Het alarmvolume staat soms op nul: dan in elk geval hoorbaar.
+        val audio = ctx.getSystemService(AudioManager::class.java)
+        if (audio.getStreamVolume(AudioManager.STREAM_ALARM) == 0) {
+            audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM) / 2, 0)
+        }
+    }
+}

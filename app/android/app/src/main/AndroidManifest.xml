@@ -8,6 +8,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Na herstart of update de node weer starten (StartupReceiver). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Babyfoon: opnemen en afspelen met het scherm uit (MonitorService). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Melding als de baby huilt. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
@@ -59,6 +65,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Peer-to-peer sync of the baby log with the user's own smartwatch" />
         </service>
+        <service
+            android:name=".MonitorService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaPlayback" />
         <!-- Homescreenwidget met de drie ronde knoppen. -->
         <receiver
             android:name=".BabyWidget"

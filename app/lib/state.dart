@@ -10,6 +10,7 @@ import 'atomic/family_store.dart';
 import 'camera/cameras.dart';
 import 'camera/cry_watch.dart';
 import 'home_widget.dart';
+import 'monitor/monitor_hub.dart';
 import 'settings/settings.dart';
 import 'settings/wear_sync.dart';
 import 'src/rust/api/babywatch.dart';
@@ -71,6 +72,7 @@ class BabyState extends ChangeNotifier {
   /// Leest de camera's opnieuw; bij een wijziging gaan ze naar de
   /// telefoondienst en het horloge.
   Future<void> loadCameras({bool push = false}) async {
+    unawaited(MonitorHub.of(this).load());
     final f = family;
     final drive = _model?.drive();
     var list = <CameraSpec>[];

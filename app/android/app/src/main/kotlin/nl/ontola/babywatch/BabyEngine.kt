@@ -20,6 +20,7 @@ object BabyEngine {
         val ctx = context.applicationContext
         val engine = FlutterEngine(ctx)
         Channels.register(engine, ctx)
+        Monitor.register(engine, ctx)
         engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
         FlutterEngineCache.getInstance().put(ID, engine)
         return engine

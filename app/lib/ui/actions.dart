@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../camera/camera_wizard.dart';
+import '../monitor/monitor_hub.dart';
+import '../monitor/monitor_screen.dart';
 import '../settings/settings_screen.dart';
 import '../state.dart';
 import 'theme.dart';
@@ -42,6 +44,7 @@ class ActionList extends StatelessWidget {
           action: 'Koppelen',
           onTap: () => open(CameraWizard(state: state, haOnly: true)),
         ),
+      if (state.settings.hasAtomic) _monitorAction(open),
       if (!watchLinked) _watchAction(),
       if (state.settings.hasAtomic && state.baby != null && state.baby!.birthMs == null)
         ActionTile(
@@ -52,6 +55,31 @@ class ActionList extends StatelessWidget {
           onTap: () => open(SettingsScreen(state: state)),
         ),
     ];
+  }
+
+  Widget _monitorAction(void Function(Widget) open) {
+    final hub = MonitorHub.of(state);
+    return ListenableBuilder(listenable: hub, builder: (context, _) => _monitorTile(hub, open));
+  }
+
+  ActionTile _monitorTile(MonitorHub hub, void Function(Widget) open) {
+    final active = hub.active;
+    final own = hub.own;
+    return ActionTile(
+      icon: Icons.child_care,
+      title: own != null
+          ? 'Deze telefoon is de babyfoon'
+          : active.isNotEmpty
+              ? 'Babyfoon: ${active.first.name}'
+              : 'Telefoon als babyfoon',
+      body: own != null
+          ? 'Tik om de babyfoon te openen of te stoppen.'
+          : active.isNotEmpty
+              ? 'Luister mee en zie of het stil is.'
+              : 'Leg een oude telefoon bij het bedje en luister hier mee.',
+      action: active.isNotEmpty && own == null ? 'Luisteren' : 'Openen',
+      onTap: () => open(MonitorHubScreen(state: state)),
+    );
   }
 
   ActionTile _watchAction() {
