@@ -176,3 +176,53 @@ class SleepStats {
     return stats;
   }
 }
+
+/// Hoe vaak iets gebeurt (eten, luier) over de laatste [days] dagen.
+class EventRate {
+  EventRate._(this.perDay, this.interval, this.today);
+
+  /// Gemiddeld aantal per hele dag; null zonder hele dag.
+  final double? perDay;
+
+  /// Gemiddelde tijd tussen twee keer, in minuten; null bij minder dan twee.
+  final int? interval;
+
+  /// Hoe vaak vandaag tot nu.
+  final int today;
+
+  static EventRate compute({
+    required List<int> times,
+    required int firstMs,
+    required DateTime now,
+    required int days,
+  }) {
+    final nowMs = now.millisecondsSinceEpoch;
+    final today = DateTime(now.year, now.month, now.day);
+    final periodStart = DateTime(today.year, today.month, today.day - (days - 1));
+    final windowStart =
+        firstMs > periodStart.millisecondsSinceEpoch ? firstMs : periodStart.millisecondsSinceEpoch;
+    final inWindow = [
+      for (final t in times)
+        if (t >= windowStart && t <= nowMs) t,
+    ]..sort();
+
+    var completeDays = 0;
+    var onCompleteDays = 0;
+    for (var i = 0; i < days - 1; i++) {
+      final day = DateTime(periodStart.year, periodStart.month, periodStart.day + i);
+      final dayStart = day.millisecondsSinceEpoch;
+      final dayEnd = DateTime(day.year, day.month, day.day + 1).millisecondsSinceEpoch;
+      if (dayStart < windowStart || dayEnd > nowMs) continue;
+      completeDays++;
+      onCompleteDays += inWindow.where((t) => t >= dayStart && t < dayEnd).length;
+    }
+
+    return EventRate._(
+      completeDays == 0 ? null : onCompleteDays / completeDays,
+      inWindow.length < 2
+          ? null
+          : ((inWindow.last - inWindow.first) / (inWindow.length - 1) / 60000).round(),
+      inWindow.where((t) => t >= today.millisecondsSinceEpoch).length,
+    );
+  }
+}

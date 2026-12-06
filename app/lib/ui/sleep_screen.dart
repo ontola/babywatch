@@ -4,8 +4,8 @@ import '../state.dart';
 import 'sleep_stats.dart';
 import 'theme.dart';
 
-/// Wanneer slaapt de baby meestal? Gemiddelden, een patroon per uur van de dag
-/// en een slaapdagboek per dag. Met weinig data toont het wat er is en zegt
+/// Analyse: wanneer slaapt de baby meestal (gemiddelden, patroon per uur van
+/// de dag, slaapdagboek per dag) en hoe vaak eet de baby en hoe vaak een luier. Met weinig data toont het wat er is en zegt
 /// het eerlijk dat het patroon nog niet betrouwbaar is.
 class SleepScreen extends StatefulWidget {
   const SleepScreen({super.key, required this.state});
@@ -19,32 +19,39 @@ class SleepScreen extends StatefulWidget {
 class _SleepScreenState extends State<SleepScreen> {
   int _days = 7;
 
-  SleepStats? _stats() {
-    final events = widget.state.visibleEvents;
-    if (events.isEmpty) return null;
-    final first = events.map((e) => e.startMs.toInt()).reduce((a, b) => a < b ? a : b);
-    return SleepStats.compute(
-      sleeps: [
-        for (final e in events)
-          if (e.kind == 'sleep') (start: e.startMs.toInt(), end: e.endMs?.toInt()),
-      ],
-      firstMs: first,
-      now: DateTime.now(),
-      days: _days,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Slaap')),
+      appBar: AppBar(title: const Text('Analyse')),
       body: ListenableBuilder(
         listenable: widget.state,
         builder: (context, _) {
-          final s = _stats();
-          if (s == null || !s.hasSleep) return const _Empty();
+          final events = widget.state.visibleEvents;
+          if (events.isEmpty) return const _Empty();
+          final first =
+              events.map((e) => e.startMs.toInt()).reduce((a, b) => a < b ? a : b);
+          final now = DateTime.now();
+          EventRate rate(String kind) => EventRate.compute(
+                times: [
+                  for (final e in events)
+                    if (e.kind == kind) e.startMs.toInt(),
+                ],
+                firstMs: first,
+                now: now,
+                days: _days,
+              );
           return SleepReport(
-            s,
+            SleepStats.compute(
+              sleeps: [
+                for (final e in events)
+                  if (e.kind == 'sleep') (start: e.startMs.toInt(), end: e.endMs?.toInt()),
+              ],
+              firstMs: first,
+              now: now,
+              days: _days,
+            ),
+            feed: rate('feed'),
+            diaper: rate('diaper'),
             days: _days,
             onDays: (v) => setState(() => _days = v),
           );
@@ -56,9 +63,16 @@ class _SleepScreenState extends State<SleepScreen> {
 
 /// De analyse zelf, los van de app-state.
 class SleepReport extends StatelessWidget {
-  const SleepReport(this.s, {super.key, required this.days, required this.onDays});
+  const SleepReport(this.s,
+      {super.key,
+      required this.feed,
+      required this.diaper,
+      required this.days,
+      required this.onDays});
 
   final SleepStats s;
+  final EventRate feed;
+  final EventRate diaper;
   final int days;
   final ValueChanged<int> onDays;
 
@@ -93,7 +107,13 @@ class SleepReport extends StatelessWidget {
               : 'Nog maar $complete ${complete == 1 ? 'hele dag' : 'hele dagen'} gelogd. Na een week wordt het patroon betrouwbaar.'),
         ],
         const SizedBox(height: 16),
+        Text('Slaap', style: title),
+        const SizedBox(height: 12),
         _Tiles(s),
+        const SizedBox(height: 24),
+        Text('Eten en luier', style: title),
+        const SizedBox(height: 12),
+        _RateTiles(feed, diaper),
         const SizedBox(height: 24),
         Text('Wanneer slaapt de baby?', style: title),
         const SizedBox(height: 4),
@@ -110,6 +130,61 @@ class SleepReport extends StatelessWidget {
   }
 }
 
+String _decimal(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+
+/// Hoe vaak eten en luier: per hele dag (of vandaag, zolang er nog geen hele
+/// dag is) en de gemiddelde tijd ertussen.
+class _RateTiles extends StatelessWidget {
+  const _RateTiles(this.feed, this.diaper);
+  final EventRate feed;
+  final EventRate diaper;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(EventRate r, Color color, String perDay, String today, String between) =>
+        Row(children: [
+          r.perDay == null
+              ? _Tile('${r.today}', today, color)
+              : _Tile(_decimal(r.perDay!), perDay, color),
+          const SizedBox(width: 8),
+          _Tile(r.interval == null ? '-' : shortDuration(r.interval!), between, color),
+        ]);
+    return Column(children: [
+      row(feed, BabyColors.feed, 'keer eten per dag', 'keer eten vandaag', 'tussen voedingen'),
+      const SizedBox(height: 8),
+      row(diaper, BabyColors.diaper, 'luiers per dag', 'luiers vandaag', 'tussen luiers'),
+    ]);
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile(this.value, this.label, this.color);
+  final String value;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: BabyColors.card,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(value,
+                style: TextStyle(
+                    color: color,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()])),
+            const SizedBox(height: 2),
+            Text(label, style: const TextStyle(color: BabyColors.muted, fontSize: 13)),
+          ]),
+        ),
+      );
+}
+
 class _Empty extends StatelessWidget {
   const _Empty();
 
@@ -118,8 +193,8 @@ class _Empty extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.all(32),
           child: Text(
-            'Nog geen slaapjes gelogd. Tik op de maan als de baby gaat slapen, '
-            'dan zie je hier na een paar dagen het slaappatroon.',
+            'Nog niets gelogd. Na een paar dagen loggen zie je hier hoe vaak '
+            'de baby eet, een schone luier krijgt en wanneer de baby meestal slaapt.',
             textAlign: TextAlign.center,
             style: TextStyle(color: BabyColors.muted),
           ),
@@ -151,30 +226,12 @@ class _Tiles extends StatelessWidget {
   Widget build(BuildContext context) {
     String dur(int? m) => m == null ? '-' : shortDuration(m);
     final perDay = s.napsPerDay;
-    Widget tile(String value, String label) => Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: BabyColors.card,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(value,
-                  style: const TextStyle(
-                      color: BabyColors.sleep,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: [FontFeature.tabularFigures()])),
-              const SizedBox(height: 2),
-              Text(label, style: const TextStyle(color: BabyColors.muted, fontSize: 13)),
-            ]),
-          ),
-        );
+    Widget tile(String value, String label) => _Tile(value, label, BabyColors.sleep);
     return Column(children: [
       Row(children: [
         tile(dur(s.averagePerDay), 'slaap per dag'),
         const SizedBox(width: 8),
-        tile(perDay == null ? '-' : perDay.toStringAsFixed(1).replaceAll('.', ','),
+        tile(perDay == null ? '-' : _decimal(perDay),
             'slaapjes per dag'),
       ]),
       const SizedBox(height: 8),

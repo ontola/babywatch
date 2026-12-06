@@ -53,7 +53,8 @@ class TrackCard extends StatelessWidget {
   static const slots = 48;
   static const slotMs = 15 * 60 * 1000;
 
-  /// Waarde per slot: 0 niets, 1 bezig (slaap), -1 moment (voeding, luier),
+  /// Waarde per slot: 0 niets, 1 bezig (slaap), -1 moment (voeding, luier,
+/// begin van een slaapje),
   /// daartussen de urgentie.
   List<double> _values(int nowMs) {
     final startMs = nowMs - slots * slotMs;
@@ -75,6 +76,9 @@ class TrackCard extends StatelessWidget {
         for (var i = slotOf(s); i <= slotOf(to); i++) {
           v[i] = 1;
         }
+        // Het begin als grote stip, net als bij eten en luier: zo zie je
+        // waar het slaapje begon. Het eind valt al op (blauw naar donker).
+        if (s >= startMs) v[slotOf(s)] = -1;
       } else {
         marks.add(s);
         if (s >= startMs) v[slotOf(s)] = -1;

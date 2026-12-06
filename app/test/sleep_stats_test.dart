@@ -72,4 +72,24 @@ void main() {
     expect(s.days.map((d) => d.day.day), [6, 5]);
     expect(s.naps, [60]);
   });
+
+  test('eten en luier: per hele dag, tussentijd en vandaag', () {
+    final r = EventRate.compute(
+      times: [at(4, 3), at(4, 6), at(4, 9), at(4, 12), at(5, 2), at(5, 5), at(5, 8)],
+      firstMs: at(3, 23),
+      now: DateTime(2026, 12, 5, 9),
+      days: 7,
+    );
+    expect(r.perDay, 4);
+    expect(r.today, 3);
+    expect(r.interval, ((at(5, 8) - at(4, 3)) / 6 / 60000).round());
+  });
+
+  test('eten: nog geen hele dag', () {
+    final r = EventRate.compute(
+        times: [at(6, 9)], firstMs: at(6, 8), now: DateTime(2026, 12, 6, 12), days: 7);
+    expect(r.perDay, isNull);
+    expect(r.interval, isNull);
+    expect(r.today, 1);
+  });
 }

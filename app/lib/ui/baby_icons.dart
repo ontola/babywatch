@@ -44,21 +44,26 @@ class _GlyphPainter extends CustomPainter {
     final p = Path();
     switch (g) {
       case BabyGlyph.bottle:
+        // Babyfles: ronde speen met tipje, ring, fles met maatstreepjes.
         p
-          ..moveTo(9, 2)
-          ..lineTo(15, 2)
-          ..moveTo(10, 2)
+          ..moveTo(10, 6.5)
           ..lineTo(10, 5)
-          ..lineTo(8, 8)
-          ..lineTo(8, 20)
-          ..arcToPoint(const Offset(10, 22), radius: const Radius.circular(2), clockwise: false)
-          ..lineTo(14, 22)
-          ..arcToPoint(const Offset(16, 20), radius: const Radius.circular(2), clockwise: false)
-          ..lineTo(16, 8)
-          ..lineTo(14, 5)
-          ..lineTo(14, 2)
-          ..moveTo(8, 12)
-          ..lineTo(16, 12);
+          ..arcToPoint(const Offset(14, 5), radius: const Radius.circular(2))
+          ..lineTo(14, 6.5)
+          ..moveTo(12, 3)
+          ..lineTo(12, 1.8)
+          ..moveTo(7.5, 7.5)
+          ..lineTo(16.5, 7.5)
+          ..moveTo(8.5, 10)
+          ..lineTo(8.5, 20)
+          ..arcToPoint(const Offset(10.5, 22), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(13.5, 22)
+          ..arcToPoint(const Offset(15.5, 20), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(15.5, 10)
+          ..moveTo(8.5, 13.5)
+          ..lineTo(11, 13.5)
+          ..moveTo(8.5, 17)
+          ..lineTo(11, 17);
       case BabyGlyph.diaper:
         p
           ..moveTo(3, 7)

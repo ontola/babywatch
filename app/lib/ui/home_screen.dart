@@ -56,7 +56,7 @@ class HomeScreen extends StatelessWidget {
                   );
                 }),
               IconButton(
-                tooltip: 'Slaapanalyse',
+                tooltip: 'Analyse',
                 icon: const Icon(Icons.bar_chart_rounded),
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => SleepScreen(state: state))),
