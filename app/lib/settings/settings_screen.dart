@@ -3,6 +3,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../camera/camera_overview.dart';
+import '../family/members_view.dart';
 import '../state.dart';
 import '../ui/atomic_place_logo.dart';
 import '../ui/theme.dart';
@@ -194,6 +195,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           trailing: const Icon(Icons.edit_outlined),
           onTap: _renameBaby,
         ),
+        const SizedBox(height: 4),
+        Text('Wie zitten erin', style: Theme.of(context).textTheme.titleSmall),
+        FamilyMembersView(state: widget.state),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           FilledButton.tonalIcon(

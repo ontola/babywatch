@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show PlatformDispatcher;
 
+import 'package:atomic_store_flutter/atomic_store_flutter.dart' show ShareRole, Sharing;
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -9,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'atomic/family_store.dart';
 import 'camera/cameras.dart';
 import 'camera/cry_watch.dart';
+import 'family/members.dart';
 import 'home_widget.dart';
 import 'monitor/monitor_hub.dart';
 import 'settings/settings.dart';
@@ -292,7 +295,10 @@ class BabyState extends ChangeNotifier {
     final model = BabyModel.open(
         configJson: settings.atomicConfigJson!, birthMs: settings.birthMs);
     final opening = _opening ??= dataDir().then((dir) => FamilyStore.open(
-        dir: dir, secret: settings.agentSecret!, drive: model.drive()!));
+        dir: dir,
+        secret: settings.agentSecret!,
+        drive: model.drive()!,
+        peers: _configPeers()));
     final FamilyStore f;
     try {
       f = await opening.timeout(const Duration(seconds: 20));
@@ -310,6 +316,7 @@ class BabyState extends ChangeNotifier {
     unawaited(WearSync.keepSyncing().catchError((_) {}));
     unawaited(_watchChanges(f));
     unawaited(_migrate(f));
+    unawaited(registerDevice().catchError((_) {}));
   }
 
   /// Ingelogd met een Atomic-account maar nog geen gezin gekozen: de
@@ -410,6 +417,7 @@ class BabyState extends ChangeNotifier {
     await sendToWatch();
     unawaited(WearSync.keepSyncing());
     unawaited(_watchChanges(f));
+    unawaited(registerDevice().catchError((_) {}));
   }
 
   /// Uitnodigingslink voor de andere ouder (voor delen en in een QR-code).
@@ -438,6 +446,8 @@ class BabyState extends ChangeNotifier {
         f.node.peers.add(id, 'Horloge');
       } catch (_) {}
     }
+    // Het horloge hoort bij deze ouder: ook in de ledenlijst.
+    if (id != null) unawaited(_registerNode(id, DeviceKind.watch).catchError((_) {}));
     if (settings.hasAtomic && watch.installed.isNotEmpty) {
       // Nieuw horloge, of iets veranderd dat het horloge moet weten (camera,
       // HA, adres van deze telefoon): de koppeling opnieuw sturen.
@@ -479,6 +489,18 @@ class BabyState extends ChangeNotifier {
     );
   }
 
+  /// Node-ID's die in de gezinsconfig staan (bijvoorbeeld van de telefoon
+  /// die de uitnodiging maakte).
+  List<String> _configPeers() {
+    final cfg = settings.atomicConfigJson;
+    if (cfg == null) return const [];
+    try {
+      return ((jsonDecode(cfg) as Map<String, dynamic>)['peers'] as List? ?? []).cast<String>();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// De drive van het gezin waar dit apparaat in zit.
   String? get familyDrive {
     final cfg = settings.atomicConfigJson;
@@ -510,6 +532,116 @@ class BabyState extends ChangeNotifier {
     final live = peers.liveIds;
     final ids = {...known.map((p) => p.nodeId), ...live};
     return (ids.length, live.length);
+  }
+
+  /// Wie er in het gezin zitten, met hun apparaten.
+  List<FamilyMember> members = const [];
+
+  /// Apparaten in het gezin per node-ID, uit het log.
+  Map<String, FamilyDevice> _devices = const {};
+  String _membersSig = '';
+
+  /// Leest leden (rechten op de drive) en apparaten (log) opnieuw.
+  Future<void> loadMembers() async {
+    final f = family;
+    final drive = _model?.drive();
+    if (f == null || drive == null) return;
+    final devices = <String, FamilyDevice>{};
+    for (final e in await f.node.log.recent(drive, limit: 300)) {
+      final d = FamilyDevice.fromFields(e);
+      if (d != null) devices[d.key] = d;
+    }
+    final writers = <String>[];
+    final readers = <String>[];
+    try {
+      for (final a in await f.node.sharing.rights(drive)) {
+        (a.role == ShareRole.write ? writers : readers).add(a.agent);
+      }
+    } catch (_) {}
+    final list = familyMembers(
+      writers: writers,
+      readers: readers,
+      devices: devices.values,
+      publicAgent: Sharing.publicAgent,
+    );
+    final sig = [
+      for (final m in list) '${m.agent}:${m.name}:${m.devices.map((d) => '${d.key}/${d.kind.name}/${d.seenAt}').join(',')}'
+    ].join('|');
+    _devices = devices;
+    if (sig == _membersSig) return;
+    _membersSig = sig;
+    members = list;
+    notifyListeners();
+  }
+
+  /// Telefoon of tablet, naar de schermmaat.
+  static DeviceKind get _ownKind {
+    final views = PlatformDispatcher.instance.views;
+    if (views.isEmpty) return DeviceKind.phone;
+    final v = views.first;
+    final side = v.physicalSize.shortestSide / v.devicePixelRatio;
+    return side >= 600 ? DeviceKind.tablet : DeviceKind.phone;
+  }
+
+  /// Meldt dit apparaat in de ledenlijst van het gezin.
+  Future<void> registerDevice() async {
+    final id = family?.nodeId;
+    if (id == null) return;
+    await _registerNode(id, _ownKind);
+  }
+
+  /// Zet een apparaat van deze ouder in het log; hooguit eens per 6 uur
+  /// opnieuw, of meteen als naam of soort veranderde.
+  Future<void> _registerNode(String nodeId, DeviceKind kind) async {
+    final f = family;
+    final drive = _model?.drive();
+    final agent = f?.agent;
+    if (f == null || drive == null || agent == null) return;
+    if (_devices.isEmpty) await loadMembers();
+    var owner = '';
+    try {
+      owner = (await f.node.identity.profile()).name;
+    } catch (_) {}
+    final old = _devices[normalizeNode(nodeId)];
+    final now = nowMs();
+    if (old != null &&
+        old.agent == agent &&
+        old.kind == kind &&
+        (owner.isEmpty || old.owner == owner) &&
+        now - old.seenAt < const Duration(hours: 6).inMilliseconds) {
+      return;
+    }
+    final d = FamilyDevice(
+      nodeId: nodeId,
+      agent: agent,
+      owner: owner.isNotEmpty ? owner : old?.owner ?? '',
+      kind: kind,
+      seenAt: now,
+    );
+    if (old?.id != null) {
+      await f.node.log.put(old!.id!, d.toFields());
+    } else {
+      await f.node.log.append(drive, d.toFields(), page: FamilyDevice.page, key: d.key);
+    }
+    await loadMembers();
+  }
+
+  /// Is [nodeId] dit apparaat?
+  bool isThisDevice(String nodeId) {
+    final me = family?.nodeId;
+    return me != null && _sameNode(me, nodeId);
+  }
+
+  /// Is [agent] de ouder op dit apparaat?
+  bool isMe(String agent) => family?.agent == agent;
+
+  /// Hoe dit apparaat [nodeId] ziet: live, en wanneer de laatste sync lukte.
+  ({bool live, DateTime? lastSynced}) deviceStatus(String nodeId) {
+    final peers = family?.node.peers;
+    if (peers == null) return (live: false, lastSynced: null);
+    final live = peers.liveIds.any((l) => _sameNode(l, nodeId));
+    final known = peers.known.where((p) => _sameNode(p.nodeId, nodeId)).firstOrNull;
+    return (live: live, lastSynced: known?.lastSynced);
   }
 
   /// Het horloge krijgt dezelfde agent en synct met deze telefoon.
@@ -628,6 +760,7 @@ class BabyState extends ChangeNotifier {
                 .timeout(const Duration(seconds: 10)));
         unawaited(loadBaby());
         unawaited(loadCameras().catchError((_) {}));
+        unawaited(loadMembers().catchError((_) {}));
         error = null;
       } catch (e) {
         error = '$e';
