@@ -478,8 +478,13 @@ class MonitorHomeCards extends StatelessWidget {
           }
         });
         if (state.family == null) return const SizedBox.shrink();
+        // Alleen babyfoons die echt aan staan; een gestopte verdwijnt.
+        final visible = [
+          for (final m in active)
+            if (!(hub.listeners[m.node]?.absent ?? false)) m,
+        ];
         // Nog geen babyfoon aan: dezelfde kaart, om deze telefoon aan te zetten.
-        if (own == null && active.isEmpty) {
+        if (own == null && visible.isEmpty) {
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Material(
@@ -514,11 +519,20 @@ class MonitorHomeCards extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 12),
           child: Column(children: [
             if (own != null) _OwnMonitorCard(hub: hub, m: own),
-            if (active.isNotEmpty) const _FullScreenHint(),
-            for (final m in active)
+            if (visible.isNotEmpty) const _FullScreenHint(),
+            for (final m in visible)
               _LiveMonitorCard(
                 spec: m,
                 listener: hub.listeners[m.node],
+              ),
+            if (own == null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => startBabyfoon(context, hub),
+                  icon: const Icon(Icons.mic_none, size: 18),
+                  label: const Text('Deze telefoon als babyfoon'),
+                ),
               ),
           ]),
         );

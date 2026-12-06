@@ -43,7 +43,19 @@ class MonitorListener extends ChangeNotifier {
   bool _wasLive = false;
   int _attempt = 0;
 
+  DateTime _startedAt = DateTime.now();
+  bool _gone = false;
+
+  /// Geen teken van leven sinds we begonnen, of bewust uitgezet: deze
+  /// babyfoon staat (waarschijnlijk) uit. Geen alarm, de kaart verdwijnt.
+  bool get absent =>
+      _gone ||
+      (last == null &&
+          link != LinkState.lost &&
+          DateTime.now().difference(_startedAt) > const Duration(seconds: 15));
+
   void start() {
+    _startedAt = DateTime.now();
     _stopped = false;
     _watchdog ??= Timer.periodic(const Duration(seconds: 1), (_) => _check());
     unawaited(_connect());
@@ -121,6 +133,7 @@ class MonitorListener extends ChangeNotifier {
   void Function()? _onBye;
 
   void _bye() {
+    _gone = true;
     _wasLive = false;
     lastBeatAt = null;
     last = null;
@@ -155,6 +168,7 @@ class MonitorListener extends ChangeNotifier {
   }
 
   void _beat(Heartbeat hb) {
+    _gone = false;
     final before = last?.state;
     last = hb;
     lastBeatAt = DateTime.now();
@@ -168,8 +182,14 @@ class MonitorListener extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _wasAbsent = false;
+
   void _check() {
     if (_stopped) return;
+    if (absent != _wasAbsent) {
+      _wasAbsent = absent;
+      notifyListeners();
+    }
     final at = lastBeatAt;
     final silent = at == null || DateTime.now().difference(at) > lostAfter;
     if (!silent) return;
