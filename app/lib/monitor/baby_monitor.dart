@@ -62,6 +62,11 @@ class BabyMonitor extends ChangeNotifier {
     await _mic?.cancel();
     await _incoming?.cancel();
     node.apps.unlisten(monitorChannel);
+    // Eerst afmelden, zodat wie meeluistert geen alarm krijgt.
+    await Future.wait([
+      for (final l in _listeners)
+        l.stream.sendMessage(data: encodeBye()).timeout(const Duration(seconds: 2)).catchError((_) {}),
+    ]);
     for (final l in _listeners) {
       l.close();
     }

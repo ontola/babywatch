@@ -114,6 +114,8 @@ class MonitorHub extends ChangeNotifier {
       if (s == SoundState.quiet) unawaited(WearSync.cry(false));
     });
     l.addListener(notifyListeners);
+    // Bewust uitgezet: de lijst opnieuw lezen, dan verdwijnt de kaart.
+    l.onBye(() => Timer(const Duration(seconds: 3), () => unawaited(load())));
     listeners[spec.node] = l;
     l.start();
     notifyListeners();

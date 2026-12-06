@@ -94,6 +94,10 @@ class MonitorListener extends ChangeNotifier {
       _attempt = 0;
       error = null;
       _messages = s.messages().listen((m) {
+        if (isBye(m)) {
+          _bye();
+          return;
+        }
         final hb = Heartbeat.decode(m);
         if (hb != null) _beat(hb);
       }, onDone: _disconnected);
@@ -109,6 +113,22 @@ class MonitorListener extends ChangeNotifier {
       notifyListeners();
       _retry();
     }
+  }
+
+  /// Uitgezet door de babyfoon zelf: geen alarm, wel stil verder proberen
+  /// (staat hij weer aan, dan is hij er vanzelf).
+  void onBye(void Function() f) => _onBye = f;
+  void Function()? _onBye;
+
+  void _bye() {
+    _wasLive = false;
+    lastBeatAt = null;
+    last = null;
+    link = LinkState.connecting;
+    _alarmDismissed = false;
+    unawaited(_setAlarm(false));
+    notifyListeners();
+    _onBye?.call();
   }
 
   void _retry() {

@@ -211,3 +211,14 @@ class SoundHistory {
     return h;
   }
 }
+
+/// De babyfoon wordt bewust uitgezet: geen alarm bij wie meeluistert.
+List<int> encodeBye() => utf8.encode(jsonEncode({'t': 'bye'}));
+
+bool isBye(List<int> data) {
+  try {
+    return (jsonDecode(utf8.decode(data)) as Map<String, dynamic>)['t'] == 'bye';
+  } catch (_) {
+    return false;
+  }
+}
