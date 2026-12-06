@@ -21,6 +21,10 @@ class BabyMonitor extends ChangeNotifier {
   final void Function(SoundState state, int since)? onState;
 
   final detector = SoundDetector();
+
+  /// Huilen en geluid per kwartier, voor de tijdlijn met stipjes.
+  final history = SoundHistory();
+  int _lastBeatMs = 0;
   final _listeners = <_Listener>[];
   StreamSubscription<MicFrame>? _mic;
   StreamSubscription<AppStream>? _incoming;
@@ -119,11 +123,15 @@ class BabyMonitor extends ChangeNotifier {
         charging: battery?.charging,
         listeners: _listeners.length,
         micError: micError,
+        history: history,
       );
 
   int _beats = 0;
 
   void _heartbeat() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (_lastBeatMs > 0) history.add(detector.state, _lastBeatMs, now);
+    _lastBeatMs = now;
     if (_levelFrames > 0) {
       level = _levelSum / _levelFrames;
       _levelSum = 0;

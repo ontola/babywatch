@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
+import '../ui/day_strip.dart';
 import '../ui/theme.dart';
 import 'baby_monitor.dart';
 import 'monitor_hub.dart';
@@ -575,6 +576,10 @@ class _LiveMonitorCard extends StatelessWidget {
                         height: 8,
                         child: LevelMeter(level: hb?.level ?? -96, floor: hb?.floor ?? -60, color: color),
                       ),
+                      if (hb?.history case final h?) ...[
+                        const SizedBox(height: 8),
+                        SoundDots(history: h),
+                      ],
                     ]),
                   ),
                   const SizedBox(width: 10),
@@ -683,6 +688,8 @@ class _OwnMonitorCard extends StatelessWidget {
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: color)),
                 const SizedBox(height: 8),
                 SizedBox(height: 8, child: LevelMeter(level: m.level, floor: d.floor, color: color)),
+                const SizedBox(height: 8),
+                SoundDots(history: m.history),
                 const SizedBox(height: 6),
                 Text(info, style: const TextStyle(fontSize: 12, color: BabyColors.muted)),
               ]),
@@ -692,6 +699,25 @@ class _OwnMonitorCard extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// De afgelopen 12 uur van de babyfoon als stipjes, net als bij de camera:
+/// hoe langer het huilen in een kwartier, hoe voller de stip.
+class SoundDots extends StatelessWidget {
+  const SoundDots({super.key, required this.history});
+  final SoundHistory history;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = nowMs();
+    final end = (SoundHistory.slotOf(now) + 1) * SoundHistory.slotMs;
+    return DotStrip(
+      values: history.values(now),
+      color: CryRow.color,
+      fromMs: end - SoundHistory.slots * SoundHistory.slotMs,
+      toMs: end,
     );
   }
 }

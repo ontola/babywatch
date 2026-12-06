@@ -41,9 +41,13 @@ class Heartbeat {
     this.charging,
     this.listeners = 0,
     this.micError,
+    this.history,
   });
 
   final String name;
+
+  /// Huilen en geluid per kwartier, de afgelopen 12 uur, voor de stipjes.
+  final SoundHistory? history;
 
   /// Niveau van de laatste seconde en de ruisvloer, in dBFS.
   final double level;
@@ -70,6 +74,7 @@ class Heartbeat {
         'charging': ?charging,
         'listeners': listeners,
         'mic': ?micError,
+        'hist': ?history?.toJson(),
       }));
 
   static Heartbeat? decode(List<int> data) {
@@ -86,6 +91,7 @@ class Heartbeat {
         charging: m['charging'] as bool?,
         listeners: (m['listeners'] as num?)?.toInt() ?? 0,
         micError: m['mic'] as String?,
+        history: SoundHistory.fromJson(m['hist']),
       );
     } catch (_) {
       return null;
@@ -148,5 +154,60 @@ class MonitorSpec {
       active: f['active'] == true,
       at: (f['at'] as num?)?.toInt() ?? 0,
     );
+  }
+}
+
+/// Hoe lang er per kwartier gehuild en geluid gemaakt is, bijgehouden door de
+/// babyfoon en meegestuurd in de hartslag. Kwartieren tellen vanaf epoch.
+class SoundHistory {
+  SoundHistory();
+
+  static const slotMs = 15 * 60 * 1000;
+  static const slots = 48;
+
+  /// kwartier -> (seconden huilen, seconden geluid)
+  final Map<int, (double, double)> _bySlot = {};
+
+  static int slotOf(int ms) => ms ~/ slotMs;
+
+  void add(SoundState state, int fromMs, int toMs) {
+    if (toMs <= fromMs || state == SoundState.quiet) return;
+    // Een gat van meer dan een minuut (scherm uit, app gepauzeerd) niet meetellen.
+    if (toMs - fromMs > 60000) return;
+    final slot = slotOf(toMs);
+    final secs = (toMs - fromMs) / 1000;
+    final (c, n) = _bySlot[slot] ?? (0.0, 0.0);
+    _bySlot[slot] = state == SoundState.crying ? (c + secs, n) : (c, n + secs);
+    _bySlot.removeWhere((k, _) => k <= slot - slots);
+  }
+
+  /// Waarden voor [DotStrip], van oud naar nieuw, eindigend bij [nowMs].
+  List<double> values(int nowMs) {
+    final last = slotOf(nowMs);
+    return [
+      for (var i = last - slots + 1; i <= last; i++)
+        switch (_bySlot[i]) {
+          // 3 minuten huilen of meer is een volle stip; alleen geluid een lichte.
+          (final c, _) when c > 0 => (0.35 + c / 180).clamp(0.0, 1.0),
+          (_, final n) when n > 0 => (0.12 + n / 1200).clamp(0.0, 0.3),
+          _ => 0.0,
+        },
+    ];
+  }
+
+  Map<String, Object> toJson() => {
+        for (final MapEntry(:key, :value) in _bySlot.entries)
+          '$key': [value.$1.round(), value.$2.round()],
+      };
+
+  static SoundHistory? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final h = SoundHistory();
+    for (final MapEntry(:key, :value) in j.entries) {
+      final slot = int.tryParse('$key');
+      if (slot == null || value is! List || value.length < 2) continue;
+      h._bySlot[slot] = ((value[0] as num).toDouble(), (value[1] as num).toDouble());
+    }
+    return h;
   }
 }
