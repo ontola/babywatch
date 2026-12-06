@@ -488,30 +488,12 @@ class MonitorHomeCards extends StatelessWidget {
         if (own == null && visible.isEmpty) {
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Material(
-              color: BabyColors.sleep.withValues(alpha: 0.06),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: BabyColors.sleep.withValues(alpha: 0.18)),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => startBabyfoon(context, hub),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-                  child: Row(children: [
-                    const Icon(Icons.mic_none, color: BabyColors.muted),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Text('Babyfoon staat uit',
-                          style: TextStyle(fontSize: 15, color: BabyColors.muted)),
-                    ),
-                    FilledButton.tonal(
-                      onPressed: () => startBabyfoon(context, hub),
-                      child: const Text('Deze telefoon'),
-                    ),
-                  ]),
-                ),
+            child: SizedBox(
+              height: 52,
+              child: FilledButton.tonalIcon(
+                onPressed: () => startBabyfoon(context, hub),
+                icon: const Icon(Icons.mic),
+                label: const Text('Start babyfoon', style: TextStyle(fontSize: 16)),
               ),
             ),
           );
@@ -531,8 +513,8 @@ class MonitorHomeCards extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
                   onPressed: () => startBabyfoon(context, hub),
-                  icon: const Icon(Icons.mic_none, size: 18),
-                  label: const Text('Deze telefoon als babyfoon'),
+                  icon: const Icon(Icons.mic, size: 18),
+                  label: const Text('Start babyfoon'),
                 ),
               ),
           ]),
