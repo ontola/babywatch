@@ -106,6 +106,15 @@ void main() {
     expect(parseProbeMatch('<Hello/>', '1.2.3.4'), isNull);
   });
 
+  test('Reolink-UDP-discovery: zelfde bericht als reolink_aio, en antwoord terug lezen', () {
+    const fromPython = '3acf872a3c000000010000003930000040c62c468e507d2d96916666c76c5367c0ad7bbe1025018c2d58a8d7992f47b6eb36cf38f4035f6bf8a55075f0312932afbc32b020156cb81b14e8f5df414c89';
+    final probe = reolinkUdpProbe(5555, 12345);
+    expect(probe.map((b) => b.toRadixString(16).padLeft(2, '0')).join(), fromPython);
+    // Ons eigen bericht is ook een geldig Reolink-bericht.
+    expect(parseReolinkUdp(probe), contains('<port>5555</port>'));
+    expect(parseReolinkUdp([1, 2, 3]), isNull);
+  });
+
   test('verkeerd wachtwoord geeft een duidelijke fout', () async {
     expect(() => createReolinkGuest(host, 'admin', 'fout'), throwsA(isA<ReolinkException>()));
   });

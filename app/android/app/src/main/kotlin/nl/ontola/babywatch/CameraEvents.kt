@@ -67,6 +67,7 @@ object CameraEvents {
     private class Cam(
         val snapUrl: String,
         val snapAuth: String?,
+        val snapPin: String?,
         val url: String?,
         val token: String?,
         val camera: String?,
@@ -95,6 +96,7 @@ object CameraEvents {
         ctx: Context,
         snapUrl: String?,
         snapAuth: String?,
+        snapPin: String?,
         url: String?,
         token: String?,
         camera: String?,
@@ -104,6 +106,7 @@ object CameraEvents {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("snapUrl", snapUrl ?: "")
             .putString("snapAuth", snapAuth ?: "")
+            .putString("snapPin", snapPin ?: "")
             .putString("url", url ?: "")
             .putString("token", token ?: "")
             .putString("camera", camera ?: "")
@@ -111,6 +114,23 @@ object CameraEvents {
             .putString("crop", (crop ?: listOf(0, 0, 1, 1)).joinToString(","))
             .apply()
         start(ctx)
+    }
+
+    /**
+     * Huilen dat de app rechtstreeks van de camera hoort (Reolink, zonder
+     * Home Assistant): zelfde melding, trillen en beelden als via HA.
+     */
+    fun cryFromCamera(ctx: Context, now: Boolean) {
+        app = ctx.applicationContext
+        worker.execute {
+            val was = crying
+            crying = now
+            val cam = load()
+            if (now && !was) alertCry()
+            if (cam != null) {
+                if (now) startBurst(cam) else sendFrame(cam)
+            }
+        }
     }
 
     fun start(ctx: Context) {
@@ -127,6 +147,7 @@ object CameraEvents {
         return Cam(
             snapUrl,
             p.getString("snapAuth", "")?.ifEmpty { null },
+            p.getString("snapPin", "")?.ifEmpty { null },
             p.getString("url", "")?.ifEmpty { null }?.trimEnd('/'),
             p.getString("token", "")?.ifEmpty { null },
             p.getString("camera", "")?.ifEmpty { null },
@@ -221,7 +242,9 @@ object CameraEvents {
         val req = Request.Builder().url(cam.snapUrl).apply {
             cam.snapAuth?.let { header("Authorization", it) }
         }.build()
-        val full = http.newCall(req).execute().use { res ->
+        // Een Reolink met HTTPS heeft een eigen certificaat: alleen dat ene.
+        val client = cam.snapPin?.let { PinnedTls.client(http, it) } ?: http
+        val full = client.newCall(req).execute().use { res ->
             if (!res.isSuccessful) return null
             res.body?.byteStream()?.use { BitmapFactory.decodeStream(it) }
         } ?: return null

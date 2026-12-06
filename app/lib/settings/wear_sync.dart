@@ -40,6 +40,7 @@ class WearSync {
     return {
       'snapUrl': cam == null ? null : await _resolveLocal(cam.snapUrl),
       'snapAuth': cam?.snapAuth,
+      'snapPin': cam?.snapPin,
       'liveUrl': cam?.liveUrl,
       'haUrl': ha == null ? null : await _resolveLocal(ha.url),
       'haToken': ha?.token,
@@ -57,6 +58,19 @@ class WearSync {
       await _channel.invokeMethod<bool>('cameraConfig', await _cameraArgs(s, cam));
     } on PlatformException {
       // Dan alleen de gewone verversing elke 5 minuten.
+    } on MissingPluginException {
+      // idem
+    }
+  }
+
+  /// De camera meldt huilen (of dat het stopte): melding op de telefoon,
+  /// trillen op het horloge en een paar minuten vaker beeld.
+  static Future<void> cry(bool crying) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<bool>('cry', {'crying': crying});
+    } on PlatformException {
+      // Dan alleen het rode randje in de app.
     } on MissingPluginException {
       // idem
     }

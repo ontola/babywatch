@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'atomic/family_store.dart';
 import 'camera/cameras.dart';
+import 'camera/cry_watch.dart';
 import 'family/members.dart';
 import 'home_widget.dart';
 import 'settings/settings.dart';
@@ -109,6 +110,7 @@ class BabyState extends ChangeNotifier {
     _camerasSig = sig;
     cameras = list;
     crying = null;
+    _syncCryWatch();
     unawaited(checkCrying().catchError((_) {}));
     unawaited(sendToWatch().catchError((_) => false));
     notifyListeners();
@@ -183,7 +185,29 @@ class BabyState extends ChangeNotifier {
   /// Home Assistant op dit toestel gekoppeld of losgekoppeld.
   Future<void> haChanged() => loadCameras(push: true);
 
+  /// Rechtstreeks luisteren naar huilen bij de hoofdcamera (Reolink).
+  ReolinkCryWatch? _cryWatch;
+
+  void _syncCryWatch() {
+    final main = mainCamera;
+    final want = main != null && ReolinkCryWatch.supports(main) ? main : null;
+    final cur = _cryWatch;
+    if (cur != null && want != null && cur.spec.key == want.key && cur.spec.password == want.password) return;
+    unawaited(cur?.stop());
+    _cryWatch = null;
+    if (want == null) return;
+    _cryWatch = ReolinkCryWatch(want, (now) {
+      crying = now;
+      // Melding op de telefoon, trillen op het horloge, en vaker beeld.
+      unawaited(WearSync.cry(now));
+      notifyListeners();
+    })
+      ..start();
+  }
+
   Future<void> checkCrying() async {
+    // De Reolink meldt het zelf; niet ook nog via HA pollen.
+    if (_cryWatch != null) return;
     final now = await mainSource?.crying();
     if (now != crying) {
       crying = now;
@@ -854,6 +878,7 @@ class BabyState extends ChangeNotifier {
 
   @override
   void dispose() {
+    unawaited(_cryWatch?.stop());
     _tick?.cancel();
     _sync?.cancel();
     super.dispose();

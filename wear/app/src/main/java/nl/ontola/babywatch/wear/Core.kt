@@ -73,6 +73,11 @@ class ConfigStore private constructor(context: Context) {
             return "$ha/api/camera_proxy/$entity"
         }
 
+    /** SHA-256 van het eigen certificaat van de camera, als [snapUrl] https is. */
+    var snapPin: String?
+        get() = prefs.getString("snapPin", null)?.takeIf { it.isNotEmpty() }
+        set(v) = prefs.edit().putString("snapPin", v).apply()
+
     /** Direct live-adres (RTSP van de Reolink); leeg bij een HA-camera. */
     var liveUrl: String?
         get() = prefs.getString("liveUrl", null)?.takeIf { it.isNotEmpty() }

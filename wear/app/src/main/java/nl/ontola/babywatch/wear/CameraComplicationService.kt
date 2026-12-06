@@ -124,6 +124,7 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
                 connectTimeout = 5_000
                 readTimeout = 8_000
                 store.snapAuth?.let { setRequestProperty("Authorization", it) }
+                PinnedTls.apply(this, store.snapPin)
             }
             try {
                 if (conn.responseCode != 200) {

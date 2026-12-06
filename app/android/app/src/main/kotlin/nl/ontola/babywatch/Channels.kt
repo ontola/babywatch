@@ -31,6 +31,7 @@ object Channels {
                         dataMap.putLong("birthMs", call.argument<Number>("birthMs")?.toLong() ?: -1L)
                         dataMap.putString("snapUrl", call.argument<String>("snapUrl") ?: "")
                         dataMap.putString("snapAuth", call.argument<String>("snapAuth") ?: "")
+                        dataMap.putString("snapPin", call.argument<String>("snapPin") ?: "")
                         dataMap.putString("liveUrl", call.argument<String>("liveUrl") ?: "")
                         dataMap.putString("haUrl", call.argument<String>("haUrl") ?: "")
                         dataMap.putString("haToken", call.argument<String>("haToken") ?: "")
@@ -78,11 +79,17 @@ object Channels {
                     main.post { result.success(status) }
                 }.start()
                 // Camera-instellingen voor de gebeurtenissen (CameraEvents).
+                // De app hoort rechtstreeks van de Reolink dat de baby huilt.
+                "cry" -> {
+                    CameraEvents.cryFromCamera(ctx, call.argument<Boolean>("crying") ?: false)
+                    result.success(true)
+                }
                 "cameraConfig" -> {
                     CameraEvents.configure(
                         ctx,
                         call.argument<String>("snapUrl"),
                         call.argument<String>("snapAuth"),
+                        call.argument<String>("snapPin"),
                         call.argument<String>("haUrl"),
                         call.argument<String>("haToken"),
                         call.argument<String>("cameraEntity"),
