@@ -293,7 +293,10 @@ class BabyState extends ChangeNotifier {
     final model = BabyModel.open(
         configJson: settings.atomicConfigJson!, birthMs: settings.birthMs);
     final opening = _opening ??= dataDir().then((dir) => FamilyStore.open(
-        dir: dir, secret: settings.agentSecret!, drive: model.drive()!));
+        dir: dir,
+        secret: settings.agentSecret!,
+        drive: model.drive()!,
+        peers: _configPeers()));
     final FamilyStore f;
     try {
       f = await opening.timeout(const Duration(seconds: 20));
@@ -482,6 +485,18 @@ class BabyState extends ChangeNotifier {
       reported: report != null,
       error: liveHere || (report?.live ?? false) ? null : report?.error.isNotEmpty == true ? report!.error : null,
     );
+  }
+
+  /// Node-ID's die in de gezinsconfig staan (bijvoorbeeld van de telefoon
+  /// die de uitnodiging maakte).
+  List<String> _configPeers() {
+    final cfg = settings.atomicConfigJson;
+    if (cfg == null) return const [];
+    try {
+      return ((jsonDecode(cfg) as Map<String, dynamic>)['peers'] as List? ?? []).cast<String>();
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// De drive van het gezin waar dit apparaat in zit.

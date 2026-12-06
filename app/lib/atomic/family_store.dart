@@ -43,9 +43,35 @@ class FamilyStore {
   static Future<FamilyStore> open(
       {required String dir,
       required String secret,
-      required String drive}) async {
+      required String drive,
+      List<String> peers = const []}) async {
     final node = await _node(dir, secret: secret, drive: drive);
-    return FamilyStore._(node).._named();
+    final store = FamilyStore._(node).._named();
+    await store._settleOn(drive, peers);
+    return store;
+  }
+
+  /// Maakt de gezinsdrive de actieve drive van de store, niet alleen van deze
+  /// handle. Alleen de actieve drive (en de privé drive van het account)
+  /// wordt via pkarr aangekondigd en doorzocht: een apparaat dat met een
+  /// Atomic-account inlogde, stond anders alleen in de drive van dat account
+  /// en vond de andere apparaten van het gezin niet rechtstreeks.
+  /// Bekende apparaten uit de gezinsconfig worden ook onthouden, zodat Iroh
+  /// ze zelf belt.
+  Future<void> _settleOn(String drive, Iterable<String> peers) async {
+    try {
+      await node.drives.switchTo(drive);
+    } catch (_) {
+      node.store.drive = drive;
+    }
+    final me = nodeId;
+    for (final id in peers) {
+      if (id.isEmpty || id == me) continue;
+      if (node.peers.known.any((p) => p.nodeId == id)) continue;
+      try {
+        node.peers.add(id);
+      } catch (_) {}
+    }
   }
 
   void _named() {
@@ -82,7 +108,7 @@ class FamilyStore {
     final store = FamilyStore._(node).._named();
     await node.sharing.acceptInvite(
         Sharing.inviteUrl(null, invite.token, nodes: [invite.nodeId]));
-    node.store.drive = invite.drive;
+    await store._settleOn(invite.drive, [invite.nodeId]);
     return (store, await store.discoverConfig(invite.drive));
   }
 
