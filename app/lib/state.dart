@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -408,10 +409,14 @@ class BabyState extends ChangeNotifier {
         f.node.peers.add(id, 'Horloge');
       } catch (_) {}
     }
-    if (settings.hasAtomic &&
-        watch.installed.isNotEmpty &&
-        !watch.installed.contains(settings.linkedWatch)) {
-      await sendToWatch();
+    if (settings.hasAtomic && watch.installed.isNotEmpty) {
+      // Nieuw horloge, of iets veranderd dat het horloge moet weten (camera,
+      // HA, adres van deze telefoon): de koppeling opnieuw sturen.
+      final payload = await _watchPayload();
+      if (!watch.installed.contains(settings.linkedWatch) ||
+          (payload != null && _sig(payload) != settings.linkedWatchSig)) {
+        await sendToWatch();
+      }
     }
     notifyListeners();
   }
@@ -447,21 +452,32 @@ class BabyState extends ChangeNotifier {
 
   /// Het horloge krijgt dezelfde agent en synct met deze telefoon.
   Future<bool> sendToWatch() async {
-    final cam = mainSource;
-    unawaited(WearSync.camera(settings, cam).catchError((_) {}));
-    final id = nodeId;
-    final cfg = settings.atomicConfigJson;
-    if (id == null || cfg == null) return false;
-    final watchConfig = jsonDecode(cfg) as Map<String, dynamic>;
-    watchConfig['peers'] = [id];
-    final ok = await WearSync.send(settings, jsonEncode(watchConfig), cam);
+    unawaited(WearSync.camera(settings, mainSource).catchError((_) {}));
+    final payload = await _watchPayload();
+    if (payload == null) return false;
+    final ok = await WearSync.send(payload);
     if (ok && watch.installed.isNotEmpty) {
-      settings.linkedWatch = watch.installed.first;
+      settings
+        ..linkedWatch = watch.installed.first
+        ..linkedWatchSig = _sig(payload);
       await settings.save();
       notifyListeners();
     }
     return ok;
   }
+
+  /// Wat het horloge krijgt, of null als dit toestel nog geen gezin heeft.
+  Future<Map<String, Object?>?> _watchPayload() async {
+    final id = nodeId;
+    final cfg = settings.atomicConfigJson;
+    if (id == null || cfg == null || !settings.hasAtomic) return null;
+    final watchConfig = jsonDecode(cfg) as Map<String, dynamic>;
+    watchConfig['peers'] = [id];
+    return WearSync.args(settings, jsonEncode(watchConfig), mainSource);
+  }
+
+  static String _sig(Map<String, Object?> payload) =>
+      sha1.convert(utf8.encode(jsonEncode(payload))).toString();
 
   void _redraw() {
     final m = _model;

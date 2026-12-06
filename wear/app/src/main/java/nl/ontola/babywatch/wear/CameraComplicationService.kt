@@ -32,10 +32,9 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         if (request.complicationType != ComplicationType.PHOTO_IMAGE) return null
-        val bitmap = withContext(Dispatchers.IO) {
-            if (!ConfigStore.of(this@CameraComplicationService).hasCamera) null
-            else latest(this@CameraComplicationService)
-        } ?: return null
+        // Nooit een lege (zwarte) achtergrond: lukt een vers beeld niet, dan
+        // het laatste beeld dat er is met de reden erop, of alleen de reden.
+        val bitmap = withContext(Dispatchers.IO) { background(this@CameraComplicationService) }
         return PhotoImageComplicationData.Builder(
             Icon.createWithBitmap(bitmap),
             PlainComplicationText.Builder("Babycamera").build(),
@@ -79,17 +78,45 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
             return BitmapFactory.decodeFile(f.path)
         }
 
+        private fun lastFile(context: Context) = java.io.File(context.filesDir, "last.jpg")
+
         /** Het nieuwste beeld: net gepusht door de telefoon, anders zelf ophalen. */
         fun latest(context: Context): Bitmap? =
             pushed(context, PUSHED_FRESH_MS) ?: snapshot(context) ?: pushed(context, PUSHED_MAX_MS)
+
+        /**
+         * Altijd iets om te tonen: een vers beeld, anders het laatste beeld
+         * dat er ooit was met de reden erop, anders alleen de reden.
+         */
+        fun background(context: Context): Bitmap {
+            val store = ConfigStore.of(context)
+            if (!store.hasCamera) {
+                return stale(context, "Geen camera ingesteld") ?: message("Geen camera ingesteld", "Kies een camera in de app op je telefoon")
+            }
+            latest(context)?.let { return it }
+            val why = lastError ?: "Camera niet bereikbaar"
+            return stale(context, why) ?: message(why, "Zit het horloge op de wifi thuis?")
+        }
+
+        @Volatile private var lastError: String? = null
 
         /** Vierkante, ingezoomde snapshot (met rode rand als de baby huilt), of null. */
         fun snapshot(context: Context): Bitmap? {
             val store = ConfigStore.of(context)
             if (!store.hasCamera) return null
             return runCatching { fetch(store) }
-                .onFailure { android.util.Log.w(TAG, "snapshot mislukt", it) }
+                .onFailure {
+                    lastError = "Camera niet bereikbaar"
+                    android.util.Log.w(TAG, "snapshot mislukt", it)
+                }
                 .getOrNull()
+                ?.also { bmp ->
+                    lastError = null
+                    // Bewaren voor als de camera later even niet bereikbaar is.
+                    runCatching {
+                        lastFile(context).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+                    }
+                }
         }
 
         private fun fetch(store: ConfigStore): Bitmap? {
@@ -99,13 +126,62 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
                 store.snapAuth?.let { setRequestProperty("Authorization", it) }
             }
             try {
-                if (conn.responseCode != 200) return null
+                if (conn.responseCode != 200) {
+                    lastError = "Camera gaf fout ${conn.responseCode}"
+                    android.util.Log.w(TAG, "snapshot: HTTP ${conn.responseCode}")
+                    return null
+                }
                 val full = conn.inputStream.use { BitmapFactory.decodeStream(it) } ?: return null
                 val square = cropSquare(full, store.crop, SIZE)
                 return if (isCrying(store)) withCryRing(square) else square
             } finally {
                 conn.disconnect()
             }
+        }
+
+        /** Het nieuwste oude beeld (gepusht of zelf opgehaald), gedimd en met tijd en reden. */
+        private fun stale(context: Context, why: String): Bitmap? {
+            val f = listOf(pushedFile(context), lastFile(context)).filter { it.exists() }.maxByOrNull { it.lastModified() }
+                ?: return null
+            val src = BitmapFactory.decodeFile(f.path) ?: return null
+            val out = Bitmap.createScaledBitmap(src, SIZE, SIZE, true).copy(Bitmap.Config.ARGB_8888, true)
+            val c = Canvas(out)
+            c.drawColor(Color.argb(110, 0, 0, 0))
+            val mins = ((System.currentTimeMillis() - f.lastModified()) / 60_000).coerceAtLeast(0)
+            val age = when {
+                mins < 1 -> "net"
+                mins < 60 -> "$mins min geleden"
+                mins < 48 * 60 -> "${mins / 60} uur geleden"
+                else -> "${mins / (24 * 60)} dagen geleden"
+            }
+            caption(c, why, "Beeld van $age", SIZE * 0.78f)
+            return out
+        }
+
+        /** Alleen tekst op een donkere achtergrond. */
+        private fun message(title: String, detail: String): Bitmap {
+            val out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            c.drawColor(Color.parseColor("#FF1E2430"))
+            caption(c, title, detail, SIZE * 0.5f)
+            return out
+        }
+
+        private fun caption(c: Canvas, title: String, detail: String, y: Float) {
+            val big = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = SIZE * 0.06f
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                setShadowLayer(4f, 0f, 1f, Color.BLACK)
+            }
+            val small = Paint(big).apply {
+                textSize = SIZE * 0.045f
+                isFakeBoldText = false
+                color = Color.parseColor("#FFDDDDDD")
+            }
+            c.drawText(title, SIZE / 2f, y, big)
+            c.drawText(detail, SIZE / 2f, y + SIZE * 0.065f, small)
         }
 
         private fun isCrying(store: ConfigStore): Boolean {

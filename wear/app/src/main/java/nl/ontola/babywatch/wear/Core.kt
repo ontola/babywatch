@@ -50,13 +50,28 @@ class ConfigStore private constructor(context: Context) {
 
     /** JPEG van de hoofdcamera: Reolink direct (met gastaccount) of via HA. */
     var snapUrl: String?
-        get() = prefs.getString("snapUrl", null)?.takeIf { it.isNotEmpty() }
+        get() = prefs.getString("snapUrl", null)?.takeIf { it.isNotEmpty() } ?: legacySnapUrl
         set(v) = prefs.edit().putString("snapUrl", v).apply()
 
     /** Authorization-header voor [snapUrl], alleen bij HA. */
     var snapAuth: String?
         get() = prefs.getString("snapAuth", null)?.takeIf { it.isNotEmpty() }
+            ?: legacySnapUrl?.let { "Bearer $haToken" }
         set(v) = prefs.edit().putString("snapAuth", v).apply()
+
+    /**
+     * Koppeling van een oudere telefoonversie: alleen HA-adres, token en
+     * camera-entity, nog geen snapUrl. Dan de HA-camera-proxy, zodat de
+     * watchface niet leeg blijft tot de telefoon opnieuw koppelt.
+     */
+    private val legacySnapUrl: String?
+        get() {
+            if (!prefs.getString("snapUrl", null).isNullOrEmpty()) return null
+            val ha = haUrl?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: return null
+            val entity = cameraEntity?.takeIf { it.isNotEmpty() } ?: return null
+            if (haToken.isNullOrEmpty()) return null
+            return "$ha/api/camera_proxy/$entity"
+        }
 
     /** Direct live-adres (RTSP van de Reolink); leeg bij een HA-camera. */
     var liveUrl: String?

@@ -12,21 +12,24 @@ class WearSync {
 
   /// `watchConfig` is de gezinsconfig met het node-ID van deze telefoon als
   /// peer: het horloge heeft een eigen lokale store en synct daarmee.
-  static Future<bool> send(Settings s, String watchConfig, CameraSource? cam) async {
-    if (!Platform.isAndroid || !s.hasAtomic) return false;
+  static Future<bool> send(Map<String, Object?> args) async {
+    if (!Platform.isAndroid) return false;
     try {
-      return await _channel.invokeMethod<bool>('sendConfig', {
-            'config': watchConfig,
-            'secret': s.agentSecret,
-            'birthMs': s.birthMs,
-            // Voor de camera-achtergrond van de watchface (ontwerp C).
-            ...await _cameraArgs(s, cam),
-          }) ??
-          false;
+      return await _channel.invokeMethod<bool>('sendConfig', args) ?? false;
     } on PlatformException {
       return false;
     }
   }
+
+  /// Alles wat het horloge krijgt. De telefoon onthoudt een vingerafdruk
+  /// hiervan en stuurt opnieuw zodra iets verandert (camera, HA, peers).
+  static Future<Map<String, Object?>> args(Settings s, String watchConfig, CameraSource? cam) async => {
+        'config': watchConfig,
+        'secret': s.agentSecret,
+        'birthMs': s.birthMs,
+        // Voor de camera-achtergrond van de watchface (ontwerp C).
+        ...await _cameraArgs(s, cam),
+      };
 
   /// De hoofdcamera voor de telefoondienst en het horloge: een JPEG-adres,
   /// een direct live-adres (Reolink) en, als dit toestel Home Assistant

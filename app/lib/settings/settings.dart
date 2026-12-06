@@ -14,6 +14,7 @@ class Settings {
     this.agentSecret,
     this.birthMs,
     this.linkedWatch,
+    this.linkedWatchSig,
     this.familyDir,
     this.pendingInvite,
     this.pendingName,
@@ -41,6 +42,10 @@ class Settings {
 
   /// Naam van het horloge waar de koppeling het laatst heen ging.
   String? linkedWatch;
+
+  /// Vingerafdruk van wat het horloge het laatst kreeg (config, camera,
+  /// HA). Verandert die, dan stuurt de telefoon de koppeling opnieuw.
+  String? linkedWatchSig;
 
   /// Map (onder app-support) met de lokale store van het huidige gezin.
   String? familyDir;
@@ -78,6 +83,7 @@ class Settings {
       agentSecret: await _secure.read(key: 'agentSecret'),
       birthMs: prefs.getInt('birthMs'),
       linkedWatch: prefs.getString('linkedWatch'),
+      linkedWatchSig: prefs.getString('linkedWatchSig'),
       familyDir: prefs.getString('familyDir'),
       pendingInvite: prefs.getString('pendingInvite'),
       pendingName: prefs.getString('pendingName'),
@@ -100,6 +106,7 @@ class Settings {
     await put('atomicConfig', atomicConfigJson);
     await put('haUrl', haUrl);
     await put('linkedWatch', linkedWatch);
+    await put('linkedWatchSig', linkedWatchSig);
     await put('familyDir', familyDir);
     await put('pendingInvite', pendingInvite);
     await put('pendingName', pendingName);
