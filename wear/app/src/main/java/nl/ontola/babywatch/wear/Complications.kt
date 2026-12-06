@@ -6,15 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import androidx.wear.watchface.complications.data.ComplicationData
+import androidx.wear.protolayout.expression.DynamicBuilders.DynamicInstant
+import androidx.wear.protolayout.expression.DynamicBuilders.DynamicString
 import androidx.wear.watchface.complications.data.ComplicationText
+import androidx.wear.watchface.complications.data.DynamicComplicationText
 import androidx.wear.watchface.complications.data.ComplicationType
-import androidx.wear.watchface.complications.data.CountUpTimeReference
 import androidx.wear.watchface.complications.data.MonochromaticImage
 import androidx.wear.watchface.complications.data.PlainComplicationText
 import androidx.wear.watchface.complications.data.RangedValueComplicationData
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
-import androidx.wear.watchface.complications.data.TimeDifferenceComplicationText
-import androidx.wear.watchface.complications.data.TimeDifferenceStyle
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
@@ -94,6 +94,28 @@ abstract class SmartButtonComplication(private val button: WatchButton) :
             )
         }
 
+        private fun plain(s: String): ComplicationText = PlainComplicationText.Builder(s).build()
+
+        /** "2h" en "30m" (of "45m" en ""), live doorgeteld door het horloge zelf. */
+        fun elapsedTexts(sinceMs: Long): Pair<ComplicationText, ComplicationText> {
+            val elapsed = DynamicInstant.withSecondsPrecision(Instant.ofEpochMilli(sinceMs))
+                .durationUntil(DynamicInstant.platformTimeWithSecondsPrecision())
+            val hours = elapsed.toIntHours()
+            val minutes = elapsed.minutesPart
+            val m = minutes.format().concat(DynamicString.constant("m"))
+            val main = DynamicString.onCondition(hours.gt(0))
+                .use(hours.format().concat(DynamicString.constant("h")))
+                .elseUse(m)
+            val sub = DynamicString.onCondition(hours.gt(0))
+                .use(m)
+                .elseUse(DynamicString.constant(""))
+            // Terugval voor oudere horloges: de stand van nu, zonder doortellen.
+            val mins = ((System.currentTimeMillis() - sinceMs).coerceAtLeast(0) / 60_000)
+            val (fbMain, fbSub) =
+                if (mins >= 60) "${mins / 60}h" to "${mins % 60}m" else "${mins}m" to ""
+            return DynamicComplicationText(main, fbMain) to DynamicComplicationText(sub, fbSub)
+        }
+
         fun build(
             context: Context,
             button: WatchButton,
@@ -110,13 +132,12 @@ abstract class SmartButtonComplication(private val button: WatchButton) :
                 Icon.createWithResource(context, iconFor(face?.icon ?: defaultIcon)),
             ).build()
             val since = face?.sinceMs
-            val text: ComplicationText = when {
-                preview -> PlainComplicationText.Builder("2:10").build()
-                since != null -> TimeDifferenceComplicationText.Builder(
-                    TimeDifferenceStyle.SHORT_DUAL_UNIT,
-                    CountUpTimeReference(Instant.ofEpochMilli(since)),
-                ).build()
-                else -> PlainComplicationText.Builder("--").build()
+            // Uren dik in TEXT, minuten dun in TITLE ("2h" + "30m"). Onder het uur
+            // alleen de minuten in TEXT en een lege TITLE. Telt live door op het horloge.
+            val (text, title) = when {
+                preview -> plain("2h") to plain("10m")
+                since != null -> elapsedTexts(since)
+                else -> plain("--") to plain("")
             }
             val description = PlainComplicationText.Builder(
                 face?.description ?: context.getString(R.string.not_set_up),
@@ -131,10 +152,12 @@ abstract class SmartButtonComplication(private val button: WatchButton) :
                     contentDescription = description,
                 )
                     .setText(text)
+                    .setTitle(title)
                     .setMonochromaticImage(image)
                     .setTapAction(tap)
                     .build()
                 ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(text, description)
+                    .setTitle(title)
                     .setMonochromaticImage(image)
                     .setTapAction(tap)
                     .build()

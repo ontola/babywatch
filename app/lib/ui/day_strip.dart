@@ -396,12 +396,13 @@ class RoundBabyButton extends StatelessWidget {
                 children: [
                   BabyIcon(glyph, color: fg, size: size * 0.26),
                   SizedBox(height: size * 0.04),
-                  Text(
-                    text,
+                  // Uren dik, minuten dun, zoals op het horloge: "2h 30m".
+                  Text.rich(
+                    TextSpan(children: _timeSpans(text)),
                     maxLines: 1,
                     style: TextStyle(
                       color: fg,
-                      fontSize: size * 0.2,
+                      fontSize: size * 0.18,
                       fontWeight: FontWeight.w700,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -414,6 +415,19 @@ class RoundBabyButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "2h 30m" wordt "2h" dik en "30m" dun; een losse "45m" blijft dik.
+List<InlineSpan> _timeSpans(String text) {
+  final i = text.indexOf(' ');
+  if (i < 0) return [TextSpan(text: text)];
+  return [
+    TextSpan(text: text.substring(0, i + 1)),
+    TextSpan(
+      text: text.substring(i + 1),
+      style: const TextStyle(fontWeight: FontWeight.w400),
+    ),
+  ];
 }
 
 class _RingPainter extends CustomPainter {

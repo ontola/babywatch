@@ -114,14 +114,27 @@ class BabyWidget : AppWidgetProvider() {
                 d.setTint(fg)
                 d.draw(c)
             }
-            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            // Uren dik, minuten dun ("2h 30m"), net als op het horloge en in de app.
+            fun paint(bold: Boolean) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.color = fg
-                textSize = size * 0.2f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                textAlign = Paint.Align.CENTER
+                textSize = size * 0.18f
+                typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
                 fontFeatureSettings = "tnum"
             }
-            c.drawText(text, r, size * 0.76f, tp)
+            val y = size * 0.76f
+            val split = text.indexOf(' ')
+            if (split < 0) {
+                c.drawText(text, r, y, paint(true).apply { textAlign = Paint.Align.CENTER })
+            } else {
+                val head = text.substring(0, split + 1)
+                val tail = text.substring(split + 1)
+                val pb = paint(true)
+                val pn = paint(false)
+                val wb = pb.measureText(head)
+                val x = r - (wb + pn.measureText(tail)) / 2
+                c.drawText(head, x, y, pb)
+                c.drawText(tail, x + wb, y, pn)
+            }
             return bmp
         }
     }

@@ -73,14 +73,42 @@
                             <Variant mode="AMBIENT" target="alpha" value="0" />
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
-                        <PartText x="4" y="50" width="92" height="30">
-                            <Variant mode="AMBIENT" target="alpha" value="0" />
-                            <Text align="CENTER">
-                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff111111">
-                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
-                                </Font>
-                            </Text>
-                        </PartText>
+                        <!-- Tijd: uren dik, minuten dun (TITLE leeg = alleen minuten, dik en gecentreerd). -->
+                        <Group name="tijd1" x="0" y="0" width="100" height="100">
+                        <Condition>
+                            <Expressions>
+                                <Expression name="los"><![CDATA[textLength([COMPLICATION.TITLE]) == 0]]></Expression>
+                            </Expressions>
+                            <Compare expression="los">
+                                <PartText x="4" y="50" width="92" height="30">
+                                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                                    <Text align="CENTER">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff111111">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Compare>
+                            <Default>
+                                <PartText x="4" y="50" width="43" height="30">
+                                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                                    <Text align="END">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff111111">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                                <PartText x="50" y="50" width="46" height="30">
+                                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                                    <Text align="START">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#ff111111">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Default>
+                        </Condition>
+                        </Group>
                         
                         <!-- Always-on: alleen gekleurde ring en tekst, zuinig op een zwart scherm. -->
                         <PartDraw x="0" y="0" width="100" height="100" alpha="0">
@@ -97,14 +125,42 @@
                             <Variant mode="AMBIENT" target="alpha" value="255" />
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
-                        <PartText x="4" y="50" width="92" height="30" alpha="0">
-                            <Variant mode="AMBIENT" target="alpha" value="255" />
-                            <Text align="CENTER">
-                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#fff5a04a">
-                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
-                                </Font>
-                            </Text>
-                        </PartText>
+                        <!-- Tijd: uren dik, minuten dun (TITLE leeg = alleen minuten, dik en gecentreerd). -->
+                        <Group name="tijd2" x="0" y="0" width="100" height="100">
+                        <Condition>
+                            <Expressions>
+                                <Expression name="los"><![CDATA[textLength([COMPLICATION.TITLE]) == 0]]></Expression>
+                            </Expressions>
+                            <Compare expression="los">
+                                <PartText x="4" y="50" width="92" height="30" alpha="0">
+                                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                                    <Text align="CENTER">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#fff5a04a">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Compare>
+                            <Default>
+                                <PartText x="4" y="50" width="43" height="30" alpha="0">
+                                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                                    <Text align="END">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#fff5a04a">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                                <PartText x="50" y="50" width="46" height="30" alpha="0">
+                                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                                    <Text align="START">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#fff5a04a">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Default>
+                        </Condition>
+                        </Group>
                         </Compare>
                         <Default>
                         <PartDraw x="0" y="0" width="100" height="100">
@@ -122,13 +178,39 @@
                         <PartImage x="37" y="18" width="26" height="26" tintColor="#fff5a04a">
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
-                        <PartText x="4" y="50" width="92" height="30">
-                            <Text align="CENTER">
-                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#fff5a04a">
-                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
-                                </Font>
-                            </Text>
-                        </PartText>
+                        <!-- Tijd: uren dik, minuten dun (TITLE leeg = alleen minuten, dik en gecentreerd). -->
+                        <Group name="tijd3" x="0" y="0" width="100" height="100">
+                        <Condition>
+                            <Expressions>
+                                <Expression name="los"><![CDATA[textLength([COMPLICATION.TITLE]) == 0]]></Expression>
+                            </Expressions>
+                            <Compare expression="los">
+                                <PartText x="4" y="50" width="92" height="30">
+                                    <Text align="CENTER">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#fff5a04a">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Compare>
+                            <Default>
+                                <PartText x="4" y="50" width="43" height="30">
+                                    <Text align="END">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#fff5a04a">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                                <PartText x="50" y="50" width="46" height="30">
+                                    <Text align="START">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#fff5a04a">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Default>
+                        </Condition>
+                        </Group>
                         </Default>
                     </Condition>
                 </Group>
@@ -145,13 +227,39 @@
                         <PartImage x="37" y="18" width="26" height="26" tintColor="#fff5a04a">
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
-                        <PartText x="4" y="50" width="92" height="30">
-                            <Text align="CENTER">
-                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#fff5a04a">
-                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
-                                </Font>
-                            </Text>
-                        </PartText>
+                        <!-- Tijd: uren dik, minuten dun (TITLE leeg = alleen minuten, dik en gecentreerd). -->
+                        <Group name="tijd4" x="0" y="0" width="100" height="100">
+                        <Condition>
+                            <Expressions>
+                                <Expression name="los"><![CDATA[textLength([COMPLICATION.TITLE]) == 0]]></Expression>
+                            </Expressions>
+                            <Compare expression="los">
+                                <PartText x="4" y="50" width="92" height="30">
+                                    <Text align="CENTER">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#fff5a04a">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Compare>
+                            <Default>
+                                <PartText x="4" y="50" width="43" height="30">
+                                    <Text align="END">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#fff5a04a">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                                <PartText x="50" y="50" width="46" height="30">
+                                    <Text align="START">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#fff5a04a">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Default>
+                        </Condition>
+                        </Group>
             </Complication>
         </ComplicationSlot>
         <!-- Slimme knop: Sleep. Icoon + tijd; de ring loopt rondom vol met de behoefte; als de ring rond is kleurt de hele knop. Tik logt. -->
@@ -180,14 +288,42 @@
                             <Variant mode="AMBIENT" target="alpha" value="0" />
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
-                        <PartText x="4" y="50" width="92" height="30">
-                            <Variant mode="AMBIENT" target="alpha" value="0" />
-                            <Text align="CENTER">
-                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff111111">
-                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
-                                </Font>
-                            </Text>
-                        </PartText>
+                        <!-- Tijd: uren dik, minuten dun (TITLE leeg = alleen minuten, dik en gecentreerd). -->
+                        <Group name="tijd5" x="0" y="0" width="100" height="100">
+                        <Condition>
+                            <Expressions>
+                                <Expression name="los"><![CDATA[textLength([COMPLICATION.TITLE]) == 0]]></Expression>
+                            </Expressions>
+                            <Compare expression="los">
+                                <PartText x="4" y="50" width="92" height="30">
+                                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                                    <Text align="CENTER">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff111111">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Compare>
+                            <Default>
+                                <PartText x="4" y="50" width="43" height="30">
+                                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                                    <Text align="END">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff111111">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                                <PartText x="50" y="50" width="46" height="30">
+                                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                                    <Text align="START">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#ff111111">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Default>
+                        </Condition>
+                        </Group>
                         
                         <!-- Always-on: alleen gekleurde ring en tekst, zuinig op een zwart scherm. -->
                         <PartDraw x="0" y="0" width="100" height="100" alpha="0">
@@ -204,14 +340,42 @@
                             <Variant mode="AMBIENT" target="alpha" value="255" />
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
-                        <PartText x="4" y="50" width="92" height="30" alpha="0">
-                            <Variant mode="AMBIENT" target="alpha" value="255" />
-                            <Text align="CENTER">
-                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff7aa7ff">
-                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
-                                </Font>
-                            </Text>
-                        </PartText>
+                        <!-- Tijd: uren dik, minuten dun (TITLE leeg = alleen minuten, dik en gecentreerd). -->
+                        <Group name="tijd6" x="0" y="0" width="100" height="100">
+                        <Condition>
+                            <Expressions>
+                                <Expression name="los"><![CDATA[textLength([COMPLICATION.TITLE]) == 0]]></Expression>
+                            </Expressions>
+                            <Compare expression="los">
+                                <PartText x="4" y="50" width="92" height="30" alpha="0">
+                                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                                    <Text align="CENTER">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff7aa7ff">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Compare>
+                            <Default>
+                                <PartText x="4" y="50" width="43" height="30" alpha="0">
+                                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                                    <Text align="END">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff7aa7ff">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                                <PartText x="50" y="50" width="46" height="30" alpha="0">
+                                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                                    <Text align="START">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#ff7aa7ff">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Default>
+                        </Condition>
+                        </Group>
                         </Compare>
                         <Default>
                         <PartDraw x="0" y="0" width="100" height="100">
@@ -229,13 +393,39 @@
                         <PartImage x="37" y="18" width="26" height="26" tintColor="#ff7aa7ff">
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
-                        <PartText x="4" y="50" width="92" height="30">
-                            <Text align="CENTER">
-                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff7aa7ff">
-                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
-                                </Font>
-                            </Text>
-                        </PartText>
+                        <!-- Tijd: uren dik, minuten dun (TITLE leeg = alleen minuten, dik en gecentreerd). -->
+                        <Group name="tijd7" x="0" y="0" width="100" height="100">
+                        <Condition>
+                            <Expressions>
+                                <Expression name="los"><![CDATA[textLength([COMPLICATION.TITLE]) == 0]]></Expression>
+                            </Expressions>
+                            <Compare expression="los">
+                                <PartText x="4" y="50" width="92" height="30">
+                                    <Text align="CENTER">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff7aa7ff">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Compare>
+                            <Default>
+                                <PartText x="4" y="50" width="43" height="30">
+                                    <Text align="END">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff7aa7ff">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                                <PartText x="50" y="50" width="46" height="30">
+                                    <Text align="START">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#ff7aa7ff">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Default>
+                        </Condition>
+                        </Group>
                         </Default>
                     </Condition>
                 </Group>
@@ -252,13 +442,39 @@
                         <PartImage x="37" y="18" width="26" height="26" tintColor="#ff7aa7ff">
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
-                        <PartText x="4" y="50" width="92" height="30">
-                            <Text align="CENTER">
-                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff7aa7ff">
-                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
-                                </Font>
-                            </Text>
-                        </PartText>
+                        <!-- Tijd: uren dik, minuten dun (TITLE leeg = alleen minuten, dik en gecentreerd). -->
+                        <Group name="tijd8" x="0" y="0" width="100" height="100">
+                        <Condition>
+                            <Expressions>
+                                <Expression name="los"><![CDATA[textLength([COMPLICATION.TITLE]) == 0]]></Expression>
+                            </Expressions>
+                            <Compare expression="los">
+                                <PartText x="4" y="50" width="92" height="30">
+                                    <Text align="CENTER">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff7aa7ff">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Compare>
+                            <Default>
+                                <PartText x="4" y="50" width="43" height="30">
+                                    <Text align="END">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff7aa7ff">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                                <PartText x="50" y="50" width="46" height="30">
+                                    <Text align="START">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#ff7aa7ff">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Default>
+                        </Condition>
+                        </Group>
             </Complication>
         </ComplicationSlot>
         <!-- Slimme knop: Diaper. Icoon + tijd; de ring loopt rondom vol met de behoefte; als de ring rond is kleurt de hele knop. Tik logt. -->
@@ -287,14 +503,42 @@
                             <Variant mode="AMBIENT" target="alpha" value="0" />
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
-                        <PartText x="4" y="50" width="92" height="30">
-                            <Variant mode="AMBIENT" target="alpha" value="0" />
-                            <Text align="CENTER">
-                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff111111">
-                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
-                                </Font>
-                            </Text>
-                        </PartText>
+                        <!-- Tijd: uren dik, minuten dun (TITLE leeg = alleen minuten, dik en gecentreerd). -->
+                        <Group name="tijd9" x="0" y="0" width="100" height="100">
+                        <Condition>
+                            <Expressions>
+                                <Expression name="los"><![CDATA[textLength([COMPLICATION.TITLE]) == 0]]></Expression>
+                            </Expressions>
+                            <Compare expression="los">
+                                <PartText x="4" y="50" width="92" height="30">
+                                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                                    <Text align="CENTER">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff111111">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Compare>
+                            <Default>
+                                <PartText x="4" y="50" width="43" height="30">
+                                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                                    <Text align="END">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff111111">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                                <PartText x="50" y="50" width="46" height="30">
+                                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                                    <Text align="START">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#ff111111">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Default>
+                        </Condition>
+                        </Group>
                         
                         <!-- Always-on: alleen gekleurde ring en tekst, zuinig op een zwart scherm. -->
                         <PartDraw x="0" y="0" width="100" height="100" alpha="0">
@@ -311,14 +555,42 @@
                             <Variant mode="AMBIENT" target="alpha" value="255" />
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
-                        <PartText x="4" y="50" width="92" height="30" alpha="0">
-                            <Variant mode="AMBIENT" target="alpha" value="255" />
-                            <Text align="CENTER">
-                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff4fd1c5">
-                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
-                                </Font>
-                            </Text>
-                        </PartText>
+                        <!-- Tijd: uren dik, minuten dun (TITLE leeg = alleen minuten, dik en gecentreerd). -->
+                        <Group name="tijd10" x="0" y="0" width="100" height="100">
+                        <Condition>
+                            <Expressions>
+                                <Expression name="los"><![CDATA[textLength([COMPLICATION.TITLE]) == 0]]></Expression>
+                            </Expressions>
+                            <Compare expression="los">
+                                <PartText x="4" y="50" width="92" height="30" alpha="0">
+                                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                                    <Text align="CENTER">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff4fd1c5">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Compare>
+                            <Default>
+                                <PartText x="4" y="50" width="43" height="30" alpha="0">
+                                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                                    <Text align="END">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff4fd1c5">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                                <PartText x="50" y="50" width="46" height="30" alpha="0">
+                                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                                    <Text align="START">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#ff4fd1c5">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Default>
+                        </Condition>
+                        </Group>
                         </Compare>
                         <Default>
                         <PartDraw x="0" y="0" width="100" height="100">
@@ -336,13 +608,39 @@
                         <PartImage x="37" y="18" width="26" height="26" tintColor="#ff4fd1c5">
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
-                        <PartText x="4" y="50" width="92" height="30">
-                            <Text align="CENTER">
-                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff4fd1c5">
-                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
-                                </Font>
-                            </Text>
-                        </PartText>
+                        <!-- Tijd: uren dik, minuten dun (TITLE leeg = alleen minuten, dik en gecentreerd). -->
+                        <Group name="tijd11" x="0" y="0" width="100" height="100">
+                        <Condition>
+                            <Expressions>
+                                <Expression name="los"><![CDATA[textLength([COMPLICATION.TITLE]) == 0]]></Expression>
+                            </Expressions>
+                            <Compare expression="los">
+                                <PartText x="4" y="50" width="92" height="30">
+                                    <Text align="CENTER">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff4fd1c5">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Compare>
+                            <Default>
+                                <PartText x="4" y="50" width="43" height="30">
+                                    <Text align="END">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff4fd1c5">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                                <PartText x="50" y="50" width="46" height="30">
+                                    <Text align="START">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#ff4fd1c5">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Default>
+                        </Condition>
+                        </Group>
                         </Default>
                     </Condition>
                 </Group>
@@ -359,13 +657,39 @@
                         <PartImage x="37" y="18" width="26" height="26" tintColor="#ff4fd1c5">
                             <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
                         </PartImage>
-                        <PartText x="4" y="50" width="92" height="30">
-                            <Text align="CENTER">
-                                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#ff4fd1c5">
-                                    <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
-                                </Font>
-                            </Text>
-                        </PartText>
+                        <!-- Tijd: uren dik, minuten dun (TITLE leeg = alleen minuten, dik en gecentreerd). -->
+                        <Group name="tijd12" x="0" y="0" width="100" height="100">
+                        <Condition>
+                            <Expressions>
+                                <Expression name="los"><![CDATA[textLength([COMPLICATION.TITLE]) == 0]]></Expression>
+                            </Expressions>
+                            <Compare expression="los">
+                                <PartText x="4" y="50" width="92" height="30">
+                                    <Text align="CENTER">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff4fd1c5">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Compare>
+                            <Default>
+                                <PartText x="4" y="50" width="43" height="30">
+                                    <Text align="END">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#ff4fd1c5">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                                <PartText x="50" y="50" width="46" height="30">
+                                    <Text align="START">
+                                        <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="#ff4fd1c5">
+                                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                                        </Font>
+                                    </Text>
+                                </PartText>
+                            </Default>
+                        </Condition>
+                        </Group>
             </Complication>
         </ComplicationSlot>
     </Scene>
