@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var detail: TextView
     private lateinit var hint: TextView
     private lateinit var openPhone: TextView
+    private lateinit var listen: TextView
 
     private fun text(sizeSp: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
@@ -57,6 +58,21 @@ class MainActivity : Activity() {
             visibility = android.view.View.GONE
             setOnClickListener { openOnPhone() }
         }
+        // Meeluisteren met een babyfoon of de camera.
+        listen = text(14f, Color.BLACK, bold = true).apply {
+            text = getString(R.string.listen)
+            val d = resources.displayMetrics.density
+            setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 100 * d
+                setColor(Color.parseColor("#F5A04A"))
+            }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = (10 * d).toInt() }
+            visibility = android.view.View.GONE
+            setOnClickListener {
+                startActivity(android.content.Intent(this@MainActivity, ListenActivity::class.java))
+            }
+        }
         val pad = (resources.displayMetrics.widthPixels * 0.14f).toInt()
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -65,6 +81,7 @@ class MainActivity : Activity() {
             setPadding(pad, pad, pad, pad)
             addView(title)
             addView(detail.apply { setPadding(0, 8, 0, 16) })
+            addView(listen)
             addView(openPhone)
             addView(hint)
         })
@@ -89,10 +106,12 @@ class MainActivity : Activity() {
         if (!ConfigStore.of(applicationContext).isSetUp) {
             title.text = getString(R.string.not_linked)
             detail.text = getString(R.string.not_set_up)
+            listen.visibility = android.view.View.GONE
             return
         }
         // Start (of hergebruik) de kern; dat houdt ook de sync aan de gang.
         val d = withContext(Dispatchers.IO) { Core.dashboard(applicationContext) }
+        listen.visibility = android.view.View.VISIBLE
         val err = Core.lastError
         val live = Core.livePeers() > 0
         // Eén duidelijke status: verbonden, of zoekend met wanneer het laatst lukte.

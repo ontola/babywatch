@@ -148,6 +148,16 @@ Een stille babyfoon is erger dan geen babyfoon. Daarom:
   Android-boot opnieuw starten als de gebruiker dat toestaat).
 - Duidelijk in de app: dit is een hulpmiddel, geen medisch apparaat.
 
+### Horloge
+
+Het horloge luistert zelf mee, zonder de telefoon ertussen: het belt de
+babyfoon over Iroh op hetzelfde kanaal (`babywatch/monitor/1`, via `AppLink`
+in de Rust-kern), vraagt om geluid en speelt de µ-law af in een
+voorgronddienst, dus ook met het scherm uit. Valt de hartslag 10 seconden
+weg, dan trilt het horloge door tot je *Alarm uit* tikt of de babyfoon terug
+is. Op dezelfde manier speelt het alleen het geluid van de camera af (RTSP of
+HLS, video uitgeschakeld), met de wifi aangevraagd zolang je luistert.
+
 ## Fases
 
 1. **Fundament (atomic-server-PR).** Extra ALPN op het endpoint, stroom met

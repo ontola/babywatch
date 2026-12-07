@@ -15,13 +15,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
 import okhttp3.WebSocket
-import okhttp3.WebSocketListener
-import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
  * Live beeld en geluid van de babycamera: RTSP rechtstreeks van de Reolink,
@@ -30,7 +24,6 @@ import java.util.concurrent.TimeUnit
  * is; daarna gaat de watchface weer terug naar losse beelden.
  */
 class LiveActivity : Activity() {
-    private val http = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).build()
     private var player: ExoPlayer? = null
     private var socket: WebSocket? = null
     private lateinit var video: TextureView
@@ -46,10 +39,31 @@ class LiveActivity : Activity() {
             gravity = Gravity.CENTER
             text = "Live beeld laden…"
         }
+        // Blijven luisteren met het scherm uit: het geluid gaat naar de
+        // luisterdienst, dit scherm sluit.
+        val d = resources.displayMetrics.density
+        val listen = TextView(this).apply {
+            text = "Blijf luisteren"
+            textSize = 13f
+            setTextColor(Color.BLACK)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding((14 * d).toInt(), (6 * d).toInt(), (14 * d).toInt(), (6 * d).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 100 * d
+                setColor(Color.parseColor("#F5A04A"))
+            }
+            setOnClickListener {
+                ListenService.listen(this@LiveActivity, ListenSource.Camera)
+                finish()
+            }
+        }
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(video, FrameLayout.LayoutParams(-1, -1))
             addView(status, FrameLayout.LayoutParams(-1, -1))
+            addView(listen, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = (14 * d).toInt()
+            })
         })
     }
 
@@ -74,42 +88,11 @@ class LiveActivity : Activity() {
         finish()
     }
 
-    /** Vraagt Home Assistant om een HLS-adres voor de camera. */
     private fun requestStream(store: ConfigStore) {
-        val base = store.haUrl!!.trimEnd('/')
-        val ws = base.replaceFirst(Regex("^http"), "ws") + "/api/websocket"
-        socket = http.newWebSocket(Request.Builder().url(ws).build(), object : WebSocketListener() {
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                val m = JSONObject(text)
-                when (m.optString("type")) {
-                    "auth_required" -> webSocket.send(
-                        JSONObject().put("type", "auth").put("access_token", store.haToken).toString(),
-                    )
-                    "auth_ok" -> webSocket.send(
-                        JSONObject().put("id", 1).put("type", "camera/stream")
-                            .put("entity_id", store.cameraEntity).toString(),
-                    )
-                    "auth_invalid" -> fail("Home Assistant weigert de toegang")
-                    "result" -> {
-                        val url = m.optJSONObject("result")?.optString("url").orEmpty()
-                        webSocket.close(1000, null)
-                        if (m.optBoolean("success") && url.isNotEmpty()) {
-                            runOnUiThread { play(base + url, store.crop) }
-                        } else {
-                            fail("Geen stream: ${m.optJSONObject("error")?.optString("message") ?: "onbekend"}")
-                        }
-                    }
-                }
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                Log.w(TAG, "stream aanvragen mislukt", t)
-                fail("Camera niet bereikbaar. Zit het horloge op de wifi thuis?")
-            }
-        })
+        socket = HaStream.request(store) { url, error ->
+            runOnUiThread { if (url != null) play(url, store.crop) else status.text = error }
+        }
     }
-
-    private fun fail(msg: String) = runOnUiThread { status.text = msg }
 
     private fun play(url: String, crop: FloatArray) {
         if (isFinishing) return
@@ -117,6 +100,8 @@ class LiveActivity : Activity() {
         val p = ExoPlayer.Builder(this).build()
         player = p
         p.setVideoTextureView(video)
+        // Luistert het horloge al naar de camera: niet dubbel afspelen.
+        if (Listening.source == ListenSource.Camera) p.volume = 0f
         p.addListener(object : Player.Listener {
             override fun onVideoSizeChanged(size: VideoSize) = zoom(size, crop)
 

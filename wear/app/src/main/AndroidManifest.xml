@@ -7,6 +7,11 @@
     <!-- Iroh: apparaten op hetzelfde netwerk vinden (mDNS). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Meeluisteren met de babyfoon of de camera, ook met het scherm uit. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"
@@ -36,6 +41,19 @@
             android:launchMode="singleTask"
             android:taskAffinity=".live"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <!-- Meeluisteren: babyfoon of camerageluid kiezen, stoppen, alarm uit. -->
+        <activity
+            android:name=".ListenActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=".listen"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <service
+            android:name=".ListenService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Tegel: voor wie een eigen wijzerplaat houdt; opzij vegen. -->
         <service

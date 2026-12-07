@@ -299,6 +299,41 @@ object Core {
         c.dashboard(now).also { cached = it }
     }
 
+    /** De Atomic-node van het horloge, gestart; null als het nog niet gekoppeld is. */
+    suspend fun appNode(context: Context): AtomicNode? = lock.withLock {
+        get(context)
+        node
+    }
+
+    /** Een babyfoon van het gezin (log-entry kind=monitor onder de drive). */
+    data class MonitorInfo(val node: String, val name: String)
+
+    /**
+     * De babyfoons die nu aan staan, nieuwste eerst. Zelfde regel als de
+     * telefoon: per node-ID telt de laatste entry.
+     */
+    suspend fun activeMonitors(context: Context): List<MonitorInfo> {
+        val n = appNode(context) ?: return emptyList()
+        val drive = n.activeDrive() ?: return emptyList()
+        val raw = runCatching { n.recentLogEntries(drive, 100u) }
+            .onFailure { Log.w(TAG, "babyfoons lezen mislukt", it) }
+            .getOrNull() ?: return emptyList()
+        val own = n.nodeId()
+        val latest = HashMap<String, Pair<Long, JSONObject>>()
+        val arr = org.json.JSONArray(raw)
+        for (i in 0 until arr.length()) {
+            val e = arr.optJSONObject(i) ?: continue
+            if (e.optString("kind") != "monitor") continue
+            val id = e.optString("node").takeIf { it.isNotEmpty() } ?: continue
+            val at = e.optLong("at", 0)
+            if ((latest[id]?.first ?: -1) <= at) latest[id] = at to e
+        }
+        return latest.values
+            .filter { (_, e) -> e.optBoolean("active") && (own == null || !sameNode(own, e.optString("node"))) }
+            .sortedByDescending { it.first }
+            .map { (_, e) -> MonitorInfo(e.getString("node"), e.optString("name").ifEmpty { "Babyfoon" }) }
+    }
+
     suspend fun press(context: Context, button: WatchButton): Boolean = lock.withLock {
         val c = get(context) ?: return false
         runCatching { c.press(button, System.currentTimeMillis()) }

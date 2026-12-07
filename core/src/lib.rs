@@ -19,6 +19,8 @@ pub mod backend;
 
 #[cfg(feature = "ffi")]
 pub mod ffi;
+#[cfg(feature = "ffi")]
+pub mod ffi_stream;
 
 pub use model::*;
 pub use needs::{insights, Insights, Need, NeedLevel};

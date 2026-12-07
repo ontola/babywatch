@@ -13,4 +13,10 @@ object Buzz {
         val amps = intArrayOf(0, 255, 0, 255, 0, 255)
         vibrator.vibrate(VibrationEffect.createWaveform(timings, amps, -1))
     }
+
+    /** Kort tikje: de babyfoon is terug, of bewust uitgezet. */
+    fun tick(context: Context) {
+        val vibrator = context.getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
+        vibrator.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE))
+    }
 }
