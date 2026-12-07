@@ -78,6 +78,14 @@ class WearSync {
 
   /// Houdt de p2p-node ook op de achtergrond in leven (Android-dienst met
   /// een stille melding), zodat het horloge altijd kan syncen.
+  /// Start het hele proces opnieuw; alleen als de opslag vastzit.
+  static Future<void> restartProcess({required bool reopen}) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<bool>('restartProcess', {'reopen': reopen});
+    } catch (_) {}
+  }
+
   static Future<void> keepSyncing() async {
     if (!Platform.isAndroid) return;
     try {

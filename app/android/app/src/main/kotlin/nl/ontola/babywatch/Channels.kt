@@ -103,6 +103,25 @@ object Channels {
                     runCatching { SyncService.start(ctx) }
                     result.success(true)
                 }
+                // De opslag (Rust) reageert niet meer: het proces opnieuw
+                // starten. De achtergronddienst komt vanzelf terug
+                // (START_STICKY); stond de app open, dan opent hij opnieuw.
+                "restartProcess" -> {
+                    val reopen = call.argument<Boolean>("reopen") ?: false
+                    android.util.Log.w("Babywatch", "opslag reageert niet: proces opnieuw starten (reopen=$reopen)")
+                    if (reopen) {
+                        val intent = android.content.Intent(ctx, MainActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        val pi = android.app.PendingIntent.getActivity(
+                            ctx, 7, intent,
+                            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_CANCEL_CURRENT,
+                        )
+                        val am = ctx.getSystemService(android.app.AlarmManager::class.java)
+                        runCatching { am.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 800, pi) }
+                    }
+                    result.success(true)
+                    main.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
+                }
                 else -> result.notImplemented()
             }
         }

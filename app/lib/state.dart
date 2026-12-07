@@ -234,6 +234,7 @@ class BabyState extends ChangeNotifier {
       await _acceptPending();
       if (_model == null) await connect();
       phase = StartPhase.ready;
+      _explainRestart();
       if (!_ready.isCompleted) _ready.complete();
     } catch (e) {
       debugPrint('start mislukt: $e');
@@ -804,6 +805,29 @@ class BabyState extends ChangeNotifier {
 
   /// Lezingen na elkaar die te lang duurden; na een geslaagde weer 0.
   int _slowReads = 0;
+  int _lastHealthLog = 0;
+
+  /// Herstart het proces omdat de opslag niet meer reageert. Onthoudt het
+  /// moment, zodat de app na de herstart kan zeggen wat er gebeurde.
+  Future<void> _restartStuck() async {
+    final last = settings.stuckRestartAt ?? 0;
+    // Niet in een lus: hooguit eens per tien minuten.
+    if (nowMs() - last < const Duration(minutes: 10).inMilliseconds) return;
+    debugPrint('[babywatch] opslag reageert niet ($_slowReads time-outs): proces opnieuw starten');
+    settings.stuckRestartAt = nowMs();
+    await settings.save();
+    final visible = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    await WearSync.restartProcess(reopen: visible);
+  }
+
+  /// Na een herstart door vastgelopen opslag: een paar minuten uitleggen.
+  String? _restartNote() {
+    final at = settings.stuckRestartAt;
+    if (at == null || nowMs() - at > const Duration(minutes: 3).inMilliseconds) return null;
+    return 'Babywatch liep vast en is net opnieuw gestart. Alles is bewaard.';
+  }
+
+  void _explainRestart() => error ??= _restartNote();
 
   Future<void> _refreshLoop() async {
     do {
@@ -822,6 +846,12 @@ class BabyState extends ChangeNotifier {
         final entries = await f
             .recentEntries(subject)
             .timeout(const Duration(seconds: 20));
+        // Eens per tien minuten een teken van leven in logcat, om te zien
+        // tot wanneer de opslag nog reageerde.
+        if (nowMs() - _lastHealthLog > 600000) {
+          _lastHealthLog = nowMs();
+          debugPrint('[babywatch] opslag ok: entries in ${watch.elapsedMilliseconds} ms');
+        }
         if (watch.elapsedMilliseconds > 2000) {
           debugPrint('[babywatch] entries lezen duurde ${watch.elapsedMilliseconds} ms');
         }
@@ -831,12 +861,15 @@ class BabyState extends ChangeNotifier {
         unawaited(loadCameras().catchError((_) {}));
         unawaited(loadMembers().catchError((_) {}));
         _slowReads = 0;
-        error = null;
+        error = _restartNote();
       } on TimeoutException {
         _slowReads++;
         debugPrint('[babywatch] entries lezen: time-out na ${watch.elapsedMilliseconds} ms ($_slowReads keer)');
         error = 'De gegevens op deze telefoon laden traag. Je ziet de laatste stand; '
             'tikken worden wel bewaard. Tik om opnieuw te proberen.';
+        // Drie keer achter elkaar niets (ruim een minuut): de opslag zit vast,
+        // en dat gaat binnen dit proces niet meer over. Opnieuw starten.
+        if (_slowReads >= 3) unawaited(_restartStuck());
       } catch (e) {
         debugPrint('[babywatch] entries lezen mislukt: $e');
         error = 'Gegevens laden mislukt: ${readableError(e)}. Tik om opnieuw te proberen.';

@@ -25,7 +25,11 @@ class Settings {
     this.crop = CropRect.full,
     this.browsing = false,
     this.localCamerasJson,
+    this.stuckRestartAt,
   });
+
+  /// Laatste keer dat de app zichzelf herstartte omdat de opslag vastzat.
+  int? stuckRestartAt;
 
   /// Camera's zonder gezin (rondkijken): alleen op dit toestel. In een gezin
   /// staan ze in het log van de drive.
@@ -93,6 +97,7 @@ class Settings {
       cryEntity: prefs.getString('cryEntity'),
       browsing: prefs.getBool('browsing') ?? false,
       localCamerasJson: prefs.getString('localCameras'),
+      stuckRestartAt: prefs.getInt('stuckRestartAt'),
       crop: cropJson == null
           ? CropRect.full
           : CropRect.fromJson(jsonDecode(cropJson) as Map<String, dynamic>),
@@ -115,6 +120,7 @@ class Settings {
     await put('crop', jsonEncode(crop.toJson()));
     await put('localCameras', localCamerasJson);
     await prefs.setBool('browsing', browsing);
+    if (stuckRestartAt != null) await prefs.setInt('stuckRestartAt', stuckRestartAt!);
     if (birthMs == null) {
       await prefs.remove('birthMs');
     } else {
