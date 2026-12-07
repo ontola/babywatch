@@ -168,7 +168,10 @@ class _CameraTileState extends State<_CameraTile> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _load());
+    // Alleen als je kijkt: de engine draait ook op de achtergrond door.
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (BabyState.inView) _load();
+    });
   }
 
   @override

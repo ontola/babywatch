@@ -26,7 +26,10 @@ class _CryHistoryState extends State<CryHistory> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(minutes: 1), (_) => _load());
+    // Alleen als je kijkt: de engine draait ook op de achtergrond door.
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (BabyState.inView) _load();
+    });
   }
 
   @override
