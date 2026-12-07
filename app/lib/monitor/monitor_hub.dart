@@ -14,8 +14,12 @@ import 'sound_detector.dart';
 /// babyfoon is, en naar welke babyfoons hij luistert. Eén per [BabyState].
 class MonitorHub extends ChangeNotifier {
   MonitorHub._(this.state) {
-    // Babyfoons die aan- of uitgaan op andere telefoons op tijd zien.
-    Timer.periodic(const Duration(seconds: 20), (_) => unawaited(load()));
+    // Babyfoons die aan- of uitgaan op andere telefoons op tijd zien. Op de
+    // achtergrond niet: een wijziging die binnenkomt leest de lijst al
+    // opnieuw (via BabyState.loadCameras).
+    Timer.periodic(const Duration(seconds: 20), (_) {
+      if (BabyState.inView) unawaited(load());
+    });
     // "Alarm stoppen" in de melding: alle verbindingen weten het.
     MonitorPlatform.onAlarmStopped(() {
       for (final l in listeners.values) {

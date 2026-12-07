@@ -245,15 +245,58 @@ class BabyState extends ChangeNotifier {
     }
     unawaited(checkWatch().catchError((_) {}));
     unawaited(loadCameras(push: true).catchError((_) {}));
-    _tick ??= Timer.periodic(const Duration(seconds: 20), (_) {
-      _redraw();
-      checkCrying().catchError((_) {});
-    });
-    _sync ??= Timer.periodic(const Duration(minutes: 1), (_) {
-      refresh();
-      checkWatch().catchError((_) {});
-    });
+    _life ??= AppLifecycleListener(onStateChange: (_) => _onLifecycle());
+    _startTimers();
     notifyListeners();
+  }
+
+  /// Staat Babywatch nu in beeld? Zonder scherm (de engine blijft op de
+  /// achtergrond draaien, of startte zonder scherm na een herstart) niet.
+  static bool get inView {
+    final s = WidgetsBinding.instance.lifecycleState;
+    return s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
+  }
+
+  AppLifecycleListener? _life;
+  bool _background = false;
+
+  /// Op de achtergrond doet de app zo weinig mogelijk: nieuwe data van het
+  /// horloge of de andere telefoon komt toch binnen via [_watchChanges], en
+  /// huilen via de camera-verbinding. Alleen de widget loopt elke minuut mee
+  /// (de tellers tonen minuten), en eens per kwartier een controle.
+  void _startTimers() {
+    _tick?.cancel();
+    _sync?.cancel();
+    _background = !inView;
+    if (_background) {
+      _tick = Timer.periodic(const Duration(minutes: 1), (_) => _redraw());
+      _sync = Timer.periodic(const Duration(minutes: 15), (_) {
+        refresh();
+        checkWatch().catchError((_) {});
+      });
+    } else {
+      _tick = Timer.periodic(const Duration(seconds: 20), (_) {
+        _redraw();
+        checkCrying().catchError((_) {});
+      });
+      _sync = Timer.periodic(const Duration(minutes: 1), (_) {
+        refresh();
+        checkWatch().catchError((_) {});
+      });
+    }
+  }
+
+  /// Weer in beeld: meteen alles bijwerken en terug naar het snelle ritme.
+  void _onLifecycle() {
+    if (_background == !inView) return;
+    _startTimers();
+    debugPrint('[babywatch] ${_background ? 'achtergrond: rustig aan' : 'in beeld: bijwerken'}');
+    if (_background) return;
+    _redraw();
+    unawaited(refresh());
+    unawaited(checkWatch().catchError((_) {}));
+    unawaited(checkCrying().catchError((_) {}));
+    _cryWatch?.wake();
   }
 
   /// Map voor de lokale Atomic-store van het gezin op deze telefoon. Elk

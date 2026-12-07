@@ -165,6 +165,8 @@ object CameraEvents {
         val cam = load() ?: return
         // Zonder Home Assistant op dit toestel: geen gebeurtenissen (nog).
         if (!cam.hasHa) return
+        watchNetwork()
+        lastConnect = System.currentTimeMillis()
         val wsUrl = cam.url!!.replaceFirst(Regex("^http"), "ws") + "/api/websocket"
         Log.i(TAG, "verbinden met $wsUrl voor ${cam.sensors}")
         socket = http.newWebSocket(Request.Builder().url(wsUrl).build(), object : WebSocketListener() {
@@ -181,15 +183,53 @@ object CameraEvents {
         })
     }
 
-    /** Niet thuis of HA herstart: over een minuut opnieuw proberen. */
+    /** Pogingen na elkaar die mislukten; na "auth_ok" weer 0. */
+    private var failures = 0
+    private var live = false
+    private var watchingNetwork = false
+    private var lastConnect = 0L
+
+    /**
+     * Niet thuis of HA herstart: opnieuw proberen, met een oplopende pauze
+     * (1, 2, 4 ... hooguit 10 minuten). Elke minuut proberen hield buitenshuis
+     * de mobiele radio wakker. Komt er een (ander) netwerk bij, zoals de wifi
+     * thuis, dan meteen opnieuw: zie [watchNetwork].
+     */
     private fun retry(gen: Int) {
-        worker.schedule({ if (gen == generation) connect() }, 60, TimeUnit.SECONDS)
+        worker.execute {
+            if (gen != generation) return@execute
+            live = false
+            failures++
+            val wait = minOf(600L, 60L shl minOf(failures - 1, 4))
+            worker.schedule({ if (gen == generation) connect() }, wait, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun watchNetwork() {
+        if (watchingNetwork) return
+        watchingNetwork = true
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    worker.execute {
+                        // Het eerste bericht komt meteen bij het aanmelden,
+                        // terwijl de eerste poging nog loopt: dat overslaan.
+                        val fresh = System.currentTimeMillis() - lastConnect < 10_000
+                        if (!live && !fresh && load()?.hasHa == true) {
+                            failures = 0
+                            connect()
+                        }
+                    }
+                }
+            })
+        }.onFailure { Log.w(TAG, "netwerk volgen lukt niet: ${it.message}") }
     }
 
     private fun onHa(ws: WebSocket, cam: Cam, m: JSONObject) {
         when (m.optString("type")) {
             "auth_required" -> ws.send(JSONObject().put("type", "auth").put("access_token", cam.token).toString())
-            "auth_ok" -> Log.i(TAG, "verbonden, luistert naar beweging en huilen").also { ws.send(
+            "auth_ok" -> Log.i(TAG, "verbonden, luistert naar beweging en huilen").also { live = true; failures = 0; ws.send(
                 JSONObject()
                     .put("id", 1)
                     .put("type", "subscribe_trigger")
