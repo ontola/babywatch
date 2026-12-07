@@ -787,24 +787,59 @@ class BabyState extends ChangeNotifier {
     await loadBaby();
   }
 
-  /// Leest de events opnieuw uit de lokale store.
-  Future<void> refresh() async {
+  /// Leest de events opnieuw uit de lokale store. Loopt er al een lezing,
+  /// dan volgt er daarna precies één: wijzigingen die snel na elkaar
+  /// binnenkomen stapelen zo geen lezingen op elkaar.
+  Future<void> refresh() {
+    if (_refreshing != null) {
+      _refreshAgain = true;
+      return _refreshing!;
+    }
+    final run = _refreshLoop().whenComplete(() => _refreshing = null);
+    return _refreshing = run;
+  }
+
+  Future<void>? _refreshing;
+  bool _refreshAgain = false;
+
+  /// Lezingen na elkaar die te lang duurden; na een geslaagde weer 0.
+  int _slowReads = 0;
+
+  Future<void> _refreshLoop() async {
+    do {
+      _refreshAgain = false;
+      await _refreshOnce();
+    } while (_refreshAgain);
+  }
+
+  Future<void> _refreshOnce() async {
     final m = _model;
     final f = family;
     final subject = m?.baby();
     if (m != null && f != null && subject != null) {
+      final watch = Stopwatch()..start();
       try {
         final entries = await f
             .recentEntries(subject)
-            .timeout(const Duration(seconds: 10));
+            .timeout(const Duration(seconds: 20));
+        if (watch.elapsedMilliseconds > 2000) {
+          debugPrint('[babywatch] entries lezen duurde ${watch.elapsedMilliseconds} ms');
+        }
         m.setEntries(entriesJson: entries);
         _readOrigins(entries);
         unawaited(loadBaby());
         unawaited(loadCameras().catchError((_) {}));
         unawaited(loadMembers().catchError((_) {}));
+        _slowReads = 0;
         error = null;
+      } on TimeoutException {
+        _slowReads++;
+        debugPrint('[babywatch] entries lezen: time-out na ${watch.elapsedMilliseconds} ms ($_slowReads keer)');
+        error = 'De gegevens op deze telefoon laden traag. Je ziet de laatste stand; '
+            'tikken worden wel bewaard. Tik om opnieuw te proberen.';
       } catch (e) {
-        error = '$e';
+        debugPrint('[babywatch] entries lezen mislukt: $e');
+        error = 'Gegevens laden mislukt: ${readableError(e)}. Tik om opnieuw te proberen.';
       }
     }
     _redraw();
@@ -842,7 +877,7 @@ class BabyState extends ChangeNotifier {
       }
       error = null;
     } catch (e) {
-      error = 'Niet opgeslagen: $e';
+      error = 'Niet opgeslagen: ${readableError(e)}';
       if (localId != null) m.forget(localId: localId);
       unawaited(refresh());
     } finally {
@@ -865,7 +900,7 @@ class BabyState extends ChangeNotifier {
       error = null;
       return true;
     } catch (e) {
-      error = 'Niet opgeslagen: $e';
+      error = 'Niet opgeslagen: ${readableError(e)}';
       unawaited(refresh());
       return false;
     } finally {
@@ -895,7 +930,7 @@ class BabyState extends ChangeNotifier {
       return true;
     } catch (e) {
       m.restoreLocal(id: id);
-      error = 'Niet verwijderd: $e';
+      error = 'Niet verwijderd: ${readableError(e)}';
       return false;
     } finally {
       hidden.remove(id);
@@ -915,7 +950,7 @@ class BabyState extends ChangeNotifier {
       await f.putEntry(id, fields).timeout(const Duration(seconds: 10));
       error = null;
     } catch (e) {
-      error = 'Niet teruggezet: $e';
+      error = 'Niet teruggezet: ${readableError(e)}';
     }
     await refresh();
   }
@@ -944,6 +979,15 @@ class BabyState extends ChangeNotifier {
 }
 
 /// Meedoen met een ander gezin vraagt een herstart van de app.
+/// Een fout in gewone taal, zonder Dart-namen of tijden met microseconden.
+String readableError(Object e) {
+  if (e is TimeoutException) return 'het duurde te lang';
+  final t = '$e'
+      .replaceFirst(RegExp(r'^(Exception|StateError|Bad state|StoreException[^:]*): ?'), '')
+      .trim();
+  return t.isEmpty ? 'onbekende fout' : t;
+}
+
 class RestartNeeded implements Exception {
   const RestartNeeded();
   @override

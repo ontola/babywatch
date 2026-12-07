@@ -85,7 +85,8 @@ class HomeScreen extends StatelessWidget {
                           child: const _Banner(
                               'Voorbeelddata. Tik hier om in te loggen of een gezin te beginnen.'),
                         ),
-                      if (state.error != null) _Banner(state.error!),
+                      if (state.error != null)
+                        GestureDetector(onTap: state.refresh, child: _Banner(state.error!, warn: true)),
                       // Actieve babyfoon: live status en meeluisteren, boven de camera.
                       MonitorHomeCards(state: state),
                       CameraCard(state: state),
@@ -355,14 +356,27 @@ class _DeleteBackground extends StatelessWidget {
 }
 
 class _Banner extends StatelessWidget {
-  const _Banner(this.text);
+  const _Banner(this.text, {this.warn = false});
   final String text;
+
+  /// Een fout: met icoon en in de oranje kleur, zodat hij opvalt.
+  final bool warn;
 
   @override
   Widget build(BuildContext context) {
+    if (!warn) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text(text, style: const TextStyle(color: BabyColors.muted)),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Text(text, style: const TextStyle(color: BabyColors.muted)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.sync_problem, size: 18, color: BabyColors.feed),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text, style: const TextStyle(color: BabyColors.feed))),
+      ]),
     );
   }
 }
