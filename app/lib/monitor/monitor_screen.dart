@@ -486,14 +486,21 @@ class MonitorHomeCards extends StatelessWidget {
         ];
         // Nog geen babyfoon aan: dezelfde kaart, om deze telefoon aan te zetten.
         if (own == null && visible.isEmpty) {
+          // Op een breed scherm geen balk over de hele breedte.
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: SizedBox(
-              height: 52,
-              child: FilledButton.tonalIcon(
-                onPressed: () => startBabyfoon(context, hub),
-                icon: const Icon(Icons.mic),
-                label: const Text('Start babyfoon', style: TextStyle(fontSize: 16)),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: SizedBox(
+                  height: 52,
+                  width: double.infinity,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => startBabyfoon(context, hub),
+                    icon: const Icon(Icons.mic),
+                    label: const Text('Start babyfoon', style: TextStyle(fontSize: 16)),
+                  ),
+                ),
               ),
             ),
           );

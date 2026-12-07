@@ -18,9 +18,14 @@ import 'live_video.dart';
 /// voor het grote beeld. Zonder camera niets: "Camera toevoegen" staat bij
 /// de acties onderaan het hoofdscherm.
 class CameraCard extends StatefulWidget {
-  const CameraCard({super.key, required this.state});
+  const CameraCard({super.key, required this.state, this.size = 300, this.margin = const EdgeInsets.only(bottom: 16)});
 
   final BabyState state;
+
+  /// Breedte (en hoogte) van het vierkante beeld. Op de telefoon 300; op een
+  /// tablet zoveel als er past.
+  final double size;
+  final EdgeInsets margin;
 
   @override
   State<CameraCard> createState() => _CameraCardState();
@@ -115,10 +120,10 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
     final crop = cropRect.squareIn(_aspect);
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 300),
+        constraints: BoxConstraints(maxWidth: widget.size),
         child: Card(
           clipBehavior: Clip.antiAlias,
-          margin: const EdgeInsets.only(bottom: 16),
+          margin: widget.margin,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: InkWell(
             onTap: () => _open(CameraScreen(state: widget.state, camera: _camera!.spec)),

@@ -74,55 +74,111 @@ class HomeScreen extends StatelessWidget {
               ? _StartFailed(state)
               : d == null
               ? const _Starting()
-              : RefreshIndicator(
-                  onRefresh: state.refresh,
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      if (d.source == 'demo')
-                        GestureDetector(
-                          onTap: () => state.setBrowsing(false),
-                          child: const _Banner(
-                              'Voorbeelddata. Tik hier om in te loggen of een gezin te beginnen.'),
-                        ),
-                      if (state.error != null)
-                        GestureDetector(onTap: state.refresh, child: _Banner(state.error!, warn: true)),
-                      // Actieve babyfoon: live status en meeluisteren, boven de camera.
-                      MonitorHomeCards(state: state),
-                      CameraCard(state: state),
-                      CryHistory(
-                        state: state,
-                        builder: (context, cry) => TrackCards(
-                          d: d,
-                          hidden: state.hidden,
-                          busy: state.busy,
-                          onPress: state.press,
-                          cry: cry,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Text('Vandaag',
-                          style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 8),
-                      for (final e in state.visibleEvents.take(5))
-                        _EventTile(e, state),
-                      if (state.visibleEvents.length > 5)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                                builder: (_) => LogScreen(state: state))),
-                            icon: const Icon(Icons.history),
-                            label: const Text('Toon alles'),
-                          ),
-                        ),
-                      ActionList(state: state, watchLinked: watchLinked),
-                    ],
-                  ),
-                ),
+              : _HomeBody(state: state, d: d, watchLinked: watchLinked),
         );
       },
     );
+  }
+}
+
+/// Het hoofdscherm. Op de telefoon (smal) één kolom met de camera bovenaan.
+/// Op een breed scherm, zoals een tablet in landscape, staat de camera zo
+/// groot als past links en scrollt de rest ernaast. Op een tablet in portrait
+/// blijft het één kolom, maar met een groter beeld en niet overal volle breedte.
+class _HomeBody extends StatelessWidget {
+  const _HomeBody({required this.state, required this.d, required this.watchLinked});
+
+  final BabyState state;
+  final Dashboard d;
+  final bool watchLinked;
+
+  /// Breder dan dit en liggend: twee kolommen.
+  static const _twoPaneWidth = 720.0;
+
+  /// Minimale breedte van de rechterkolom met de knoppen en de log.
+  static const _sideMin = 380.0;
+  static const _sideMax = 560.0;
+
+  List<Widget> _side(BuildContext context, {required bool withCamera, double cameraSize = 300}) => [
+        if (d.source == 'demo')
+          GestureDetector(
+            onTap: () => state.setBrowsing(false),
+            child: const _Banner('Voorbeelddata. Tik hier om in te loggen of een gezin te beginnen.'),
+          ),
+        if (state.error != null)
+          GestureDetector(onTap: state.refresh, child: _Banner(state.error!, warn: true)),
+        // Actieve babyfoon: live status en meeluisteren, boven de camera.
+        MonitorHomeCards(state: state),
+        if (withCamera) CameraCard(state: state, size: cameraSize),
+        CryHistory(
+          state: state,
+          builder: (context, cry) => TrackCards(
+            d: d,
+            hidden: state.hidden,
+            busy: state.busy,
+            onPress: state.press,
+            cry: cry,
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text('Vandaag', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        for (final e in state.visibleEvents.take(5)) _EventTile(e, state),
+        if (state.visibleEvents.length > 5)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => LogScreen(state: state))),
+              icon: const Icon(Icons.history),
+              label: const Text('Toon alles'),
+            ),
+          ),
+        ActionList(state: state, watchLinked: watchLinked),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final w = c.maxWidth;
+      final h = c.maxHeight;
+      final hasCamera = state.mainSource != null;
+      if (w >= _twoPaneWidth && w > h && hasCamera) {
+        // Camera links, zo groot als de hoogte toelaat; rechts minstens _sideMin.
+        const pad = 16.0;
+        final camera = (h - 2 * pad).clamp(200.0, w - _sideMin - 3 * pad);
+        final side = (w - camera - 3 * pad).clamp(_sideMin, _sideMax);
+        // Wat overblijft gaat naar de randen, zodat het geheel in het midden staat.
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Spacer(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(pad, pad, 0, pad),
+            child: CameraCard(state: state, size: camera, margin: EdgeInsets.zero),
+          ),
+          SizedBox(
+            width: side + 2 * pad,
+            child: RefreshIndicator(
+              onRefresh: state.refresh,
+              child: ListView(
+                padding: const EdgeInsets.all(pad),
+                children: _side(context, withCamera: false),
+              ),
+            ),
+          ),
+          const Spacer(),
+        ]);
+      }
+      // Eén kolom. Op de telefoon precies zoals altijd (camera 300 breed);
+      // op een tablet een groter beeld en de inhoud niet breder dan 640.
+      final tablet = w >= 600;
+      final list = ListView(
+        padding: tablet
+            ? EdgeInsets.symmetric(horizontal: ((w - 640) / 2).clamp(16.0, double.infinity), vertical: 16)
+            : const EdgeInsets.all(16),
+        children: _side(context, withCamera: true, cameraSize: tablet ? 520 : 300),
+      );
+      return RefreshIndicator(onRefresh: state.refresh, child: list);
+    });
   }
 }
 
