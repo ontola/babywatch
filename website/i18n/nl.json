@@ -167,5 +167,6 @@
   "support.how-do-i-delete": "Hoe verwijder ik al mijn gegevens?",
   "support.go-to-settings-and": "Ga naar Instellingen en kies <i>Alles wissen</i>. Doe dit op elk apparaat waar je de gegevens weg wilt hebben. Zie ook het <a href=\"privacy.html\">privacybeleid</a>.",
   "support.about": "Over {brand}",
-  "support.is-made-by-a": "{brand} is gemaakt door <a href=\"{publisher_url}\">{publisher}</a>, een klein Nederlands softwarebedrijf, door ouders die het zelf elke nacht gebruiken. {brand} geeft geen medisch advies. Maak je je zorgen over je baby, neem dan contact op met je consultatiebureau of huisarts."
+  "support.is-made-by-a": "{brand} is gemaakt door <a href=\"{publisher_url}\">{publisher}</a>, een klein Nederlands softwarebedrijf, door ouders die het zelf elke nacht gebruiken. {brand} geeft geen medisch advies. Maak je je zorgen over je baby, neem dan contact op met je consultatiebureau of huisarts.",
+  "home.view-on-github": "Bekijk op GitHub"
 }

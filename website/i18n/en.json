@@ -167,5 +167,6 @@
   "support.how-do-i-delete": "How do I delete all my data?",
   "support.go-to-settings-and": "Go to Settings and choose <i>Erase everything</i>. Do this on every device you want the data removed from. See also the <a href=\"privacy.html\">privacy policy</a>.",
   "support.about": "About {brand}",
-  "support.is-made-by-a": "{brand} is made by <a href=\"{publisher_url}\">{publisher}</a>, a small Dutch software company, by parents who use it every night. {brand} does not give medical advice. If you're worried about your baby, contact your health visitor or doctor."
+  "support.is-made-by-a": "{brand} is made by <a href=\"{publisher_url}\">{publisher}</a>, a small Dutch software company, by parents who use it every night. {brand} does not give medical advice. If you're worried about your baby, contact your health visitor or doctor.",
+  "home.view-on-github": "View on GitHub"
 }

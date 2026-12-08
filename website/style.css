@@ -247,3 +247,6 @@ section.photos { padding: 0 0 70px; }
 /* Afwisselende achtergrond per sectie */
 main > section:nth-of-type(even) { background: var(--bg-2); }
 main > section:nth-of-type(even) .card { background: var(--bg); }
+header.site nav a.gh { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 860px) { header.site nav a.gh span { display: none; } }
+@media (max-width: 480px) { header.site nav { gap: 12px; } header.site .wrap { gap: 10px; padding: 0 16px; } .brand { font-size: 17px; } }

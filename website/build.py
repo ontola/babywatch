@@ -101,13 +101,17 @@ def lang_prefix(code):
     return "" if code == DEFAULT_LANG else f"{code}/"
 
 
+GITHUB_SVG = ('<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>')
+
+
 def layout(langs, code, file, page, body, tr):
     root = "" if code == DEFAULT_LANG else "../"
     home = "" if page == "home" else "index.html"
     current = ' aria-current="page"' if page == "support" else ""
     nav = (f'<a href="{home}#{tr("anchor.features")}" class="hide-sm">{tr("nav.features")}</a>'
            f'<a href="{home}#privacy" class="hide-sm">{tr("nav.privacy")}</a>'
-           f'<a href="support.html"{current}>{tr("nav.support")}</a>')
+           f'<a href="support.html"{current}>{tr("nav.support")}</a>'
+           f'<a class="gh" href="{CONFIG["source_url"]}" title="GitHub">{GITHUB_SVG}<span>GitHub</span></a>')
     switch = "".join(
         f'<a class="lang" href="{root}{lang_prefix(c)}{file}" hreflang="{c}" lang="{c}">{l["_language"]["name"]}</a>'
         for c, l in langs.items() if c != code)
@@ -141,7 +145,7 @@ def layout(langs, code, file, page, body, tr):
 </main>
 <footer class="site"><div class="wrap">
   <span>&copy; 2026 {CONFIG["publisher"]}. {tr("footer.made_by")}</span>
-  <nav><a href="privacy.html">{tr("footer.privacy")}</a><a href="support.html">{tr("footer.support")}</a></nav>
+  <nav><a href="privacy.html">{tr("footer.privacy")}</a><a href="support.html">{tr("footer.support")}</a><a href="{CONFIG["source_url"]}">GitHub</a></nav>
 </div></footer>
 </body>
 </html>
@@ -162,7 +166,7 @@ def main():
         for file, page in PAGES.items():
             body = (SRC / "templates" / f"{page}.html").read_text(encoding="utf-8")
             body = body.replace("<!--gallery-->", gallery(tr, root)).replace("<!--photos-->", photos(tr, root))
-            body = body.replace("{{root}}", root)
+            body = body.replace("{{root}}", root).replace("{{source_url}}", CONFIG["source_url"]).replace("{{github}}", GITHUB_SVG)
             body = re.sub(r"\{\{([\w.-]+)\}\}", lambda m: tr(m.group(1)), body)
             html = layout(langs, code, file, page, body, tr)
             if code == "nl":
