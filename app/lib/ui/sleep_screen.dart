@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../growth/growth_screen.dart';
 import '../state.dart';
 import 'sleep_stats.dart';
 import 'theme.dart';
@@ -22,7 +23,16 @@ class _SleepScreenState extends State<SleepScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Analyse')),
+      appBar: AppBar(title: const Text('Analyse'), actions: [
+        // Groei (gewicht, lengte, hoofdomtrek) hoort bij de analyse, niet
+        // op het hoofdscherm: je meet hooguit een paar keer per maand.
+        IconButton(
+          tooltip: 'Groei',
+          icon: const Icon(Icons.monitor_weight_outlined),
+          onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => GrowthScreen(state: widget.state))),
+        ),
+      ]),
       body: ListenableBuilder(
         listenable: widget.state,
         builder: (context, _) {

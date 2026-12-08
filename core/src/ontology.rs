@@ -61,14 +61,19 @@ pub const PROPERTIES: &[PropertyDef] = &[
     PropertyDef { shortname: "crop-y", datatype: Datatype::Float, description: "Bovenkant van de camera-uitsnede, als fractie van de beeldhoogte." },
     PropertyDef { shortname: "crop-width", datatype: Datatype::Float, description: "Breedte van de camera-uitsnede, als fractie van de beeldbreedte." },
     PropertyDef { shortname: "crop-height", datatype: Datatype::Float, description: "Hoogte van de camera-uitsnede, als fractie van de beeldhoogte." },
+    PropertyDef { shortname: "weight-g", datatype: Datatype::Integer, description: "Gewicht van de baby in gram, bij een groeimeting." },
+    PropertyDef { shortname: "length-mm", datatype: Datatype::Integer, description: "Lengte van de baby in millimeter (liggend gemeten tot 2 jaar), bij een groeimeting." },
+    PropertyDef { shortname: "head-circumference-mm", datatype: Datatype::Integer, description: "Hoofdomtrek van de baby in millimeter, bij een groeimeting." },
+    PropertyDef { shortname: "sex", datatype: Datatype::String, description: "Geslacht van de baby voor de groeicurves: female of male." },
     PropertyDef { shortname: "camera-entity", datatype: Datatype::String, description: "Home Assistant entity-id van de camera, bijvoorbeeld camera.kinderkamer." },
 ];
 
 pub const CLASSES: &[ClassDef] = &[
-    ClassDef { shortname: "baby", description: "Een baby die gevolgd wordt. Alle events hangen hieronder.", requires: &["name"], recommends: &["birth-date"] },
+    ClassDef { shortname: "baby", description: "Een baby die gevolgd wordt. Alle events hangen hieronder.", requires: &["name"], recommends: &["birth-date", "sex"] },
     ClassDef { shortname: "feed", description: "Een voeding.", requires: &["start"], recommends: &["end", "feed-type", "amount-ml", "description", "logged-by"] },
     ClassDef { shortname: "sleep", description: "Een slaap. Zonder eind loopt hij nog.", requires: &["start"], recommends: &["end", "description", "logged-by"] },
     ClassDef { shortname: "diaper", description: "Een luierverschoning.", requires: &["start"], recommends: &["wet", "dirty", "description", "logged-by"] },
+    ClassDef { shortname: "measurement", description: "Een groeimeting: gewicht, lengte en/of hoofdomtrek op een moment. De app bewaart metingen als entries in het groeilog van het gezin, met deze shortnames als veldnamen.", requires: &["start"], recommends: &["weight-g", "length-mm", "head-circumference-mm", "description", "logged-by"] },
     ClassDef { shortname: "camera", description: "Een camera bij de baby, met de uitsnede die op het bedje inzoomt.", requires: &["camera-entity"], recommends: &["crop-x", "crop-y", "crop-width", "crop-height"] },
 ];
 

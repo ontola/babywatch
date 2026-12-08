@@ -21,7 +21,11 @@ Website: [babywatch.ontola.io](https://babywatch.ontola.io)
   knoppen tellen zelf door en een tik logt direct, met een trilling.
 - **Telefoon:** Flutter-app (Android en iPhone) met dezelfde knoppen,
   behoeftemeters voor voeding en slaapje, slaap in de laatste 6 en 24 uur,
-  een tijdlijn en de camera.
+  een tijdlijn en de camera. Onder Analyse staat Groei: gewicht, lengte en
+  hoofdomtrek met de WHO-groeicurves (percentiel 3 tot 97, 0 tot 5 jaar).
+  Metingen staan als entries in een eigen log in de gezinsdrive
+  (`Babywatch-groei`), met de veldnamen uit de ontologie (`weight-g`,
+  `length-mm`, `head-circumference-mm`), en syncen zoals de rest.
 - **Camera:** de Reolink via Home Assistant, alleen lokaal, automatisch
   ingezoomd op het bedje.
 - **Data:** een eigen `babytracking`-ontologie in Atomic Data. Elk apparaat
