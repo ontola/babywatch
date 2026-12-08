@@ -241,3 +241,5 @@ section.photos { padding: 0 0 70px; }
 .knop .ring.big { width: 112px; height: 112px; }
 .knop .ring.big > span { width: 98px; height: 98px; font-size: 17px; }
 .knop .ring.big svg { width: 28px; height: 28px; }
+.phone.phone-shot { padding: 0; height: auto; overflow: hidden; }
+.phone.phone-shot img { display: block; width: 100%; }

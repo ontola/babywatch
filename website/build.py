@@ -128,6 +128,15 @@ def page(lang, path, title, desc, body, current=None):
 def devices(day, r=""):
     w = find_asset("screens", "watch")
     watch_img = f'<img class="watch-img" src="{r}{w}" alt="">' if w else ""
+    p = find_asset("screens", "phone-home")
+    phone = f'<div class="phone phone-shot"><img src="{r}{p}" alt=""></div>' if p else None
+    html = _devices_mock(day, watch_img)
+    if phone:
+        html = html[:html.index('  <div class="phone">')] + "  " + phone + "\n</div>"
+    return html
+
+
+def _devices_mock(day, watch_img):
     return f"""
 <div class="devices" aria-hidden="true">
   <div class="watch">
