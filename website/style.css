@@ -216,3 +216,19 @@ footer.site a { color: var(--muted); }
 .node svg { width: 30px; height: 30px; color: var(--muted); }
 .ring.big > span { font-size: 14px; }
 @media (max-width: 860px) { .devices .watch { transform: none; } .phone { display: none; } }
+
+/* Echte schermen en foto's */
+.watch .watch-img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; z-index: 2; }
+.gallery { display: flex; justify-content: safe center; gap: 28px; align-items: flex-end; overflow-x: auto; padding: 10px 2px 20px; scroll-snap-type: x mandatory; }
+.shot { margin: 0; flex: none; scroll-snap-align: start; text-align: center; }
+.shot img { display: block; border: 8px solid #0c0e11; box-shadow: 0 18px 50px rgba(0,0,0,0.5); background: #000; }
+.shot-phone img { width: 230px; border-radius: 28px; }
+.shot-tablet img { width: 560px; max-width: 80vw; border-radius: 22px; }
+.shot-watch img { width: 230px; height: 230px; border-radius: 50%; border-width: 12px; object-fit: cover; }
+.shot figcaption, .photo figcaption { color: var(--muted); font-size: 15px; margin-top: 14px; max-width: 260px; margin-inline: auto; }
+.shot-tablet figcaption { max-width: none; }
+section.photos { padding: 0 0 70px; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+.photo { margin: 0; }
+.photo img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--radius); display: block; }
+.photo figcaption { text-align: left; margin-inline: 0; max-width: none; }

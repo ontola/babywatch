@@ -10,11 +10,15 @@ BRAND = "Babywatch"            # werknaam, nog niet definitief
 DOMAIN = ""                    # bv. "https://babywatch.app" zodra gekozen
 PUBLISHER = "Ontola B.V."
 PUBLISHER_URL = "https://ontola.io"
+SOURCE_URL = ""                # bv. "https://github.com/ontola/babywatch" zodra de repo openbaar is
 CONTACT = "support@ontola.io"  # TODO: definitief supportadres
 UPDATED_NL = "8 december 2026"
 UPDATED_EN = "8 December 2026"
 
 OUT = Path(__file__).parent
+
+SRC_NL = f' <a href="{SOURCE_URL}">Bekijk de broncode</a>.' if SOURCE_URL else ""
+SRC_EN = f' <a href="{SOURCE_URL}">View the source code</a>.' if SOURCE_URL else ""
 
 # Iconen (eigen eenvoudige lijntekeningen, 24x24)
 I = {
@@ -121,10 +125,13 @@ def page(lang, path, title, desc, body, current=None):
 """
 
 
-def devices(day):
+def devices(day, r=""):
+    w = find_asset("screens", "watch")
+    watch_img = f'<img class="watch-img" src="{r}{w}" alt="">' if w else ""
     return f"""
 <div class="devices" aria-hidden="true">
   <div class="watch">
+    {watch_img}
     <div class="crib"></div>
     <div class="time">14:33</div>
     <div class="date">{day}</div>
@@ -143,6 +150,75 @@ def devices(day):
 </div>"""
 
 
+def find_asset(folder, name):
+    for ext in ("webp", "jpg", "png"):
+        p = OUT / "assets" / folder / f"{name}.{ext}"
+        if p.exists():
+            return f"assets/{folder}/{name}.{ext}"
+    return None
+
+
+# Echte screenshots: (bestandsnaam zonder extensie, NL-bijschrift, EN-bijschrift, vorm)
+SCREENS = [
+    ("tablet-landscape", "Tablet: camera groot naast de knoppen", "Tablet: large camera view next to the buttons", "tablet"),
+    ("phone-home", "Telefoon: camera, knoppen en ritme", "Phone: camera, buttons and rhythm", "phone"),
+    ("phone-monitor", "Babyfoon op je telefoon", "Baby monitor on your phone", "phone"),
+    ("watch", "Wijzerplaat met het bedje als achtergrond", "Watch face with the crib as background", "watch"),
+    ("analyse", "Analyse: slaap, eten en luiers per dag", "Insights: sleep, feeds and diapers per day", "phone"),
+]
+
+# Foto's van mensen (AI-gegenereerd mag): (bestandsnaam, NL-bijschrift, EN-bijschrift)
+PHOTOS = [
+    ("nacht", "Midden in de nacht, één tik op je pols.", "In the middle of the night, one tap on your wrist."),
+    ("samen", "Jullie zien allebei hetzelfde, meteen.", "You both see the same thing, instantly."),
+    ("babyfoon", "Een oude telefoon wordt de babyfoon.", "An old phone becomes the baby monitor."),
+]
+
+
+def gallery(lang, r):
+    items = []
+    for name, nl, en, kind in SCREENS:
+        src = find_asset("screens", name)
+        if src:
+            cap = nl if lang == "nl" else en
+            items.append(f'<figure class="shot shot-{kind}"><img src="{r}{src}" alt="{cap}" loading="lazy"><figcaption>{cap}</figcaption></figure>')
+    if not items:
+        return ""
+    h = "Zo ziet het eruit" if lang == "nl" else "This is what it looks like"
+    return f'\n<section id="screens"><div class="wrap"><h2>{h}</h2><div class="gallery">{"".join(items)}</div></div></section>\n'
+
+
+def photos(lang, r):
+    items = []
+    for name, nl, en in PHOTOS:
+        src = find_asset("photos", name)
+        if src:
+            cap = nl if lang == "nl" else en
+            items.append(f'<figure class="photo"><img src="{r}{src}" alt="" loading="lazy"><figcaption>{cap}</figcaption></figure>')
+    if not items:
+        return ""
+    return f'\n<section class="photos"><div class="wrap"><div class="photo-grid">{"".join(items)}</div></div></section>\n'
+
+
+def arrange(body, lang):
+    """Zet de secties van de homepage in de gewenste volgorde en wisselt de achtergrond af."""
+    r = "" if lang == "nl" else "../"
+    parts = body.split("\n<section")
+    head, secs = parts[0], ["<section" + p for p in parts[1:]]
+    hero, buttons, screens, monitor, privacy, faq = secs
+    order = [hero, monitor, photos(lang, r), buttons, gallery(lang, r), screens, privacy, faq]
+    out, n = [], 0
+    for sec in order:
+        if not sec.strip():
+            continue
+        sec = sec.strip().replace(' class="alt"', "", 1)
+        if n % 2 == 1 and not sec.startswith('<section class="photos"'):
+            sec = sec.replace("<section", '<section class="alt"', 1) if 'class="' not in sec.split(">", 1)[0] else sec
+        out.append(sec)
+        n += 1
+    return head + "\n" + "\n\n".join(out)
+
+
 def card(ic, title, text, kind=""):
     return f'<div class="card"><div class="icon {kind}">{icon(ic)}</div><h3>{title}</h3><p>{text}</p></div>'
 
@@ -153,7 +229,7 @@ HOME_NL = f"""
   <div>
     <h1>Eén tik op je pols. Jullie weten allebei hoe het gaat.</h1>
     <p class="lead">{BRAND} houdt voeding, slaap en luiers bij voor twee ouders. Op je horloge, telefoon en tablet,
-    met babyfoon en camerabeeld. Alles blijft bij jullie: geen account, geen server, geen reclame.</p>
+    met babyfoon en camerabeeld. Gratis en open source. Alles blijft bij jullie: geen account, geen server, geen reclame.</p>
     <div class="badges">
       <a class="btn" href="#functies">Bekijk de functies</a>
       <a class="btn ghost" href="privacy.html">Privacy</a>
@@ -224,6 +300,7 @@ HOME_NL = f"""
         <li><b>Thuis en onderweg:</b> op hetzelfde wifi vinden ze elkaar lokaal. Onderweg helpt een relay om de verbinding op te zetten, maar die kan niets lezen.</li>
         <li><b>Werkt offline:</b> tikken werkt altijd meteen. Zodra er verbinding is, loopt alles weer gelijk.</li>
         <li><b>Geen account:</b> geen e-mailadres, geen wachtwoord, geen tracking, geen advertenties.</li>
+        <li><b>Open source:</b> iedereen kan nakijken wat de app doet.{SRC_NL}</li>
       </ul>
       <p><a href="privacy.html">Lees het privacybeleid</a></p>
     </div>
@@ -237,7 +314,7 @@ HOME_NL = f"""
 
 <section class="alt"><div class="wrap narrow faq">
   <h2>Veelgestelde vragen</h2>
-  <details><summary>Wat kost {BRAND}?</summary><p>De prijs maken we bekend bij de lancering.</p></details>
+  <details><summary>Wat kost {BRAND}?</summary><p>Niets. {BRAND} is gratis en open source, zonder reclame, abonnement of in-app aankopen.{SRC_NL}</p></details>
   <details><summary>Welke apparaten werken?</summary><p>Android-telefoons en -tablets en horloges met Wear OS 5 of nieuwer, zoals de Galaxy Watch. Een iPhone-versie is in de maak.</p></details>
   <details><summary>Heb ik een camera of Home Assistant nodig?</summary><p>Nee. Het logboek en de horloge-knoppen werken zonder. Camera, babyfoon en huilmeldingen zijn extra.</p></details>
   <details><summary>Is het medisch advies?</summary><p>Nee. De ringen zijn een hulpmiddel op basis van jullie eigen ritme en algemene richtwaarden. Twijfel je, neem dan contact op met je consultatiebureau of huisarts.</p></details>
@@ -252,7 +329,7 @@ PRIVACY_NL = f"""
 
 <div class="note"><b>Kort gezegd:</b> {BRAND} heeft geen account en geen eigen server. Wat je logt, staat op jullie eigen
 apparaten en gaat versleuteld rechtstreeks van apparaat naar apparaat. Wij kunnen het niet zien. Er zit geen tracking,
-geen analytics en geen reclame in de app.</div>
+geen analytics en geen reclame in de app. De app is open source, dus dit is na te kijken.</div>
 
 <h2>Wie zijn wij</h2>
 <p>{BRAND} is gemaakt door {PUBLISHER}, gevestigd in Nederland. Vragen over privacy kun je mailen naar
@@ -355,14 +432,14 @@ HOME_EN = f"""
   <div>
     <h1>One tap on your wrist. You both know how it's going.</h1>
     <p class="lead">{BRAND} tracks feeds, sleep and diapers for two parents. On your watch, phone and tablet,
-    with a baby monitor and camera view. Everything stays with you: no account, no server, no ads.</p>
+    with a baby monitor and camera view. Free and open source. Everything stays with you: no account, no server, no ads.</p>
     <div class="badges">
       <a class="btn" href="#features">See the features</a>
       <a class="btn ghost" href="privacy.html">Privacy</a>
     </div>
     <p class="soon">Coming soon to Google Play for Android and Wear OS. iPhone to follow.</p>
   </div>
-  {devices("Sat 5 Dec")}
+  {devices("Sat 5 Dec", "../")}
 </div></section>
 
 <section id="features" class="alt"><div class="wrap">
@@ -426,6 +503,7 @@ HOME_EN = f"""
         <li><b>At home and away:</b> on the same Wi-Fi they find each other locally. Away from home a relay helps set up the connection, but it can't read anything.</li>
         <li><b>Works offline:</b> tapping always works instantly. As soon as there's a connection, everything catches up.</li>
         <li><b>No account:</b> no email address, no password, no tracking, no ads.</li>
+        <li><b>Open source:</b> anyone can check what the app does.{SRC_EN}</li>
       </ul>
       <p><a href="privacy.html">Read the privacy policy</a></p>
     </div>
@@ -439,7 +517,7 @@ HOME_EN = f"""
 
 <section class="alt"><div class="wrap narrow faq">
   <h2>Frequently asked questions</h2>
-  <details><summary>How much does {BRAND} cost?</summary><p>We'll announce pricing at launch.</p></details>
+  <details><summary>How much does {BRAND} cost?</summary><p>Nothing. {BRAND} is free and open source, with no ads, subscription or in-app purchases.{SRC_EN}</p></details>
   <details><summary>Which devices are supported?</summary><p>Android phones and tablets, and watches with Wear OS 5 or newer, such as the Galaxy Watch. An iPhone version is in the works.</p></details>
   <details><summary>Do I need a camera or Home Assistant?</summary><p>No. The log and the watch buttons work without them. Camera, baby monitor and cry alerts are extras.</p></details>
   <details><summary>Is this medical advice?</summary><p>No. The rings are a helping hand based on your own rhythm and general guidelines. If in doubt, contact your health visitor or doctor.</p></details>
@@ -454,7 +532,7 @@ PRIVACY_EN = f"""
 
 <div class="note"><b>In short:</b> {BRAND} has no account and no server of its own. What you log stays on your own
 devices and travels encrypted directly from device to device. We can't see it. The app has no tracking, no analytics
-and no ads.</div>
+and no ads. The app is open source, so you can verify this.</div>
 
 <h2>Who we are</h2>
 <p>{BRAND} is made by {PUBLISHER}, based in the Netherlands. Privacy questions can be sent to
@@ -561,6 +639,8 @@ def main():
         ("en", "en/support.html", f"Support and contact | {BRAND}", f"Help with {BRAND} and contact with {PUBLISHER}.", SUPPORT_EN, "support.html"),
     ]
     for lang, path, title, desc, body, cur in pages:
+        if cur == "home":
+            body = arrange(body, lang)
         html = page(lang, path, title, desc, body, cur)
         if lang == "nl":
             assert "—" not in html, f"em-dash in {path}"
