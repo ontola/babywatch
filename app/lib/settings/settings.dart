@@ -1,10 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../camera/cameras.dart';
 import '../camera/crop.dart';
+import 'wear_sync.dart';
 
 /// Instellingen per toestel. Geheimen (Atomic-agent, Home Assistant-token)
 /// staan in de veilige opslag; de rest in gewone voorkeuren.
@@ -128,5 +131,29 @@ class Settings {
     }
     await _secure.write(key: 'agentSecret', value: agentSecret);
     await _secure.write(key: 'haToken', value: haToken);
+  }
+
+  /// Alles wissen: de lokale store met het hele babylog, de agent-sleutel,
+  /// de Home Assistant-koppeling en alle voorkeuren. Op Android doet het
+  /// systeem dat in één keer en stopt de app; elders wissen we zelf en sluit
+  /// de app af. Andere apparaten van het gezin houden hun eigen kopie.
+  static Future<void> wipeEverything() async {
+    if (await WearSync.wipeEverything()) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+    try {
+      await _secure.deleteAll();
+    } catch (_) {}
+    for (final dir in [
+      await getApplicationSupportDirectory(),
+      await getApplicationDocumentsDirectory(),
+    ]) {
+      try {
+        for (final e in dir.listSync()) {
+          e.deleteSync(recursive: true);
+        }
+      } catch (_) {}
+    }
+    exit(0);
   }
 }

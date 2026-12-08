@@ -10,8 +10,11 @@ import '../ui/theme.dart';
 import '../src/rust/api/babywatch.dart' show isInviteLink;
 import 'atomic_screen.dart';
 import 'join_screen.dart';
+import 'settings.dart';
 
 /// Gezin koppelen (peer-to-peer, zonder server) en Home Assistant instellen.
+const _danger = Color(0xFFE5534B);
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.state});
 
@@ -178,6 +181,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
         .push(MaterialPageRoute(builder: (_) => JoinScreen(state: widget.state, link: link)));
   }
 
+  Future<void> _confirmWipe() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Alles wissen?'),
+        content: const Text(
+            'Het babylog, je sleutel, de camerakoppeling en alle instellingen '
+            'verdwijnen van deze telefoon en de app sluit. Andere apparaten van '
+            'het gezin houden hun eigen kopie. Je horloge wis je door de '
+            'Babywatch-app daar te verwijderen.\n\nDit kan niet ongedaan worden gemaakt.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false), child: const Text('Annuleren')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _danger),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Alles wissen'),
+          ),
+        ],
+      ),
+    );
+    if (sure == true) await Settings.wipeEverything();
+  }
+
   List<Widget> _family(BuildContext context) {
     final title = Text('Gezin', style: Theme.of(context).textTheme.titleMedium);
     if (s.hasAtomic) {
@@ -299,6 +326,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: 24),
         FilledButton(onPressed: _save, child: const Text('Opslaan')),
+        const SizedBox(height: 32),
+        Text('Privacy', style: Theme.of(context).textTheme.titleMedium),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.delete_forever_outlined, color: _danger),
+          title: const Text('Alles wissen op deze telefoon'),
+          subtitle: const Text('Babylog, sleutels, camera en instellingen'),
+          onTap: _confirmWipe,
+        ),
       ]),
     );
   }

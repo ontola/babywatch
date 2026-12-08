@@ -122,6 +122,18 @@ object Channels {
                     result.success(true)
                     main.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
                 }
+                "wipeEverything" -> {
+                    // Alles van dit toestel weg: store, sleutels, voorkeuren.
+                    // Android wist de app-data en stopt het proces zelf.
+                    android.util.Log.w("Babywatch", "alles wissen op verzoek van de gebruiker")
+                    runCatching { ctx.stopService(android.content.Intent(ctx, SyncService::class.java)) }
+                    runCatching { ctx.stopService(android.content.Intent(ctx, MonitorService::class.java)) }
+                    result.success(true)
+                    main.postDelayed({
+                        val am = ctx.getSystemService(android.app.ActivityManager::class.java)
+                        am.clearApplicationUserData()
+                    }, 300)
+                }
                 else -> result.notImplemented()
             }
         }
