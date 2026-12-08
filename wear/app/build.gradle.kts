@@ -42,6 +42,11 @@ val generateBindings by tasks.registering(Exec::class) {
     )
 }
 
+apply(from = rootProject.file("release.gradle.kts"))
+val bwVersionName: String by extra
+val bwBuildNumber: Int by extra
+val bwKeyProps: java.util.Properties by extra
+
 android {
     namespace = "nl.ontola.babywatch.wear"
     compileSdk = 36
@@ -51,13 +56,26 @@ android {
         applicationId = "nl.ontola.babywatch"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2000000 + bwBuildNumber
+        versionName = bwVersionName
+    }
+
+    signingConfigs {
+        if (bwKeyProps.isNotEmpty()) {
+            create("upload") {
+                storeFile = file(bwKeyProps.getProperty("storeFile"))
+                storePassword = bwKeyProps.getProperty("storePassword")
+                keyAlias = bwKeyProps.getProperty("keyAlias")
+                keyPassword = bwKeyProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("upload")
+                ?: signingConfigs.getByName("debug")
         }
         debug {
             // Ontwikkelen tegen de Galaxy Watch (32-bit): de helft kleiner,

@@ -5,3 +5,8 @@ local.properties
 .idea/
 *.iml
 .DS_Store
+
+# Uploadsleutel voor Google Play (zie docs/release.md)
+key.properties
+*.jks
+*.keystore

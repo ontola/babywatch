@@ -86,6 +86,17 @@ class WearSync {
     } catch (_) {}
   }
 
+  /// Wist alle app-data op dit toestel en stopt de app (alleen Android; elders
+  /// false, dan wist [Settings.wipeEverything] zelf).
+  static Future<bool> wipeEverything() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>('wipeEverything') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> keepSyncing() async {
     if (!Platform.isAndroid) return;
     try {
