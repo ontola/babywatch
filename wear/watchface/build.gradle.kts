@@ -34,7 +34,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Een watchface (minSdk 33+) mag geen dex hebben; R8 haalt de
+            // gegenereerde R-klassen weg, anders weigert bundleRelease.
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("upload")
                 ?: signingConfigs.getByName("debug")
         }
