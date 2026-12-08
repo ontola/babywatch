@@ -5,6 +5,16 @@ en drie slimme knoppen: fles, maan of zon, en luier. Elke knop toont hoe lang
 het geleden is en logt met één tik. Alles staat in Atomic Data, lokaal op elk
 apparaat, en synct peer-to-peer. Er is geen server nodig.
 
+Website: [babywatch.ontola.io](https://babywatch.ontola.io)
+
+<p align="center">
+  <img src="website/assets/screens/watch.png" alt="Wijzerplaat met het camerabeeld van het bedje en drie knoppen" width="240">
+  &nbsp;
+  <img src="website/assets/screens/phone-home.jpg" alt="Telefoon: knoppen en tijdlijn" width="200">
+  &nbsp;
+  <img src="website/assets/screens/analyse.jpg" alt="Analyse van slaap, eten en luiers" width="200">
+</p>
+
 - **Horloge:** watchface C2 (Watch Face Format): het camerabeeld van het
   bedje als achtergrond, de tijd, en drie ronde slimme knoppen. De ring rond
   elke knop loopt vol met de behoefte; vanaf 90% kleurt de hele knop. De
