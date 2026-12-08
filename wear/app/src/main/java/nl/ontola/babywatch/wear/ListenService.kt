@@ -157,6 +157,7 @@ class ListenService : Service() {
         Listening.sound = null
         Listening.error = null
         alarmDismissed = false
+        Core.listening = true
         foreground()
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "babywatch:listen")
@@ -183,12 +184,14 @@ class ListenService : Service() {
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         Listening.source = null
+        Core.listening = false
         Listening.changed()
     }
 
     override fun onDestroy() {
         end()
         scope.cancel()
+        SyncReceiver.send(this, "luisteren gestopt", sync = false)
         super.onDestroy()
     }
 

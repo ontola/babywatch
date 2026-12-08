@@ -69,6 +69,7 @@ class LiveActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        Core.visible.incrementAndGet()
         val store = ConfigStore.of(this)
         val live = store.liveUrl
         when {
@@ -80,6 +81,8 @@ class LiveActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        Core.visible.decrementAndGet()
+        SyncReceiver.send(this, "live dicht", sync = false)
         socket?.cancel()
         socket = null
         player?.release()

@@ -13,7 +13,9 @@ import java.util.concurrent.TimeUnit
  * Ontvangt de koppeling van de telefoon-app (pad `/babywatch/config`):
  * Atomic-configuratie, de agent-secret van deze ouder en de geboortedatum.
  * Bij beweging of huilen stuurt de telefoon ook verse camerabeelden
- * (`/babywatch/frame`) en een tril-signaal (`/babywatch/cry`).
+ * (`/babywatch/frame`) en een tril-signaal (`/babywatch/cry`). Heeft de
+ * telefoon nieuwe data, dan een seintje (`/babywatch/sync`): pas dan synct het
+ * horloge, zodat Iroh niet de hele tijd aan hoeft.
  */
 class ConfigListenerService : WearableListenerService() {
     override fun onDataChanged(events: DataEventBuffer) {
@@ -41,6 +43,7 @@ class ConfigListenerService : WearableListenerService() {
             Core.reset()
             SmartButtonComplication.requestUpdateAll(this)
             CameraComplicationService.requestUpdate(this)
+            SyncReceiver.send(this, "nieuwe koppeling")
         }
     }
 
@@ -56,6 +59,13 @@ class ConfigListenerService : WearableListenerService() {
     }
 
     override fun onMessageReceived(event: MessageEvent) {
+        if (event.path == SYNC_PATH) {
+            // De telefoon heeft iets nieuws. Net gesynct of nog bezig (dan
+            // loopt de live sync): niets doen, dit is dan onze eigen tik.
+            val since = System.currentTimeMillis() - Core.lastSessionEnd(this)
+            if (Core.busy.get() == 0 && since > 20_000) SyncReceiver.send(this, "seintje telefoon")
+            return
+        }
         if (event.path != CRY_PATH) return
         Buzz.cry(this)
         CameraComplicationService.requestUpdate(this)
@@ -65,5 +75,6 @@ class ConfigListenerService : WearableListenerService() {
         const val PATH = "/babywatch/config"
         const val FRAME_PATH = "/babywatch/frame"
         const val CRY_PATH = "/babywatch/cry"
+        const val SYNC_PATH = "/babywatch/sync"
     }
 }

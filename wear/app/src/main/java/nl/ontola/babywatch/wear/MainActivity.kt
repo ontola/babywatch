@@ -89,6 +89,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Open app: Iroh aan en live houden tot de app weer dicht gaat.
+        Core.visible.incrementAndGet()
+        SyncReceiver.ifStale(this, "app open", 30_000L)
         ticker = scope.launch {
             while (isActive) {
                 refresh()
@@ -99,6 +102,8 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         ticker?.cancel()
+        Core.visible.decrementAndGet()
+        SyncReceiver.send(this, "app dicht", sync = false)
         super.onPause()
     }
 

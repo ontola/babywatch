@@ -21,6 +21,19 @@ class WearSync {
     }
   }
 
+  /// Seintje naar het horloge: er is nieuwe data, kom even syncen. Het
+  /// horloge houdt zijn eigen verbinding niet open om batterij te sparen.
+  static Future<void> nudge() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<bool>('nudgeWatch');
+    } on PlatformException {
+      // Geen horloge: niets te doen.
+    } on MissingPluginException {
+      // Geen platformkanaal (tests).
+    }
+  }
+
   /// Alles wat het horloge krijgt. De telefoon onthoudt een vingerafdruk
   /// hiervan en stuurt opnieuw zodra iets verandert (camera, HA, peers).
   static Future<Map<String, Object?>> args(Settings s, String watchConfig, CameraSource? cam) async => {
