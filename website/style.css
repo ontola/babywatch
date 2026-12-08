@@ -243,3 +243,7 @@ section.photos { padding: 0 0 70px; }
 .knop .ring.big svg { width: 28px; height: 28px; }
 .phone.phone-shot { padding: 0; height: auto; overflow: hidden; }
 .phone.phone-shot img { display: block; width: 100%; }
+
+/* Afwisselende achtergrond per sectie */
+main > section:nth-of-type(even) { background: var(--bg-2); }
+main > section:nth-of-type(even) .card { background: var(--bg); }
