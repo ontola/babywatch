@@ -232,3 +232,12 @@ section.photos { padding: 0 0 70px; }
 .photo { margin: 0; }
 .photo img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--radius); display: block; }
 .photo figcaption { text-align: left; margin-inline: 0; max-width: none; }
+.knoppen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.knop { text-align: center; padding: 10px 16px; }
+.knop .ring { margin: 0 auto 6px; }
+.knop h3 { margin: 12px 0 6px; font-size: 20px; }
+.knop p { margin: 0 auto; color: var(--muted); max-width: 22em; }
+@media (max-width: 600px) { .knoppen { grid-template-columns: 1fr; } }
+.knop .ring.big { width: 112px; height: 112px; }
+.knop .ring.big > span { width: 98px; height: 98px; font-size: 17px; }
+.knop .ring.big svg { width: 28px; height: 28px; }

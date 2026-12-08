@@ -77,17 +77,10 @@
   <h2>Drie knoppen die meedenken</h2>
   <p class="section-lead">Elke knop laat zien hoe lang het geleden is en logt met één tik. De ring eromheen loopt vol
   naarmate het weer tijd wordt, op basis van jullie eigen ritme.</p>
-  <div class="split">
-    <div class="trio">
-      <div class="ring food big" style="--p:72"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2h6M10 2v3l-2 3v12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V8l-2-3V2M8 12h8M8 16h8"/></svg>2u 10m</span></div>
-      <div class="ring sleep big" style="--p:55"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>1u 20m</span></div>
-      <div class="ring diaper big" style="--p:92"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v3a9 9 0 0 1-18 0z"/><path d="M8 7v3a4 4 0 0 0 8 0V7"/></svg>4u 30m</span></div>
-    </div>
-    <div class="legend">
-      <div><div class="ring food" style="--p:72"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2h6M10 2v3l-2 3v12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V8l-2-3V2M8 12h8M8 16h8"/></svg></span></div><span><b>Eten.</b> Tijd sinds de laatste voeding. Tik: heeft nu gegeten.</span></div>
-      <div><div class="ring sleep" style="--p:55"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></span></div><span><b>Slapen.</b> Maan als de baby slaapt, zon als die wakker is. Tik wisselt.</span></div>
-      <div><div class="ring diaper" style="--p:92"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v3a9 9 0 0 1-18 0z"/><path d="M8 7v3a4 4 0 0 0 8 0V7"/></svg></span></div><span><b>Luier.</b> Tijd sinds de laatste verschoning. Tik: nu verschoond.</span></div>
-    </div>
+  <div class="knoppen">
+    <div class="knop"><div class="ring food big" style="--p:72"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2h6M10 2v3l-2 3v12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V8l-2-3V2M8 12h8M8 16h8"/></svg>2u 10m</span></div><h3>Eten</h3><p>Tijd sinds de laatste voeding. Tik: heeft nu gegeten.</p></div>
+    <div class="knop"><div class="ring sleep big" style="--p:55"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>1u 20m</span></div><h3>Slapen</h3><p>Maan als de baby slaapt, zon als die wakker is. Tik wisselt.</p></div>
+    <div class="knop"><div class="ring diaper big" style="--p:92"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v3a9 9 0 0 1-18 0z"/><path d="M8 7v3a4 4 0 0 0 8 0V7"/></svg>4u 30m</span></div><h3>Luier</h3><p>Tijd sinds de laatste verschoning. Tik: nu verschoond.</p></div>
   </div>
 </div></section>
 
@@ -112,7 +105,7 @@
       <h2>Synchroniseert zonder server</h2>
       <p class="section-lead" style="margin-bottom:20px">Je gegevens staan op jullie eigen apparaten en nergens anders.</p>
       <ul>
-        <li><b>Rechtstreeks:</b> telefoons, tablets en horloges praten direct met elkaar, versleuteld, met <a href="https://atomicdata.dev">Atomic Data</a> en <a href="https://iroh.computer">Iroh</a>.</li>
+        <li><b>Rechtstreeks:</b> telefoons, tablets en horloges praten direct met elkaar, versleuteld, met Atomic Sync.</li>
         <li><b>Thuis en onderweg:</b> op hetzelfde wifi vinden ze elkaar lokaal. Onderweg helpt een relay om de verbinding op te zetten, maar die kan niets lezen.</li>
         <li><b>Werkt offline:</b> tikken werkt altijd meteen. Zodra er verbinding is, loopt alles weer gelijk.</li>
         <li><b>Geen account:</b> geen e-mailadres, geen wachtwoord, geen tracking, geen advertenties.</li>

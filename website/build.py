@@ -243,17 +243,10 @@ HOME_NL = f"""
   <h2>Drie knoppen die meedenken</h2>
   <p class="section-lead">Elke knop laat zien hoe lang het geleden is en logt met één tik. De ring eromheen loopt vol
   naarmate het weer tijd wordt, op basis van jullie eigen ritme.</p>
-  <div class="split">
-    <div class="trio">
-      {ring("food", "bottle", "2u 10m", 72, True)}
-      {ring("sleep", "sun", "1u 20m", 55, True)}
-      {ring("diaper", "diaper", "4u 30m", 92, True)}
-    </div>
-    <div class="legend">
-      <div>{ring("food", "bottle", "", 72)}<span><b>Eten.</b> Tijd sinds de laatste voeding. Tik: heeft nu gegeten.</span></div>
-      <div>{ring("sleep", "moon", "", 55)}<span><b>Slapen.</b> Maan als de baby slaapt, zon als die wakker is. Tik wisselt.</span></div>
-      <div>{ring("diaper", "diaper", "", 92)}<span><b>Luier.</b> Tijd sinds de laatste verschoning. Tik: nu verschoond.</span></div>
-    </div>
+  <div class="knoppen">
+    <div class="knop">{ring("food", "bottle", "2u 10m", 72, True)}<h3>Eten</h3><p>Tijd sinds de laatste voeding. Tik: heeft nu gegeten.</p></div>
+    <div class="knop">{ring("sleep", "sun", "1u 20m", 55, True)}<h3>Slapen</h3><p>Maan als de baby slaapt, zon als die wakker is. Tik wisselt.</p></div>
+    <div class="knop">{ring("diaper", "diaper", "4u 30m", 92, True)}<h3>Luier</h3><p>Tijd sinds de laatste verschoning. Tik: nu verschoond.</p></div>
   </div>
 </div></section>
 
@@ -296,7 +289,7 @@ HOME_NL = f"""
       <h2>Synchroniseert zonder server</h2>
       <p class="section-lead" style="margin-bottom:20px">Je gegevens staan op jullie eigen apparaten en nergens anders.</p>
       <ul>
-        <li><b>Rechtstreeks:</b> telefoons, tablets en horloges praten direct met elkaar, versleuteld, met <a href="https://atomicdata.dev">Atomic Data</a> en <a href="https://iroh.computer">Iroh</a>.</li>
+        <li><b>Rechtstreeks:</b> telefoons, tablets en horloges praten direct met elkaar, versleuteld, met Atomic Sync.</li>
         <li><b>Thuis en onderweg:</b> op hetzelfde wifi vinden ze elkaar lokaal. Onderweg helpt een relay om de verbinding op te zetten, maar die kan niets lezen.</li>
         <li><b>Werkt offline:</b> tikken werkt altijd meteen. Zodra er verbinding is, loopt alles weer gelijk.</li>
         <li><b>Geen account:</b> geen e-mailadres, geen wachtwoord, geen tracking, geen advertenties.</li>
@@ -347,7 +340,7 @@ geen analytics en geen reclame in de app. De app is open source, dus dit is na t
 <p>Wij ontvangen geen van deze gegevens. We verzamelen geen gebruiksstatistieken, crashrapporten, advertentie-ID's of locatie.</p>
 
 <h2>Synchronisatie tussen apparaten</h2>
-<p>Jullie apparaten synchroniseren rechtstreeks met elkaar via <a href="https://iroh.computer">Iroh</a>. Elke verbinding
+<p>Jullie apparaten synchroniseren rechtstreeks met elkaar via Atomic Sync. Elke verbinding
 is end-to-end versleuteld en elke wijziging is ondertekend door de ouder die hem maakte.</p>
 <ul>
 <li>Op hetzelfde netwerk vinden apparaten elkaar lokaal (mDNS).</li>
@@ -446,17 +439,10 @@ HOME_EN = f"""
   <h2>Three buttons that think along</h2>
   <p class="section-lead">Each button shows how long it has been and logs with a single tap. The ring around it fills up
   as the next one approaches, based on your own baby's rhythm.</p>
-  <div class="split">
-    <div class="trio">
-      {ring("food", "bottle", "2h 10m", 72, True)}
-      {ring("sleep", "sun", "1h 20m", 55, True)}
-      {ring("diaper", "diaper", "4h 30m", 92, True)}
-    </div>
-    <div class="legend">
-      <div>{ring("food", "bottle", "", 72)}<span><b>Feeding.</b> Time since the last feed. Tap: just fed.</span></div>
-      <div>{ring("sleep", "moon", "", 55)}<span><b>Sleep.</b> A moon while asleep, a sun while awake. Tap to switch.</span></div>
-      <div>{ring("diaper", "diaper", "", 92)}<span><b>Diaper.</b> Time since the last change. Tap: just changed.</span></div>
-    </div>
+  <div class="knoppen">
+    <div class="knop">{ring("food", "bottle", "2h 10m", 72, True)}<h3>Feeding</h3><p>Time since the last feed. Tap: just fed.</p></div>
+    <div class="knop">{ring("sleep", "sun", "1h 20m", 55, True)}<h3>Sleep</h3><p>A moon while asleep, a sun while awake. Tap to switch.</p></div>
+    <div class="knop">{ring("diaper", "diaper", "4h 30m", 92, True)}<h3>Diaper</h3><p>Time since the last change. Tap: just changed.</p></div>
   </div>
 </div></section>
 
@@ -499,7 +485,7 @@ HOME_EN = f"""
       <h2>Syncs without a server</h2>
       <p class="section-lead" style="margin-bottom:20px">Your data lives on your own devices and nowhere else.</p>
       <ul>
-        <li><b>Direct:</b> phones, tablets and watches talk to each other directly, encrypted, using <a href="https://atomicdata.dev">Atomic Data</a> and <a href="https://iroh.computer">Iroh</a>.</li>
+        <li><b>Direct:</b> phones, tablets and watches talk to each other directly, encrypted, using Atomic Sync.</li>
         <li><b>At home and away:</b> on the same Wi-Fi they find each other locally. Away from home a relay helps set up the connection, but it can't read anything.</li>
         <li><b>Works offline:</b> tapping always works instantly. As soon as there's a connection, everything catches up.</li>
         <li><b>No account:</b> no email address, no password, no tracking, no ads.</li>
@@ -550,7 +536,7 @@ and no ads. The app is open source, so you can verify this.</div>
 <p>We receive none of this data. We don't collect usage statistics, crash reports, advertising IDs or location.</p>
 
 <h2>Syncing between devices</h2>
-<p>Your devices sync directly with each other using <a href="https://iroh.computer">Iroh</a>. Every connection is
+<p>Your devices sync directly with each other using Atomic Sync. Every connection is
 end-to-end encrypted and every change is signed by the parent who made it.</p>
 <ul>
 <li>On the same network, devices find each other locally (mDNS).</li>
