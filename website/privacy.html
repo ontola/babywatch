@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacybeleid | Babywatch</title>
+<meta name="description" content="Hoe Babywatch met je gegevens omgaat: alles blijft op je eigen apparaten.">
+<meta property="og:title" content="Privacybeleid | Babywatch">
+<meta property="og:description" content="Hoe Babywatch met je gegevens omgaat: alles blijft op je eigen apparaten.">
+<meta name="theme-color" content="#16191e">
+
+<link rel="icon" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="index.html"><img src="assets/icon.png" alt="">Babywatch</a>
+  <nav><a href="index.html#functies" class="hide-sm">Functies</a><a href="index.html#privacy" class="hide-sm">Privacy</a><a href="support.html">Support</a><a class="lang" href="en/privacy.html" hreflang="en">English</a></nav>
+</div></header>
+<main>
+
+<article class="prose"><div class="wrap narrow">
+<h1>Privacybeleid</h1>
+<p class="meta">Babywatch, van Ontola B.V.. Laatst bijgewerkt: 8 december 2026.</p>
+
+<div class="note"><b>Kort gezegd:</b> Babywatch heeft geen account en geen eigen server. Wat je logt, staat op jullie eigen
+apparaten en gaat versleuteld rechtstreeks van apparaat naar apparaat. Wij kunnen het niet zien. Er zit geen tracking,
+geen analytics en geen reclame in de app.</div>
+
+<h2>Wie zijn wij</h2>
+<p>Babywatch is gemaakt door Ontola B.V., gevestigd in Nederland. Vragen over privacy kun je mailen naar
+<a href="mailto:support@ontola.io">support@ontola.io</a>.</p>
+
+<h2>Welke gegevens de app gebruikt</h2>
+<table>
+<tr><th>Gegevens</th><th>Waarvoor</th><th>Waar het staat</th></tr>
+<tr><td>Wat je logt: voedingen, slaap, luiers en tijden</td><td>Het logboek, de knoppen en de ringen</td><td>Op jullie gekoppelde apparaten</td></tr>
+<tr><td>Je voornaam, naam en geboortedatum van de baby</td><td>Weergave in de app en richtwaarden per leeftijd</td><td>Op jullie gekoppelde apparaten</td></tr>
+<tr><td>Welk apparaat en welke ouder iets logde</td><td>Laten zien wie wat deed</td><td>Op jullie gekoppelde apparaten</td></tr>
+<tr><td>Een sleutelpaar per ouder en per apparaat</td><td>Ondertekenen en versleutelen van de synchronisatie</td><td>In de beveiligde opslag van het apparaat</td></tr>
+<tr><td>Toegang tot je camera of Home Assistant</td><td>Camerabeeld en huilmeldingen tonen</td><td>Alleen op het apparaat dat koppelde, en op je horloge</td></tr>
+</table>
+<p>Wij ontvangen geen van deze gegevens. We verzamelen geen gebruiksstatistieken, crashrapporten, advertentie-ID's of locatie.</p>
+
+<h2>Synchronisatie tussen apparaten</h2>
+<p>Jullie apparaten synchroniseren rechtstreeks met elkaar via <a href="https://iroh.computer">Iroh</a>. Elke verbinding
+is end-to-end versleuteld en elke wijziging is ondertekend door de ouder die hem maakte.</p>
+<ul>
+<li>Op hetzelfde netwerk vinden apparaten elkaar lokaal (mDNS).</li>
+<li>Om elkaar ook buitenshuis te vinden, publiceert elk apparaat zijn publieke sleutel en netwerkadres bij een
+discovery-dienst. Daar staat geen informatie over je baby in.</li>
+<li>Lukt een directe verbinding niet, dan gaat het versleutelde verkeer via een relayserver. Die ziet je IP-adres en
+de publieke sleutel van je apparaat, maar kan de inhoud niet lezen en bewaart niets.</li>
+<li>Je kunt zelf een eigen Atomic Server als extra apparaat toevoegen. Dan staan je gegevens ook op die server, onder jouw beheer.</li>
+</ul>
+<p>Tussen telefoon en horloge gebruikt de app ook de Wear OS-verbinding van Google om het horloge te koppelen.</p>
+
+<h2>Camera, babyfoon en microfoon</h2>
+<ul>
+<li>Het camerabeeld komt rechtstreeks van je camera of Home Assistant op je eigen netwerk. Het gaat niet via ons.</li>
+<li>De microfoon wordt alleen gebruikt als je een toestel als babyfoon aanzet. Het geluid gaat live en versleuteld naar
+de apparaten van jullie gezin en wordt niet opgenomen of bewaard.</li>
+<li>Huilmeldingen komen van je camera, Home Assistant of de babyfoon. Wat er in het logboek komt, is alleen dat en
+wanneer er gehuild werd.</li>
+</ul>
+
+<h2>Rechten die de app vraagt</h2>
+<table>
+<tr><th>Recht</th><th>Waarom</th></tr>
+<tr><td>Internet en netwerkstatus</td><td>Synchroniseren en camerabeeld ophalen</td></tr>
+<tr><td>Lokaal netwerk (multicast)</td><td>Je andere apparaten, camera en Home Assistant thuis vinden</td></tr>
+<tr><td>Microfoon</td><td>Alleen voor de babyfoon, als je die zelf aanzet</td></tr>
+<tr><td>Meldingen, trillen en meldingen op volledig scherm</td><td>Huilmeldingen en alarmen die je niet mist</td></tr>
+<tr><td>Voorgrondservice, actief houden en opstarten na herstart</td><td>De babyfoon en synchronisatie laten doorlopen als het scherm uit is</td></tr>
+</table>
+
+<h2>Bewaren en verwijderen</h2>
+<p>Je gegevens blijven op je apparaat tot je ze verwijdert. Met <i>Alles wissen</i> in de instellingen, of door de app te
+verwijderen, wis je alles op dat apparaat. Gegevens op de andere gekoppelde apparaten blijven daar staan tot je ze daar ook wist.</p>
+
+<h2>Kinderen</h2>
+<p>Babywatch is bedoeld voor ouders en verzorgers. De app bevat gegevens over een baby, maar die blijven bij jullie en worden niet met ons of anderen gedeeld.</p>
+
+<h2>Je rechten</h2>
+<p>Onder de AVG heb je recht op inzage, correctie en verwijdering van je persoonsgegevens. Omdat wij je gegevens niet hebben,
+regel je dit in de app zelf. Heb je een vraag of klacht, mail ons. Je kunt ook een klacht indienen bij de
+<a href="https://autoriteitpersoonsgegevens.nl">Autoriteit Persoonsgegevens</a>.</p>
+
+<h2>Wijzigingen</h2>
+<p>Verandert dit beleid, dan passen we de datum bovenaan aan. Bij grote wijzigingen laten we het in de app weten.</p>
+</div></article>
+
+</main>
+<footer class="site"><div class="wrap">
+  <span>&copy; 2026 Ontola B.V.. Gemaakt door <a href="https://ontola.io">Ontola B.V.</a> in Nederland.</span>
+  <nav><a href="privacy.html">Privacybeleid</a><a href="support.html">Support en contact</a></nav>
+</div></footer>
+</body>
+</html>
