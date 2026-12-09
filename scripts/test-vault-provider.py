@@ -97,7 +97,8 @@ def main(run):
     (run / "extensions").write_text("subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n")
     openssl("x509", "-req", "-days", "1", "-in", "server.csr", "-CA", "ca.pem",
             "-CAkey", "ca.key", "-CAcreateserial", "-extfile", "extensions", "-out", "server.pem")
-    with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+    port = int(os.environ.get("BABYWATCH_FIXTURE_PORT", "0"))
+    with ThreadingHTTPServer(("127.0.0.1", port), Provider) as server:
         server.run_dir, server.identities = run, {}
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(run / "server.pem", run / "server.key")
@@ -107,8 +108,7 @@ def main(run):
         try:
             subprocess.run(["cargo", "test", "--locked", "--features", "shared-vault-log",
                             "--test", "shared_vault", "--", "--nocapture"], cwd=ROOT / "core",
-                           env={**os.environ, "BABYWATCH_PROVIDER_FIXTURE": str(run),
-                                "SSL_CERT_FILE": str(run / "ca.pem")}, check=True)
+                           env={**os.environ, "BABYWATCH_PROVIDER_FIXTURE": str(run)}, check=True)
         finally:
             server.shutdown()
 

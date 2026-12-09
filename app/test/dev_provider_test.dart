@@ -7,6 +7,7 @@ import 'package:babywatch/settings/secure_session_store.dart';
 import 'package:babywatch/settings/settings.dart';
 import 'package:babywatch/settings/welcome_screen.dart';
 import 'package:babywatch/state.dart';
+import 'package:flutter/foundation.dart' as foundation;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as sdk;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -73,5 +74,5 @@ void main() {
     final store = SecureSessionStore();
     await store.save(jsonEncode({'origin': 'https://other.invalid', 'token': 'synthetic'}));
     await expectLater(FamilyVaultLog.connection('0' * 64), throwsStateError);
-  });
+  }, variant: TargetPlatformVariant.only(foundation.TargetPlatform.android));
 }

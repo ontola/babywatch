@@ -206,14 +206,24 @@ async fn distinct_account_receives_after_writer_process_exits() {
         let origin = std::fs::read_to_string(run.join("origin")).unwrap();
         let phone = Command::new("flutter")
             .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../app"))
-            .args(["test", "--no-pub", "--dart-define=BABYWATCH_SHARED_VAULT=true"])
-            .arg(format!("--dart-define=BABYWATCH_DEV_ACCOUNT_PROVIDER={origin}"))
+            .args([
+                "test",
+                "--no-pub",
+                "--dart-define=BABYWATCH_SHARED_VAULT=true",
+            ])
+            .arg(format!(
+                "--dart-define=BABYWATCH_DEV_ACCOUNT_PROVIDER={origin}"
+            ))
             .arg("test/dev_provider_test.dart")
             .status()
             .unwrap();
         assert!(phone.success(), "phone login and session reopen");
     }
+    // Only the synthetic relay clients need the temporary fixture authority.
+    let fixture_ca = std::env::var_os("BABYWATCH_PROVIDER_FIXTURE")
+        .map(|run| ("SSL_CERT_FILE", Path::new(&run).join("ca.pem")));
     let writer = Command::new(exe)
+        .envs(fixture_ca.clone())
         .args(["--ignored", "--exact", "writer_process", "--nocapture"])
         .env("BABYWATCH_TEST_WRITER", &dir)
         .env("BABYWATCH_TEST_RELAY", &fixture.base)
@@ -221,6 +231,7 @@ async fn distinct_account_receives_after_writer_process_exits() {
         .unwrap();
     assert!(writer.success());
     let readers = Command::new(std::env::current_exe().unwrap())
+        .envs(fixture_ca)
         .args(["--ignored", "--exact", "reader_process", "--nocapture"])
         .env("BABYWATCH_TEST_READER", &dir)
         .env("BABYWATCH_TEST_RELAY", &fixture.base)

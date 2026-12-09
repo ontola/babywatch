@@ -146,8 +146,7 @@ flutter build apk --debug --target-platform android-arm64 \
   --dart-define=BABYWATCH_SHARED_VAULT=true \
   --dart-define=BABYWATCH_DEV_ACCOUNT_PROVIDER="$TEST_PROVIDER"
 apk=build/app/outputs/flutter-apk/app-debug.apk
-apkanalyzer manifest application-id "$apk"   # nl.ontola.babywatch.vaultdev
-adb install -r "$apk"
+test "$(apkanalyzer manifest application-id "$apk")" = nl.ontola.babywatch.vaultdev && adb install -r "$apk"
 ```
 
 Open **Babywatch Vault Dev** en kies **Inloggen met Atomic**. Rond de koppeling af in de browser. Koppel de testtoestellen aan dezelfde testdrive via een geplakte uitnodiging. Zet Vault per toestel aan zoals hierboven. Sluit de dev-app, open hem opnieuw en kies **Nu synchroniseren**. Houd beide ontvangers offline terwijl de schrijver één slaapregel maakt en synchroniseert. Sluit daarna de schrijver, open de ontvangers één voor één en synchroniseer elk tweemaal. Op beide hoort precies één slaapregel te staan.

@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# Both the TLS test and the (undistributed) Android verification build use this origin.
+env:
+  BABYWATCH_FIXTURE_PORT: '18443'
+
 jobs:
   core:
     name: Rust-kern
@@ -125,7 +129,10 @@ jobs:
           grep -Fx "application-label:'Babywatch'" "$RUNNER_TEMP/phone.badging"
           flutter build apk --debug --target-platform android-arm64 \
             --dart-define=BABYWATCH_SHARED_VAULT=true \
-            --dart-define=BABYWATCH_DEV_ACCOUNT_PROVIDER=https://localhost:8443
+            "--dart-define=BABYWATCH_DEV_ACCOUNT_PROVIDER=https://localhost:$BABYWATCH_FIXTURE_PORT"
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/dev.badging"
           grep -F "package: name='nl.ontola.babywatch.vaultdev'" "$RUNNER_TEMP/dev.badging"
           grep -Fx "application-label:'Babywatch Vault Dev'" "$RUNNER_TEMP/dev.badging"
+          grep -F "launchable-activity: name='nl.ontola.babywatch.MainActivity'" "$RUNNER_TEMP/dev.badging"
+          unzip -p "$apk" assets/flutter_assets/kernel_blob.bin > "$RUNNER_TEMP/dev.kernel"
+          LC_ALL=C grep -aFq "https://localhost:$BABYWATCH_FIXTURE_PORT" "$RUNNER_TEMP/dev.kernel"

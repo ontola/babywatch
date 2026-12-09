@@ -66,7 +66,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           provider: provider,
           client: AtomicAccountClient(provider.toString(), client: widget.accountHttpClient),
           store: SecureSessionStore(),
-          deviceName: 'Babywatch',
+          deviceName: devAccountProvider.isEmpty ? 'Babywatch' : 'Babywatch Vault Dev',
           openUrl: (url) async {
             if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
               throw 'De browser ging niet open.';
@@ -197,6 +197,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               textAlign: TextAlign.center,
               style: const TextStyle(color: BabyColors.muted),
             ),
+            if (devAccountProvider.isNotEmpty)
+              Text('Babywatch Vault Dev · $devAccountProvider', textAlign: TextAlign.center),
             const SizedBox(height: 32),
             if (busy != null) ...[
               const LinearProgressIndicator(),
