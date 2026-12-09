@@ -116,3 +116,21 @@ dezelfde versies als in de lockfile van atomic-server (onder meer `loro`
 1.12.0); nieuwere `loro`-versies lopen tegen de recursielimiet aan. De
 lockfiles in `core/` en `app/rust/` zijn daarom op die van atomic-server
 gebaseerd. Bouw met `--locked`.
+
+### Optionele Atomic Vault voor het babylog
+
+Deze proef bezorgt nieuwe logboekregels aan een gekoppeld toestel nadat de schrijver offline is gegaan. Het gezin heeft al een gedeelde drive, gewone Atomic-lees- of schrijfrechten en een Vault-inschrijving van de eigenaar nodig. Deelnemers gebruiken hun eigen gekoppelde Atomic-account.
+
+Op de telefoon verschijnt **Atomic Sync → Atomic Vault** met `--dart-define=BABYWATCH_SHARED_VAULT=true`. Kopieer daar de openbare ontvangersleutel voor de eigenaar. Vul de Vault-code van het gezin (de drive-pseudoniem van de eigenaar) in en zet Vault op het toestel aan. **Nu synchroniseren** verwerkt één reeks updates. Zolang de app in beeld is probeert hij dat ook elke minuut.
+
+De eigenaar stelt de deelnemers eenmalig in met de CLI. Bouw deze met `cargo build --locked --features shared-vault-log` in `core/`. Zet `BABYWATCH_VAULT_URL` op de accountprovider met pad `/api/cloud-vault/<drive-pseudoniem>/shared/` en geef `BABYWATCH_VAULT_SESSION` de sessie van het eigen account. De ontwikkelserver moet de routes inschakelen met `ATOMIC_SHARED_VAULT_LOG=1`.
+
+```sh
+babywatch vault-recipient <toestelmap>
+babywatch vault-grant <eigenaarsmap> 0 leden.json
+babywatch vault-enable <toestelmap>
+babywatch vault-sync <toestelmap>
+babywatch vault-disable <toestelmap>
+```
+
+In `leden.json` wijst elke vooraf gecontroleerde agent-ID op `["reader", ontvangersleutel]` of `["writer", ontvangersleutel]`. Gebruik het volledige JSON-object van het betreffende account als ontvangersleutel en neem de eigenaar als schrijver op. Geef om leden te wijzigen de huidige epoch mee aan `vault-grant` met de volledige nieuwe lijst. Dat maakt een nieuwe sleutel voor toekomstige logregels. Haal openstaande wijzigingen op vóór rotatie. Regels van een eerdere epoch en regels van tijdens de uitgeschakelde periode blijven via de gewone gezinsynchronisatie beschikbaar aan apparaten met de bijbehorende rechten. Een eerdere ontvanger behoudt al ontvangen kopieën.

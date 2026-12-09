@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'atomic/family_store.dart';
+import 'atomic/vault_log.dart';
 import 'camera/cameras.dart';
 import 'camera/cry_watch.dart';
 import 'family/members.dart';
@@ -40,6 +41,31 @@ class BabyState extends ChangeNotifier {
   bool busy = false;
   Timer? _tick;
   Timer? _sync;
+
+  FamilyVaultLog? get vaultLog {
+    if (!FamilyVaultLog.available) return null;
+    final f = family;
+    final cfg = settings.atomicConfigJson;
+    if (f == null || cfg == null || f.agent == null) return null;
+    final data = jsonDecode(cfg) as Map<String, dynamic>;
+    final drive = data['drive'];
+    final baby = data['baby'];
+    if (drive is! String || baby is! String || baby.isEmpty) return null;
+    return FamilyVaultLog(f, drive, baby);
+  }
+
+  bool _vaultSyncing = false;
+  Future<void> _syncVault() async {
+    if (!FamilyVaultLog.available || _vaultSyncing || !inView) return;
+    _vaultSyncing = true;
+    try {
+      await vaultLog?.sync();
+    } catch (_) {
+      // A relay can be offline. The local outbox is retried on the next tick.
+    } finally {
+      _vaultSyncing = false;
+    }
+  }
 
   bool get connected => dashboard?.source == 'atomic';
 
@@ -247,6 +273,7 @@ class BabyState extends ChangeNotifier {
     unawaited(loadCameras(push: true).catchError((_) {}));
     _life ??= AppLifecycleListener(onStateChange: (_) => _onLifecycle());
     _startTimers();
+    unawaited(_syncVault());
     notifyListeners();
   }
 
@@ -280,6 +307,7 @@ class BabyState extends ChangeNotifier {
         checkCrying().catchError((_) {});
       });
       _sync = Timer.periodic(const Duration(minutes: 1), (_) {
+        unawaited(_syncVault());
         refresh();
         checkWatch().catchError((_) {});
       });
