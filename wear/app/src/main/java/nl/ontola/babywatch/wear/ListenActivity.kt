@@ -97,12 +97,15 @@ class ListenActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Core.visible.incrementAndGet()
         Listening.watch(onChange)
         render()
         loadSources()
     }
 
     override fun onPause() {
+        Core.visible.decrementAndGet()
+        SyncReceiver.send(this, "luisteren dicht", sync = false)
         Listening.unwatch(onChange)
         super.onPause()
     }

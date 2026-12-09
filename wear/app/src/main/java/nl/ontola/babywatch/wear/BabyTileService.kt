@@ -46,14 +46,14 @@ class BabyTileService : TileService() {
             // Tik op een rij: loggen, daarna de nieuwe stand tekenen.
             val clicked = requestParams.currentState.lastClickableId
             runCatching { WatchButton.valueOf(clicked) }.getOrNull()?.let { b ->
-                if (Core.press(ctx, b)) Core.push(ctx)
+                if (Core.press(ctx, b)) SyncReceiver.send(ctx, "tik op tegel")
                 SmartButtonComplication.requestUpdateAll(ctx)
-            }
+            } ?: SyncReceiver.ifStale(ctx, "tegel", 5 * 60_000L)
             val faces = Core.dashboard(ctx)?.faces.orEmpty()
             refreshCamera()
             TileBuilders.Tile.Builder()
                 .setResourcesVersion(version())
-                .setFreshnessIntervalMillis(60_000)
+                .setFreshnessIntervalMillis(5 * 60_000)
                 .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(faces)))
                 .build()
         }

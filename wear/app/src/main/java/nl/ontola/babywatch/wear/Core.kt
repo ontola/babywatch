@@ -118,7 +118,14 @@ class ConfigStore private constructor(context: Context) {
 /**
  * Eén gedeelde Atomic-node en babykern voor het hele horloge-proces. De node
  * (lokale store, agent, Iroh, peers) komt uit atomic_kotlin; de babylogica
- * draait in de Rust-kern op diezelfde node. Hooguit eens per minuut opnieuw lezen.
+ * draait in de Rust-kern op diezelfde node.
+ *
+ * Batterij: Iroh draait niet de hele tijd. Een open Iroh-verbinding houdt het
+ * horloge wakker (keepalive elke 10 s, relay, opnieuw bellen). Lezen en tikken
+ * gaan op de lokale store; syncen gebeurt in korte sessies ([sync]): na een tik,
+ * als de telefoon een seintje stuurt, als de app of tegel open gaat, en als
+ * vangnet eens per half uur. atomic_lib kan Iroh niet stoppen, daarom stopt
+ * het proces zelf als er niets meer open staat ([stopIfIdle]).
  */
 object Core {
     private const val TAG = "BabywatchCore"
@@ -155,6 +162,40 @@ object Core {
 
     /** Laatste keer dat we de telefoon zelf (geforceerd) hebben gebeld. */
     private var lastDial = 0L
+
+    /** Draait Iroh in dit proces? Eenmaal gestart blijft het aan tot het proces stopt. */
+    @Volatile var peerRunning = false
+        private set
+
+    /** Sync-sessies en verzoeken die nog bezig zijn; dan niet stoppen. */
+    val busy = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Schermen van de app die open staan; dan blijft Iroh live. */
+    val visible = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Meeluisteren loopt (ListenService); dat gaat over Iroh. */
+    @Volatile var listening = false
+
+    /** Na de laatste sessie nog zo lang wachten voor het proces stopt. */
+    private const val IDLE_TAIL_MS = 4_000L
+
+    /** Vangnet: zonder seintje van de telefoon toch zo vaak syncen. */
+    const val SAFETY_SYNC_MS = 30 * 60_000L
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences("babywatch_sync", Context.MODE_PRIVATE)
+
+    /** Laatste keer dat een sync-sessie begon (bewaard: het proces stopt steeds). */
+    fun lastSyncAttempt(context: Context): Long = prefs(context).getLong("attempt", 0L)
+
+    /** Laatste keer dat een sync-sessie klaar was. */
+    fun lastSessionEnd(context: Context): Long = prefs(context).getLong("end", 0L)
+
+    /** Laatste geslaagde sync, ook na een herstart van het proces. */
+    fun loadLastSynced(context: Context) {
+        val saved = prefs(context).getLong("synced", 0L)
+        if (saved > lastSyncedAt) lastSyncedAt = saved
+    }
 
     /** Aantal live verbonden telefoons. Andere apparaten tellen niet mee. */
     fun livePeers(): Int {
@@ -241,9 +282,17 @@ object Core {
         Log.i(TAG, "Atomic-node openen in $dataDir")
         val n = AtomicNode.open(dataDir)
         n.signIn(store.secret!!)
-        n.startPeer("Horloge")
         node = n
         return n
+    }
+
+    /** Iroh starten (eens per proces) en de telefoon(s) als bekende peer zetten. */
+    private suspend fun startPeer(n: AtomicNode) {
+        if (peerRunning) return
+        Log.i(TAG, "Iroh starten")
+        n.startPeer("Horloge")
+        peerRunning = true
+        for (id in phoneIds) runCatching { n.addPeer(id) }
     }
 
     private suspend fun get(context: Context): WatchCore? {
@@ -263,46 +312,51 @@ object Core {
             phoneIds = (0 until (peers?.length() ?: 0)).map { peers!!.getString(it) }
             for (id in phoneIds) n.addPeer(id)
             lastDial = 0L
-            if (livePeers() == 0) dialPhones(n)
+            loadLastSynced(context)
             WatchCore.create(n, store.configJson!!, store.birthMs)
         }.onSuccess {
             core = it
             lastRefresh = System.currentTimeMillis()
             lastError = null
-            Log.i(TAG, "kern draait: node ${node?.nodeId()?.take(12)}, telefoon ${phoneIds.map { p -> p.take(12) }}, ${livePeers()} live, ${it.eventCount()} events")
-            report(context)
+            Log.i(TAG, "kern draait: telefoon ${phoneIds.map { p -> p.take(12) }}, ${it.eventCount()} events")
         }.onFailure {
             lastError = it.message
             Log.e(TAG, "kern starten mislukt", it)
         }.getOrNull()
     }
 
-    suspend fun dashboard(context: Context): WatchDashboard? = lock.withLock {
+    suspend fun dashboard(context: Context): WatchDashboard? {
+        busy.incrementAndGet()
+        try {
+            return dashboardLocked(context)
+        } finally {
+            busy.decrementAndGet()
+        }
+    }
+
+    private suspend fun dashboardLocked(context: Context): WatchDashboard? = lock.withLock {
         val c = get(context) ?: return null
         val now = System.currentTimeMillis()
         // Vaker als er nog niets binnen is, anders eens per minuut.
         val interval = if (c.eventCount() == 0u) 10_000 else 60_000
         if (now - lastRefresh > interval) {
             val before = c.eventCount()
-            runCatching {
-                // Geen live verbinding: de telefoon zelf bellen, dan opnieuw lezen.
-                node?.let { n -> if (livePeers() == 0) dialPhones(n) }
-                c.refresh()
-            }.onFailure { lastError = it.message; Log.w(TAG, "verversen mislukt", it) }
+            // Alleen de lokale store: wat de telefoon stuurt komt binnen in een
+            // sync-sessie (of live, zolang die loopt).
+            runCatching { c.refresh() }
+                .onFailure { lastError = it.message; Log.w(TAG, "verversen mislukt", it) }
             lastRefresh = now
             val after = c.eventCount()
-            Log.i(TAG, "ververst: ${livePeers()} live, laatst gesynct ${lastSyncedAt}, $after events")
-            report(context)
             // Nieuwe data via de sync: laat de watchface de knoppen opnieuw ophalen.
             if (after != before) SmartButtonComplication.requestUpdateAll(context)
         }
         c.dashboard(now).also { cached = it }
     }
 
-    /** De Atomic-node van het horloge, gestart; null als het nog niet gekoppeld is. */
+    /** De Atomic-node van het horloge met Iroh aan; null als het nog niet gekoppeld is. */
     suspend fun appNode(context: Context): AtomicNode? = lock.withLock {
-        get(context)
-        node
+        get(context) ?: return@withLock null
+        node?.also { n -> runCatching { startPeer(n) }.onFailure { lastError = it.message } }
     }
 
     /** Een babyfoon van het gezin (log-entry kind=monitor onder de drive). */
@@ -342,18 +396,57 @@ object Core {
     }
 
     /**
-     * Na een tik: meteen naar de telefoon brengen nu het proces nog wakker is.
-     * Daarna bevriest Samsung de app en zou de tik wachten tot de volgende keer.
+     * Een korte sync-sessie: Iroh starten, de telefoon bellen (die synct dan in
+     * beide richtingen) en de lokale stand opnieuw lezen. Daarna [stopIfIdle].
      */
-    suspend fun push(context: Context) = lock.withLock {
-        val n = node ?: return@withLock
-        // Live verbonden: de tik gaat al mee. Anders de telefoon zelf bellen.
-        if (livePeers() == 0) {
-            lastDial = 0L
-            dialPhones(n)
+    suspend fun sync(context: Context, why: String) {
+        busy.incrementAndGet()
+        val started = System.currentTimeMillis()
+        prefs(context).edit().putLong("attempt", started).apply()
+        try {
+            lock.withLock {
+                val c = get(context) ?: return@withLock
+                val n = node ?: return@withLock
+                // Net nog gesynct en live verbonden: dan loopt alles al mee.
+                if (why != "tik" && peerRunning && livePeers() > 0 &&
+                    started - lastSessionEnd(context) < 10_000
+                ) return@withLock
+                val before = c.eventCount()
+                runCatching { withTimeoutOrNull(15_000) { startPeer(n) } }
+                    .onFailure { lastError = it.message; Log.w(TAG, "Iroh starten mislukt", it) }
+                if (livePeers() == 0) {
+                    lastDial = 0L
+                    dialPhones(n)
+                }
+                runCatching { c.refresh() }.onFailure { Log.w(TAG, "verversen mislukt", it) }
+                lastRefresh = System.currentTimeMillis()
+                val after = c.eventCount()
+                val live = livePeers()
+                prefs(context).edit().putLong("synced", lastSyncedAt).apply()
+                report(context)
+                if (after != before) SmartButtonComplication.requestUpdateAll(context)
+                Log.i(TAG, "sync ($why): $live live, ${after.toInt() - before.toInt()} nieuw, ${System.currentTimeMillis() - started} ms")
+            }
+        } finally {
+            busy.decrementAndGet()
+            prefs(context).edit().putLong("end", System.currentTimeMillis()).apply()
         }
-        lastRefresh = System.currentTimeMillis()
-        Log.i(TAG, "na tik: ${livePeers()} live, laatst gesynct $lastSyncedAt")
-        report(context)
+    }
+
+    /** Oude naam: na een tik meteen syncen. */
+    suspend fun push(context: Context) = sync(context, "tik")
+
+    /**
+     * Staat er niets meer open, dan het proces stoppen: dat is de enige manier
+     * om Iroh (relay, keepalives, opnieuw bellen) uit te zetten. Android start
+     * het proces vanzelf weer bij de volgende tik, complicatie of tegel.
+     */
+    suspend fun stopIfIdle(context: Context) {
+        kotlinx.coroutines.delay(IDLE_TAIL_MS)
+        if (!peerRunning) return
+        val quiet = System.currentTimeMillis() - lastSessionEnd(context) >= IDLE_TAIL_MS - 500
+        if (busy.get() > 0 || visible.get() > 0 || listening || !quiet) return
+        Log.i(TAG, "niets meer open: proces stoppen zodat Iroh niet wakker houdt")
+        android.os.Process.killProcess(android.os.Process.myPid())
     }
 }
