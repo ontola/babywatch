@@ -1,3 +1,5 @@
+import java.net.URI
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -14,7 +16,30 @@ val keyProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// Flutter passes the same compile-time defines to Dart and Gradle. A custom
+// provider therefore always gets a separate application sandbox.
+val devProvider = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(",").filter { it.isNotEmpty() }
+    .map { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }
+    .filter { it.startsWith("BABYWATCH_DEV_ACCOUNT_PROVIDER=") }
+    .map { it.substringAfter('=') }
+val devBuild = devProvider.isNotEmpty()
+if (devBuild) {
+    val origin = URI(devProvider.single())
+    require(origin.scheme == "https" && !origin.host.isNullOrBlank() &&
+        origin.host.lowercase() !in setOf("atomic.place", "app.atomic.place") &&
+        origin.rawUserInfo == null && origin.rawPath in setOf("", "/") &&
+        origin.rawQuery == null && origin.rawFragment == null) {
+        "BABYWATCH_DEV_ACCOUNT_PROVIDER must be a test HTTPS origin"
+    }
+}
+
+androidComponents.beforeVariants { variant ->
+    if (devBuild && variant.buildType != "debug") variant.enable = false
+}
+
 android {
+    buildFeatures.resValues = true
     namespace = "nl.ontola.babywatch"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -25,7 +50,10 @@ android {
     }
 
     defaultConfig {
-        applicationId = "nl.ontola.babywatch"
+        applicationId = if (devBuild) "nl.ontola.babywatch.vaultdev" else "nl.ontola.babywatch"
+        resValue("string", "babywatch_application_id", applicationId!!)
+        manifestPlaceholders["babywatchLabel"] = if (devBuild) "Babywatch Vault Dev" else "Babywatch"
+        manifestPlaceholders["babywatchScheme"] = if (devBuild) "babywatchdev" else "babywatch"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

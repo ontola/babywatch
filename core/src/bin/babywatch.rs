@@ -45,10 +45,14 @@ fn save(dir: &Path, node: &BabyNode, secret: Option<&str>) -> Res<()> {
     Ok(())
 }
 
-async fn load(dir: &Path) -> Res<BabyNode> {
+async fn open_node(dir: &Path) -> Res<BabyNode> {
     let config: Config = serde_json::from_str(&std::fs::read_to_string(dir.join("babywatch.json"))?)?;
     let secret = std::fs::read_to_string(dir.join("secret"))?;
-    let node = BabyNode::open(&dir.join("db"), secret.trim(), config).await?;
+    Ok(BabyNode::open(&dir.join("db"), secret.trim(), config).await?)
+}
+
+async fn load(dir: &Path) -> Res<BabyNode> {
+    let node = open_node(dir).await?;
     let n = node.migrate_legacy_events().await?;
     if n > 0 {
         println!("{n} oude events omgezet naar het log");
@@ -146,6 +150,10 @@ async fn main() -> Res<()> {
             save(&dir, &node, Some(secret.trim()))?;
             println!("hersteld, drive {}", node.config.drive);
             print_status(&node).await?;
+        }
+        #[cfg(feature = "shared-vault-log")]
+        command if command.starts_with("vault-") => {
+            babywatch_core::vault_cli::run(&open_node(&dir).await?, command, &args[2..]).await?;
         }
         "status" => print_status(&load(&dir).await?).await?,
         "press" if args.len() == 3 => {

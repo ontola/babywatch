@@ -6,6 +6,7 @@ import 'package:flutter/material.dart' as sdk;
 import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
+import 'vault_screen.dart';
 import '../ui/theme.dart';
 
 /// Het Atomic-menu: dezelfde gedeelde instellingen als in de andere
@@ -19,7 +20,12 @@ class AtomicScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     AtomicLocale.override = 'nl';
     return Scaffold(
-      appBar: AppBar(title: const Text('Atomic Sync')),
+      appBar: AppBar(title: const Text('Atomic Sync'), actions: [
+        if (state.vaultLog case final vault?)
+          IconButton(icon: const Icon(Icons.cloud_outlined), tooltip: 'Atomic Vault',
+            onPressed: () => Navigator.of(context).push(sdk.MaterialPageRoute<void>(
+              builder: (_) => sdk.Theme(data: babySdkTheme, child: VaultScreen(vault))))),
+      ]),
       body: sdk.Theme(
         data: babySdkTheme,
         child: sdk.Material(

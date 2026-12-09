@@ -27,3 +27,6 @@ pub use needs::{insights, Insights, Need, NeedLevel};
 
 #[cfg(feature = "ffi")]
 uniffi::setup_scaffolding!();
+
+#[cfg(feature = "shared-vault-log")]
+pub mod vault_cli;

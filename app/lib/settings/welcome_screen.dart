@@ -4,8 +4,10 @@ import 'package:atomic_flutter/atomic_flutter.dart';
 // atomic_flutter bouwt op het Material uit de Flutter SDK; geef het dat als ouder.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as sdk;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'account_provider.dart';
+import 'secure_session_store.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../src/rust/api/babywatch.dart' show isInviteLink;
@@ -16,42 +18,11 @@ import '../ui/theme.dart';
 import 'atomic_screen.dart';
 import 'join_screen.dart';
 
-/// Waar het Atomic-account staat.
-final accountProvider = Uri.parse('https://atomic.place');
-
-/// De sessie bij het account, in de veilige opslag.
-class SecureSessionStore implements AtomicAccountSessionStore {
-  static const _secure = FlutterSecureStorage();
-  static const _key = 'atomicAccountSession';
-
-  @override
-  Future<String?> read() async {
-    try {
-      return await _secure.read(key: _key);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  @override
-  Future<void> save(String session) async {
-    try {
-      await _secure.write(key: _key, value: session);
-    } catch (_) {}
-  }
-
-  @override
-  Future<void> clear() async {
-    try {
-      await _secure.delete(key: _key);
-    } catch (_) {}
-  }
-}
-
 /// Eerste start: inloggen met je Atomic-account (en zo je gezin terugkrijgen),
 /// een nieuw gezin beginnen, of een uitnodiging openen.
 class WelcomeScreen extends StatefulWidget {
-  const WelcomeScreen({super.key, required this.state});
+  const WelcomeScreen({super.key, required this.state, this.accountHttpClient});
+  final http.Client? accountHttpClient;
   final BabyState state;
 
   @override
@@ -89,11 +60,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Future<void> _signIn() => _run('Inloggen...', () async {
+        final provider = babywatchAccountProvider;
         final found = await signInWithAccountProvider(
           context,
-          provider: accountProvider,
+          provider: provider,
+          client: AtomicAccountClient(provider.toString(), client: widget.accountHttpClient),
           store: SecureSessionStore(),
-          deviceName: 'Babywatch',
+          deviceName: devAccountProvider.isEmpty ? 'Babywatch' : 'Babywatch Vault Dev',
           openUrl: (url) async {
             if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
               throw 'De browser ging niet open.';
@@ -224,6 +197,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               textAlign: TextAlign.center,
               style: const TextStyle(color: BabyColors.muted),
             ),
+            if (devAccountProvider.isNotEmpty)
+              Text('Babywatch Vault Dev · $devAccountProvider', textAlign: TextAlign.center),
             const SizedBox(height: 32),
             if (busy != null) ...[
               const LinearProgressIndicator(),

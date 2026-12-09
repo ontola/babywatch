@@ -116,3 +116,39 @@ dezelfde versies als in de lockfile van atomic-server (onder meer `loro`
 1.12.0); nieuwere `loro`-versies lopen tegen de recursielimiet aan. De
 lockfiles in `core/` en `app/rust/` zijn daarom op die van atomic-server
 gebaseerd. Bouw met `--locked`.
+
+### Optionele Atomic Vault voor het babylog
+
+Deze proef bezorgt nieuwe logboekregels aan een gekoppeld toestel nadat de schrijver offline is gegaan. Het gezin heeft al een gedeelde drive, gewone Atomic-lees- of schrijfrechten en een Vault-inschrijving van de eigenaar nodig. Deelnemers gebruiken hun eigen gekoppelde Atomic-account.
+
+Op de telefoon verschijnt **Atomic Sync → Atomic Vault** met `--dart-define=BABYWATCH_SHARED_VAULT=true`. Kopieer daar de openbare ontvangersleutel voor de eigenaar. Vul de Vault-code van het gezin (de drive-pseudoniem van de eigenaar) in en zet Vault op het toestel aan. **Nu synchroniseren** verwerkt één reeks updates. Zolang de app in beeld is probeert hij dat ook elke minuut.
+
+De eigenaar stelt de deelnemers eenmalig in met de CLI. Bouw deze met `cargo build --locked --features shared-vault-log` in `core/`. Zet `BABYWATCH_VAULT_URL` op de accountprovider met pad `/api/cloud-vault/<drive-pseudoniem>/shared/` en geef `BABYWATCH_VAULT_SESSION` de sessie van het eigen account. De ontwikkelserver moet de routes inschakelen met `ATOMIC_SHARED_VAULT_LOG=1`.
+
+```sh
+babywatch vault-recipient <toestelmap>
+babywatch vault-grant <eigenaarsmap> 0 leden.json
+babywatch vault-enable <toestelmap>
+babywatch vault-sync <toestelmap>
+babywatch vault-disable <toestelmap>
+```
+
+In `leden.json` wijst elke vooraf gecontroleerde agent-ID op `["reader", ontvangersleutel]` of `["writer", ontvangersleutel]`. Gebruik het volledige JSON-object van het betreffende account als ontvangersleutel en neem de eigenaar als schrijver op. Geef om leden te wijzigen de huidige epoch mee aan `vault-grant` met de volledige nieuwe lijst. Dat maakt een nieuwe sleutel voor toekomstige logregels. Haal openstaande wijzigingen op vóór rotatie. Regels van een eerdere epoch en regels van tijdens de uitgeschakelde periode blijven via de gewone gezinsynchronisatie beschikbaar aan apparaten met de bijbehorende rechten. Een eerdere ontvanger behoudt al ontvangen kopieën.
+
+#### Testen naast de gewone Android-app
+
+Gebruik een eigen teststack met synthetische accounts en de gedeelde Vault-routes ingeschakeld. Open eerst de HTTPS-accountportal op de telefoon. Ook de bijbehorende webapp (`app.<providerhost>`, op dezelfde poort) voor de identiteitskoppeling en de objectopslag moeten vanaf de telefoon bereikbaar zijn, met vertrouwde certificaten. Controleer de browserkoppeling met een testaccount. Geef de oorsprong van die portal mee wanneer je de aparte debug-app bouwt.
+
+```sh
+cd app
+: "${TEST_PROVIDER:?Stel TEST_PROVIDER in op de HTTPS-oorsprong van je eigen testportal}"
+flutter build apk --debug --target-platform android-arm64 \
+  --dart-define=BABYWATCH_SHARED_VAULT=true \
+  --dart-define=BABYWATCH_DEV_ACCOUNT_PROVIDER="$TEST_PROVIDER"
+apk=build/app/outputs/flutter-apk/app-debug.apk
+test "$(apkanalyzer manifest application-id "$apk")" = nl.ontola.babywatch.vaultdev && adb install -r "$apk"
+```
+
+Open **Babywatch Vault Dev** en kies **Inloggen met Atomic**. Rond de koppeling af in de browser. Koppel de testtoestellen aan dezelfde testdrive via een geplakte uitnodiging. Zet Vault per toestel aan zoals hierboven. Sluit de dev-app, open hem opnieuw en kies **Nu synchroniseren**. Houd beide ontvangers offline terwijl de schrijver één slaapregel maakt en synchroniseert. Sluit daarna de schrijver, open de ontvangers één voor één en synchroniseer elk tweemaal. Op beide hoort precies één slaapregel te staan.
+
+CI controleert met `aapt dump badging` de package-ID en de naam in beide APK's. De CI-dev-APK met loopbackadres dient alleen voor die bouwcontrole. De lokale integratietest gebruikt één tijdelijke HTTPS-provider voor het inlogscherm, de heropende sessies en de schrijver en twee ontvangende stores. Voer na `flutter pub get` in `app/` vanuit de reporoot `python3 scripts/test-vault-provider.py` uit met Flutter, Rust, OpenSSL en de Python-module `cryptography` geïnstalleerd. De fixture verzorgt de browsergoedkeuring en de Flutter-test simuleert de Android-sleutelopslag.
