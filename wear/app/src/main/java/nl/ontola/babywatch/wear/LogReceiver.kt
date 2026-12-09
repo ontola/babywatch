@@ -27,7 +27,8 @@ class LogReceiver : BroadcastReceiver() {
                 Core.pending.remove(button)
                 if (!ok) vibrate(context, false)
                 SmartButtonComplication.requestUpdateAll(context)
-                if (ok) Core.push(context.applicationContext)
+                if (ok) Core.sync(context.applicationContext, "tik")
+                Core.stopIfIdle(context.applicationContext)
             } finally {
                 pending.finish()
             }

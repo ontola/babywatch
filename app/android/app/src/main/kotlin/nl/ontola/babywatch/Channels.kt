@@ -45,6 +45,21 @@ object Channels {
                         .addOnSuccessListener { result.success(true) }
                         .addOnFailureListener { result.error("wear", it.message, null) }
                 }
+                // Nieuwe data: het horloge een seintje geven (pad /babywatch/sync).
+                // Het horloge houdt Iroh niet de hele tijd aan (batterij) en
+                // synct pas na zo'n seintje. Gaat via Bluetooth, kost bijna niets.
+                "nudgeWatch" -> Thread {
+                    runCatching {
+                        val cap = Tasks.await(
+                            Wearable.getCapabilityClient(ctx)
+                                .getCapability("babywatch_watch", CapabilityClient.FILTER_REACHABLE)
+                        )
+                        for (node in cap.nodes) {
+                            Wearable.getMessageClient(ctx).sendMessage(node.id, "/babywatch/sync", ByteArray(0))
+                        }
+                    }.onFailure { android.util.Log.w("Babywatch", "seintje naar horloge mislukt", it) }
+                    main.post { result.success(true) }
+                }.start()
                 // Welke horloges zijn verbonden, en op welke staat Babywatch al?
                 "watchStatus" -> Thread {
                     val status = runCatching {

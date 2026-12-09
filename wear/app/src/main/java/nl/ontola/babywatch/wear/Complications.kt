@@ -36,6 +36,8 @@ abstract class SmartButtonComplication(private val button: WatchButton) :
             return build(this, button, optimistic(button, old, at), request.complicationType)
         }
         val face = Core.dashboard(this)?.faces?.firstOrNull { it.button == button }
+        // Vangnet voor als een seintje van de telefoon niet aankwam.
+        SyncReceiver.ifStale(this, "vangnet")
         return build(this, button, face, request.complicationType)
     }
 

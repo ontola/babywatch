@@ -1,5 +1,3 @@
-#![cfg(feature = "shared-vault-log")]
-
 mod vault_fixture;
 use atomic_lib::{
     agents::Agent,

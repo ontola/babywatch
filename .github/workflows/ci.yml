@@ -17,6 +17,9 @@ jobs:
           workspaces: core
       - run: cargo test --locked
         working-directory: core
+      - name: Vault-log testen met schrijver en ontvangers in aparte processen
+        run: cargo test --locked --features shared-vault-log --test shared_vault
+        working-directory: core
       - run: cargo build --locked --features ffi
         working-directory: core
 
@@ -104,3 +107,16 @@ jobs:
         with:
           name: phone-apk
           path: app/build/app/outputs/flutter-apk/*.apk
+      # De proef hergebruikt de native build en heeft een eigen APK voor de toesteltest.
+      - name: Telefoon-APK met optionele Vault-instelling
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/babywatch-shared-vault-proof'
+        working-directory: app
+        run: |
+          flutter build apk --debug --target-platform android-arm64 --dart-define=BABYWATCH_SHARED_VAULT=true
+          cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/babywatch-vault-opt-in-arm64-debug.apk"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/babywatch-shared-vault-proof'
+        with:
+          name: phone-vault-opt-in-arm64-debug
+          path: ${{ runner.temp }}/babywatch-vault-opt-in-arm64-debug.apk
+          if-no-files-found: error

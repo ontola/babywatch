@@ -74,6 +74,11 @@
             android:name=".LogReceiver"
             android:exported="false" />
 
+        <!-- Korte sync-sessie op de achtergrond; daarna stopt het proces (Iroh uit). -->
+        <receiver
+            android:name=".SyncReceiver"
+            android:exported="false" />
+
         <!-- De telefoon stuurt de Atomic-configuratie via de Wear Data Layer. -->
         <service
             android:name=".ConfigListenerService"
@@ -95,6 +100,11 @@
                 <data
                     android:host="*"
                     android:pathPrefix="/babywatch/cry"
+                    android:scheme="wear" />
+                <!-- Seintje: de telefoon heeft nieuwe data, kom syncen. -->
+                <data
+                    android:host="*"
+                    android:pathPrefix="/babywatch/sync"
                     android:scheme="wear" />
             </intent-filter>
         </service>

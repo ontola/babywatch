@@ -927,6 +927,7 @@ class BabyState extends ChangeNotifier {
           debugPrint('[babywatch] entries lezen duurde ${watch.elapsedMilliseconds} ms');
         }
         m.setEntries(entriesJson: entries);
+        _nudgeWatchIfChanged(entries);
         _readOrigins(entries);
         unawaited(loadBaby());
         unawaited(loadCameras().catchError((_) {}));
@@ -947,6 +948,21 @@ class BabyState extends ChangeNotifier {
       }
     }
     _redraw();
+  }
+
+  /// Vingerafdruk van de laatst gelezen entries, om het horloge alleen een
+  /// seintje te geven als er echt iets veranderd is.
+  int? _entriesSig;
+
+  /// Het horloge houdt Iroh niet open (batterij) en synct pas na een seintje.
+  /// Komt de wijziging van het horloge zelf, dan negeert het horloge het
+  /// seintje (het heeft net gesynct).
+  void _nudgeWatchIfChanged(String entries) {
+    final sig = entries.hashCode;
+    final before = _entriesSig;
+    _entriesSig = sig;
+    if (before == null || before == sig) return;
+    unawaited(WearSync.nudge());
   }
 
   Future<void> press(Button button) async {

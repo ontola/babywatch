@@ -93,6 +93,16 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
             if (!store.hasCamera) {
                 return stale(context, "Geen camera ingesteld") ?: message("Geen camera ingesteld", "Kies een camera in de app op je telefoon")
             }
+            // Scherm uit (ambient): geen wifi en netwerk wakker maken voor een
+            // beeld dat niemand ziet. Het laatste beeld blijft staan; een
+            // beeld dat de telefoon bij beweging of huilen pusht komt wel door.
+            val screenOn = context.getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: true
+            if (!screenOn) {
+                pushed(context, PUSHED_FRESH_MS)?.let { return it }
+                val last = listOf(pushedFile(context), lastFile(context)).filter { it.exists() }
+                    .maxByOrNull { it.lastModified() }
+                last?.let { f -> BitmapFactory.decodeFile(f.path) }?.let { return it }
+            }
             latest(context)?.let { return it }
             val why = lastError ?: "Camera niet bereikbaar"
             return stale(context, why) ?: message(why, "Zit het horloge op de wifi thuis?")
@@ -132,7 +142,17 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
                     android.util.Log.w(TAG, "snapshot: HTTP ${conn.responseCode}")
                     return null
                 }
-                val full = conn.inputStream.use { BitmapFactory.decodeStream(it) } ?: return null
+                // Klein decoderen: een 4-8 MP-snapshot volledig uitpakken kost
+                // het horloge veel tijd en geheugen voor een beeld van 320 px.
+                val bytes = conn.inputStream.use { it.readBytes() }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                val (_, _, cw, ch) = store.crop.toList()
+                val cropSide = maxOf(cw * bounds.outWidth, ch * bounds.outHeight)
+                var sample = 1
+                while (cropSide / (sample * 2) >= SIZE) sample *= 2
+                val full = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                    ?: return null
                 val square = cropSquare(full, store.crop, SIZE)
                 return if (isCrying(store)) withCryRing(square) else square
             } finally {

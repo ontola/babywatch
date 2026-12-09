@@ -50,5 +50,9 @@ debug = 0
 [profile.release]
 strip = true
 
+[[test]]
+name = "shared_vault"
+required-features = ["shared-vault-log"]
+
 [dev-dependencies]
 tiny_http = "0.12"
