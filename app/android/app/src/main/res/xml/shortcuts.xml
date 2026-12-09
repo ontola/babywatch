@@ -9,7 +9,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="babywatch://babyfoon"
-            android:targetPackage="nl.ontola.babywatch"
+            android:targetPackage="@string/babywatch_application_id"
             android:targetClass="nl.ontola.babywatch.MainActivity" />
     </shortcut>
 </shortcuts>

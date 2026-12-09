@@ -17,9 +17,14 @@ jobs:
           workspaces: core
       - run: cargo test --locked
         working-directory: core
-      - name: Vault-log testen met schrijver en ontvangers in aparte processen
-        run: cargo test --locked --features shared-vault-log --test shared_vault
-        working-directory: core
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+      - run: flutter pub get
+        working-directory: app
+      - name: Telefoonlogin en offline Vault-bezorging op dezelfde lokale HTTPS-provider
+        run: /usr/bin/python3 scripts/test-vault-provider.py
       - run: cargo build --locked --features ffi
         working-directory: core
 
@@ -104,19 +109,23 @@ jobs:
         run: flutter build apk --debug --target-platform android-arm64
         working-directory: app
       - uses: actions/upload-artifact@v4
+        if: github.head_ref != 'feature/babywatch-shared-vault-proof'
         with:
           name: phone-apk
           path: app/build/app/outputs/flutter-apk/*.apk
-      # De proef hergebruikt de native build en heeft een eigen APK voor de toesteltest.
-      - name: Telefoon-APK met optionele Vault-instelling
+      - name: Controleer de gewone en geïsoleerde test-APK
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/babywatch-shared-vault-proof'
         working-directory: app
         run: |
-          flutter build apk --debug --target-platform android-arm64 --dart-define=BABYWATCH_SHARED_VAULT=true
-          cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/babywatch-vault-opt-in-arm64-debug.apk"
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && github.head_ref == 'feature/babywatch-shared-vault-proof'
-        with:
-          name: phone-vault-opt-in-arm64-debug
-          path: ${{ runner.temp }}/babywatch-vault-opt-in-arm64-debug.apk
-          if-no-files-found: error
+          set -euo pipefail
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/phone.badging"
+          grep -F "package: name='nl.ontola.babywatch'" "$RUNNER_TEMP/phone.badging"
+          grep -Fx "application-label:'Babywatch'" "$RUNNER_TEMP/phone.badging"
+          flutter build apk --debug --target-platform android-arm64 \
+            --dart-define=BABYWATCH_SHARED_VAULT=true \
+            --dart-define=BABYWATCH_DEV_ACCOUNT_PROVIDER=https://localhost:8443
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/dev.badging"
+          grep -F "package: name='nl.ontola.babywatch.vaultdev'" "$RUNNER_TEMP/dev.badging"
+          grep -Fx "application-label:'Babywatch Vault Dev'" "$RUNNER_TEMP/dev.badging"

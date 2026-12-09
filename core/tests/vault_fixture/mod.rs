@@ -13,8 +13,15 @@ pub struct RelayFixture {
 impl RelayFixture {
     pub fn start(dir: &Path) -> Self {
         let server = Arc::new(Server::http("127.0.0.1:0").unwrap());
-        let origin = format!("http://{}", server.server_addr());
-        let base = format!("{origin}/api/cloud-vault/test/shared/");
+        let (origin, drive) = if let Some(run) = std::env::var_os("BABYWATCH_PROVIDER_FIXTURE") {
+            let run = Path::new(&run);
+            std::fs::write(run.join("backend-port"), server.server_addr().to_ip().unwrap().port().to_string()).unwrap();
+            (std::fs::read_to_string(run.join("origin")).unwrap(), "0".repeat(64))
+        } else {
+            (format!("http://{}", server.server_addr()), "test".to_owned())
+        };
+        let prefix = format!("/api/cloud-vault/{drive}/shared/");
+        let base = format!("{origin}{prefix}");
         let grant = std::fs::read(dir.join("grant")).unwrap();
         let serving = server.clone();
         let worker = thread::spawn(move || {
@@ -31,7 +38,7 @@ impl RelayFixture {
                     .map(|h| h.value.to_string());
                 let path = req
                     .url()
-                    .trim_start_matches("/api/cloud-vault/test/shared/")
+                    .trim_start_matches(&prefix)
                     .to_string();
                 let verb = req.method().as_str().to_string();
                 let (code, bytes) = if path == "/object" {

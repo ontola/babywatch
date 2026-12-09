@@ -12,6 +12,17 @@ use atomic_lib::{
 use babywatch_core::{backend::BabyNode, BabyEvent, EventKind};
 use std::{collections::BTreeMap, path::Path, process::Command};
 
+fn device_relay(role: &str, base: &str) -> shared_log::client::Relay {
+    let (endpoint, session) = if let Some(run) = std::env::var_os("BABYWATCH_PROVIDER_FIXTURE") {
+        let saved = std::fs::read(Path::new(&run).join(format!("{role}.json"))).unwrap();
+        serde_json::from_slice::<(String, String)>(&saved).unwrap()
+    } else {
+        (base.to_owned(), role.to_owned())
+    };
+    assert_eq!(endpoint, base);
+    shared_log::client::Relay::new(&endpoint, session).unwrap()
+}
+
 #[tokio::test]
 #[ignore = "spawned by the store-and-forward test"]
 async fn writer_process() {
@@ -25,7 +36,7 @@ async fn writer_process() {
         .await
         .unwrap();
     let base = std::env::var("BABYWATCH_TEST_RELAY").unwrap();
-    let relay = shared_log::client::Relay::new(&base, "writer".into()).unwrap();
+    let relay = device_relay("writer", &base);
     shared_log::disable(node.db(), &node.config.baby).unwrap();
     node.create_event(&BabyEvent::new(EventKind::Diaper, 86_400_001))
         .await
@@ -189,6 +200,19 @@ async fn distinct_account_receives_after_writer_process_exits() {
         .unwrap();
     assert!(setup.success());
     let fixture = vault_fixture::RelayFixture::start(&dir);
+    if let Some(run) = std::env::var_os("BABYWATCH_PROVIDER_FIXTURE") {
+        let run = Path::new(&run);
+        std::fs::write(run.join("devices"), dir.to_str().unwrap()).unwrap();
+        let origin = std::fs::read_to_string(run.join("origin")).unwrap();
+        let phone = Command::new("flutter")
+            .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../app"))
+            .args(["test", "--no-pub", "--dart-define=BABYWATCH_SHARED_VAULT=true"])
+            .arg(format!("--dart-define=BABYWATCH_DEV_ACCOUNT_PROVIDER={origin}"))
+            .arg("test/dev_provider_test.dart")
+            .status()
+            .unwrap();
+        assert!(phone.success(), "phone login and session reopen");
+    }
     let writer = Command::new(exe)
         .args(["--ignored", "--exact", "writer_process", "--nocapture"])
         .env("BABYWATCH_TEST_WRITER", &dir)
@@ -215,7 +239,7 @@ async fn reader_process() {
     let config: babywatch_core::backend::Config =
         serde_json::from_slice(&std::fs::read(dir.join("config")).unwrap()).unwrap();
     let secret = std::fs::read_to_string(dir.join("reader-secret")).unwrap();
-    let relay = shared_log::client::Relay::new(&base, "reader".into()).unwrap();
+    let relay = device_relay("reader", &base);
     for i in 0..2 {
         let node = BabyNode::open(&dir.join(format!("recipient-{i}")), &secret, config.clone())
             .await
