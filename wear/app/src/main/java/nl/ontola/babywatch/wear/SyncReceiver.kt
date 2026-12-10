@@ -44,7 +44,12 @@ class SyncReceiver : BroadcastReceiver() {
 
         /** Vangnet: syncen als dat al lang niet gebeurd is. */
         fun ifStale(context: Context, why: String, maxAgeMs: Long = Core.SAFETY_SYNC_MS) {
-            if (System.currentTimeMillis() - Core.lastSyncAttempt(context) > maxAgeMs) send(context, why)
+            val now = System.currentTimeMillis()
+            // Al bezig, of net klaar: niet nog een sessie (de watchface vraagt
+            // na een herstart alle complicaties tegelijk opnieuw op).
+            if (Core.busy.get() > 0 && Core.peerRunning) return
+            if (now - Core.lastSessionEnd(context) < 60_000L) return
+            if (now - Core.lastSyncAttempt(context) > maxAgeMs) send(context, why)
         }
     }
 }
