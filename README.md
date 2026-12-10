@@ -19,7 +19,7 @@ Website: [babywatch.ontola.io](https://babywatch.ontola.io)
   bedje als achtergrond, de tijd, en drie ronde slimme knoppen. De ring rond
   elke knop loopt vol met de behoefte; vanaf 90% kleurt de hele knop. De
   knoppen tellen zelf door en een tik logt direct, met een trilling.
-- **Telefoon:** Flutter-app (Android en iPhone) met dezelfde knoppen,
+- **Telefoon:** Flutter-app (Android, iPhone en Mac) met dezelfde knoppen,
   behoeftemeters voor voeding en slaapje, slaap in de laatste 6 en 24 uur,
   een tijdlijn en de camera. Onder Analyse staat Groei: gewicht, lengte en
   hoofdomtrek met de WHO-groeicurves (percentiel 3 tot 97, 0 tot 5 jaar).
@@ -104,6 +104,7 @@ cd core && cargo test                       # kern
 cd app/rust && cargo build                  # brug voor de Flutter-tests
 cd app && flutter test                      # app, ook tegen de echte kern
 cd wear && ./gradlew assembleDebug          # horloge (Android SDK, NDK en cargo-ndk nodig)
+cd app && flutter build macos               # Mac-app (Xcode en CocoaPods nodig)
 ```
 
 Na een wijziging in `app/rust/src/api/`: `flutter_rust_bridge_codegen generate`
