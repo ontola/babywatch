@@ -16,6 +16,7 @@ import 'family/origin.dart';
 import 'home_widget.dart';
 import 'monitor/monitor_hub.dart';
 import 'settings/settings.dart';
+import 'settings/battery.dart';
 import 'settings/wear_sync.dart';
 import 'src/rust/api/babywatch.dart';
 
@@ -286,12 +287,27 @@ class BabyState extends ChangeNotifier {
     }
   }
 
+  /// Android laat de app op de achtergrond niets doen (batterij op
+  /// "Beperkt"): dan synct hij alleen als hij open is. Het hoofdscherm toont
+  /// dan een melding met een knop naar de instelling.
+  bool backgroundRestricted = false;
+
+  Future<void> checkBackgroundRestricted() async {
+    final r = await BatterySettings.restricted();
+    if (r != backgroundRestricted) {
+      backgroundRestricted = r;
+      notifyListeners();
+    }
+  }
+
   /// Weer in beeld: meteen alles bijwerken en terug naar het snelle ritme.
   void _onLifecycle() {
     if (_background == !inView) return;
     _startTimers();
     debugPrint('[babywatch] ${_background ? 'achtergrond: rustig aan' : 'in beeld: bijwerken'}');
+    family?.setForeground(!_background);
     if (_background) return;
+    unawaited(checkBackgroundRestricted());
     _redraw();
     unawaited(refresh());
     unawaited(checkWatch().catchError((_) {}));

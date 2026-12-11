@@ -20,6 +20,27 @@ object Channels {
 
     fun register(engine: FlutterEngine, ctx: Context) {
         val messenger = engine.dartExecutor.binaryMessenger
+        // Batterij op "Beperkt"? Dan mag de sync niet op de achtergrond draaien.
+        MethodChannel(messenger, "babywatch/battery").setMethodCallHandler { call, result ->
+            val app = ctx.applicationContext
+            when (call.method) {
+                "restricted" -> result.success(
+                    android.os.Build.VERSION.SDK_INT >= 28 &&
+                        app.getSystemService(android.app.ActivityManager::class.java).isBackgroundRestricted,
+                )
+                "open" -> {
+                    runCatching {
+                        app.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                .setData(android.net.Uri.parse("package:${app.packageName}"))
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(messenger, "babywatch/wear").setMethodCallHandler { call, result ->
             when (call.method) {
                 // Zet de Atomic-koppeling klaar voor het gekoppelde horloge
