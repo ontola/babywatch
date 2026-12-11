@@ -23,21 +23,19 @@ class _SleepScreenState extends State<SleepScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Analyse'), actions: [
-        // Groei (gewicht, lengte, hoofdomtrek) hoort bij de analyse, niet
-        // op het hoofdscherm: je meet hooguit een paar keer per maand.
-        IconButton(
-          tooltip: 'Groei',
-          icon: const Icon(Icons.monitor_weight_outlined),
-          onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => GrowthScreen(state: widget.state))),
-        ),
-      ]),
+      appBar: AppBar(title: const Text('Analyse')),
       body: ListenableBuilder(
         listenable: widget.state,
         builder: (context, _) {
           final events = widget.state.visibleEvents;
-          if (events.isEmpty) return const _Empty();
+          final growth = GrowthSection(state: widget.state);
+          if (events.isEmpty) {
+            return ListView(padding: const EdgeInsets.all(16), children: [
+              const _Empty(),
+              const SizedBox(height: 24),
+              growth,
+            ]);
+          }
           final first =
               events.map((e) => e.startMs.toInt()).reduce((a, b) => a < b ? a : b);
           final now = DateTime.now();
@@ -64,6 +62,7 @@ class _SleepScreenState extends State<SleepScreen> {
             diaper: rate('diaper'),
             days: _days,
             onDays: (v) => setState(() => _days = v),
+            growth: growth,
           );
         },
       ),
@@ -78,13 +77,17 @@ class SleepReport extends StatelessWidget {
       required this.feed,
       required this.diaper,
       required this.days,
-      required this.onDays});
+      required this.onDays,
+      this.growth});
 
   final SleepStats s;
   final EventRate feed;
   final EventRate diaper;
   final int days;
   final ValueChanged<int> onDays;
+
+  /// Groei (metingen en WHO-curves), tussen het slaappatroon en het dagboek.
+  final Widget? growth;
 
   @override
   Widget build(BuildContext context) {
@@ -131,6 +134,7 @@ class SleepReport extends StatelessWidget {
             style: TextStyle(color: BabyColors.muted, fontSize: 13)),
         const SizedBox(height: 12),
         _HourChart(s.hourly),
+        if (growth != null) ...[const SizedBox(height: 24), growth!],
         const SizedBox(height: 24),
         Text('Per dag', style: title),
         const SizedBox(height: 12),
