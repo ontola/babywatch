@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -38,7 +39,86 @@ class LiveVideo extends StatefulWidget {
   State<LiveVideo> createState() => _LiveVideoState();
 }
 
+/// Eén videospeler per camera, gedeeld door alle [LiveVideo]'s die hem
+/// tonen. Tik je op het kleine beeld, dan pakt het grote beeld dezelfde
+/// lopende stream op in plaats van een nieuwe verbinding te openen. Wie
+/// loslaat, laat de speler nog even staan, zodat de volgende hem kan
+/// overnemen.
+class _Shared {
+  _Shared(this.key);
+  final String key;
+  Future<VideoPlayerController>? ready;
+  VideoPlayerController? controller;
+  int users = 0;
+  Timer? closing;
+  bool broken = false;
+}
+
+final _shared = <String, _Shared>{};
+
+/// Hoe lang een speler zonder kijkers blijft lopen voor hij sluit.
+const _linger = Duration(seconds: 3);
+
+/// Loopt er nu live beeld van deze camera? Dan hoeft een nieuw scherm niet
+/// eerst "laden" te tonen.
+bool livePlaying(CameraSource camera) {
+  final v = _shared[camera.key]?.controller;
+  return v != null && v.value.isInitialized && v.value.isPlaying && !v.value.hasError;
+}
+
+_Shared _acquire(CameraSource camera) {
+  final s = _shared[camera.key] ??= _Shared(camera.key);
+  s.users++;
+  s.closing?.cancel();
+  s.closing = null;
+  s.ready ??= _open(camera, s);
+  return s;
+}
+
+Future<VideoPlayerController> _open(CameraSource camera, _Shared s) async {
+  try {
+    final (uri, format) = await camera.live();
+    final v = VideoPlayerController.networkUrl(uri, formatHint: format);
+    s.controller = v;
+    await v.initialize();
+    await v.setVolume(liveMuted.value ? 0 : 1);
+    await v.play();
+    return v;
+  } catch (_) {
+    s.broken = true;
+    rethrow;
+  }
+}
+
+void _release(_Shared s, {bool broken = false}) {
+  s.users--;
+  if (broken) s.broken = true;
+  // Een kapotte speler niet meer uitdelen: wie hierna komt, begint opnieuw.
+  if (s.broken && identical(_shared[s.key], s)) _shared.remove(s.key);
+  if (s.users > 0) return;
+  void close() {
+    if (s.users > 0) return;
+    if (identical(_shared[s.key], s)) _shared.remove(s.key);
+    final v = s.controller;
+    s.controller = null;
+    if (v != null) unawaited(v.dispose());
+  }
+
+  if (s.broken) {
+    close();
+  } else {
+    s.closing = Timer(_linger, close);
+  }
+}
+
+void _volumeAll() {
+  for (final s in _shared.values) {
+    s.controller?.setVolume(liveMuted.value ? 0 : 1);
+  }
+}
+
 class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
+  _Shared? _slot;
   VideoPlayerController? _video;
   bool _foreground = true;
   bool _playing = false;
@@ -49,7 +129,7 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    liveMuted.addListener(_volume);
+    liveMuted.addListener(_volumeAll);
     _sync();
   }
 
@@ -71,7 +151,7 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
   bool get _shouldRun => widget.active && _foreground;
 
   void _sync() {
-    if (_shouldRun && _video == null && _retry == null) {
+    if (_shouldRun && _slot == null && _retry == null) {
       unawaited(_start());
     } else if (!_shouldRun) {
       _stop();
@@ -80,22 +160,22 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
 
   Future<void> _start() async {
     final gen = ++_generation;
+    final slot = _acquire(widget.camera);
+    _slot = slot;
     try {
-      final (uri, format) = await widget.camera.live();
-      if (gen != _generation || !_shouldRun) return;
-      final v = VideoPlayerController.networkUrl(uri, formatHint: format);
+      final v = await slot.ready!;
+      if (gen != _generation || !mounted) return;
       _video = v;
       v.addListener(_onVideo);
-      await v.initialize();
-      if (gen != _generation) return;
-      await v.setVolume(liveMuted.value ? 0 : 1);
-      await v.play();
+      if (!v.value.isPlaying) await v.play();
+      if (gen != _generation || !mounted) return;
       widget.onAspect?.call(v.value.aspectRatio);
-      if (mounted) setState(() {});
+      _onVideo();
+      setState(() {});
     } catch (e) {
       debugPrint('live beeld mislukt: $e');
       if (gen != _generation) return;
-      _stop();
+      _stop(broken: true);
       // Over een tijdje opnieuw; tot dan blijft het losse beeld staan.
       _retry = Timer(const Duration(seconds: 15), () {
         _retry = null;
@@ -109,7 +189,7 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
     if (v == null) return;
     if (v.value.hasError) {
       debugPrint('live beeld haperde: ${v.value.errorDescription}');
-      _stop();
+      _stop(broken: true);
       _retry ??= Timer(const Duration(seconds: 5), () {
         _retry = null;
         if (mounted) _sync();
@@ -119,38 +199,52 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
     final playing = v.value.isInitialized && v.value.isPlaying && !v.value.isBuffering;
     if (playing != _playing) {
       _playing = playing;
-      widget.onPlaying?.call(playing);
+      _report(playing);
       if (mounted) setState(() {});
     }
   }
 
-  void _volume() => _video?.setVolume(liveMuted.value ? 0 : 1);
-
-  void _stop() {
+  void _stop({bool broken = false}) {
     _generation++;
     final v = _video;
+    final slot = _slot;
     _video = null;
+    _slot = null;
     if (_playing) {
       _playing = false;
-      widget.onPlaying?.call(false);
+      _report(false);
     }
-    if (v != null) {
-      v.removeListener(_onVideo);
-      unawaited(v.dispose());
-    }
+    v?.removeListener(_onVideo);
+    if (slot != null) _release(slot, broken: broken);
     if (mounted) setState(() {});
+  }
+
+  /// Meldt aan de ouder of het beeld loopt. Stopt het beeld tijdens het
+  /// opbouwen (de ouder zette [LiveVideo.active] uit), dan na dit frame: de
+  /// ouder mag dan nog geen setState doen.
+  void _report(bool playing) {
+    final cb = widget.onPlaying;
+    if (cb == null) return;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) cb(playing);
+      });
+    } else {
+      cb(playing);
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    liveMuted.removeListener(_volume);
+    liveMuted.removeListener(_volumeAll);
     _retry?.cancel();
     _generation++;
-    final v = _video;
+    _video?.removeListener(_onVideo);
     _video = null;
-    v?.removeListener(_onVideo);
-    unawaited(v?.dispose());
+    final slot = _slot;
+    _slot = null;
+    if (slot != null) _release(slot);
     super.dispose();
   }
 
