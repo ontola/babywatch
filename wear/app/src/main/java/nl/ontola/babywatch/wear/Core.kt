@@ -179,6 +179,9 @@ object Core {
     /** Na de laatste sessie nog zo lang wachten voor het proces stopt. */
     private const val IDLE_TAIL_MS = 4_000L
 
+    /** Minstens zo lang tussen twee keer het proces stoppen. */
+    private const val MIN_STOP_GAP_MS = 3 * 60_000L
+
     /** Vangnet: zonder seintje van de telefoon toch zo vaak syncen. */
     const val SAFETY_SYNC_MS = 30 * 60_000L
 
@@ -402,7 +405,7 @@ object Core {
     suspend fun sync(context: Context, why: String) {
         busy.incrementAndGet()
         val started = System.currentTimeMillis()
-        prefs(context).edit().putLong("attempt", started).apply()
+        prefs(context).edit().putLong("attempt", started).commit()
         try {
             lock.withLock {
                 val c = get(context) ?: return@withLock
@@ -422,14 +425,14 @@ object Core {
                 lastRefresh = System.currentTimeMillis()
                 val after = c.eventCount()
                 val live = livePeers()
-                prefs(context).edit().putLong("synced", lastSyncedAt).apply()
+                prefs(context).edit().putLong("synced", lastSyncedAt).commit()
                 report(context)
                 if (after != before) SmartButtonComplication.requestUpdateAll(context)
                 Log.i(TAG, "sync ($why): $live live, ${after.toInt() - before.toInt()} nieuw, ${System.currentTimeMillis() - started} ms")
             }
         } finally {
             busy.decrementAndGet()
-            prefs(context).edit().putLong("end", System.currentTimeMillis()).apply()
+            prefs(context).edit().putLong("end", System.currentTimeMillis()).commit()
         }
     }
 
@@ -446,6 +449,15 @@ object Core {
         if (!peerRunning) return
         val quiet = System.currentTimeMillis() - lastSessionEnd(context) >= IDLE_TAIL_MS - 500
         if (busy.get() > 0 || visible.get() > 0 || listening || !quiet) return
+        // Nooit in een lus stoppen en opnieuw starten: elke start laadt de
+        // Rust-bibliotheek en de store. Kort geleden al gestopt: laten staan.
+        val now = System.currentTimeMillis()
+        val lastStop = prefs(context).getLong("stopped", 0L)
+        if (now - lastStop in 0 until MIN_STOP_GAP_MS) {
+            Log.i(TAG, "niet stoppen: ${(now - lastStop) / 1000} s geleden ook al")
+            return
+        }
+        prefs(context).edit().putLong("stopped", now).commit()
         Log.i(TAG, "niets meer open: proces stoppen zodat Iroh niet wakker houdt")
         android.os.Process.killProcess(android.os.Process.myPid())
     }

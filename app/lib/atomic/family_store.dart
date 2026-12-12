@@ -288,6 +288,23 @@ class FamilyStore {
   }
 
   /// Synct nu met alle bekende en verbonden apparaten.
+  /// De app komt in beeld of gaat weg. In beeld: meteen opnieuw zoeken (de
+  /// wachttijd na een mislukte poging telt niet) en alles ophalen, zodat je
+  /// binnen een paar seconden de laatste stand ziet, ook als Android de app
+  /// op de achtergrond niets laat doen.
+  void setForeground(bool inView) {
+    try {
+      node.peers.setForeground(inView);
+      if (inView) {
+        node.peers.searchAgain();
+        // Even wachten tot de server en de andere toestellen er weer zijn.
+        for (final d in const [Duration(seconds: 2), Duration(seconds: 6)]) {
+          Future.delayed(d, syncNow);
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> syncNow() async {
     try {
       await node.peers.syncNow();

@@ -21,6 +21,7 @@ class BaichuanClient {
   final int port;
 
   Socket? _socket;
+  StreamSubscription<Uint8List>? _socketSub;
   final _buf = BytesBuilder(copy: false);
   final _incoming = StreamController<BcMessage>.broadcast();
   Uint8List? _aesKey;
@@ -33,7 +34,7 @@ class BaichuanClient {
   Future<void> connect({Duration timeout = const Duration(seconds: 8)}) async {
     final s = await Socket.connect(host, port, timeout: timeout);
     _socket = s;
-    s.listen(_onData, onDone: _closed, onError: (_) => _closed(), cancelOnError: true);
+    _socketSub = s.listen(_onData, onDone: _closed, onError: (_) => _closed(), cancelOnError: true);
 
     // 1. Nonce vragen (leeg bericht, oude berichtklasse 1465).
     final nonceMsg = await _request(1, ch: 250, legacy: true, timeout: timeout);
@@ -70,9 +71,14 @@ class BaichuanClient {
     return types.any((t) => t.split(',').contains('cry'));
   }
 
+  /// Verbinding helemaal opruimen. Alleen `close()` laat de socket half open
+  /// staan (CLOSE_WAIT) als de camera eerst ophing; dat stapelde zich op.
   Future<void> close() async {
-    await _socket?.close();
+    final s = _socket;
     _socket = null;
+    await _socketSub?.cancel();
+    _socketSub = null;
+    s?.destroy();
   }
 
   // ── Berichten ──
@@ -97,9 +103,20 @@ class BaichuanClient {
     _buf.add(data);
     var bytes = _buf.takeBytes();
     while (true) {
-      final r = decodeMessage(bytes, aesKey: _aesKey);
+      final (BcMessage, int)? r;
+      try {
+        r = decodeMessage(bytes, aesKey: _aesKey);
+      } catch (_) {
+        // Onleesbare gegevens: ophangen in plaats van eindeloos proberen.
+        _closed();
+        return;
+      }
       if (r == null) break;
       final (msg, used) = r;
+      if (used <= 0 || used > bytes.length) {
+        _closed();
+        return;
+      }
       bytes = Uint8List.sublistView(bytes, used);
       final waiter = _waiting.remove((msg.cmd << 32) | msg.messId);
       if (waiter != null) {
@@ -112,11 +129,17 @@ class BaichuanClient {
   }
 
   void _closed() {
+    if (_socket == null && _waiting.isEmpty) return;
+    final s = _socket;
+    _socket = null;
+    _socketSub?.cancel();
+    _socketSub = null;
+    s?.destroy();
+    _buf.clear();
     for (final w in _waiting.values) {
       if (!w.isCompleted) w.completeError(BaichuanException('De camera verbrak de verbinding.'));
     }
     _waiting.clear();
-    _socket = null;
     _incoming.add(const BcMessage(-1, 0, null, ''));
   }
 

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../camera/camera_card.dart';
 import '../camera/cry_timeline.dart';
 import '../monitor/monitor_screen.dart';
+import '../settings/battery.dart';
 import '../settings/settings_screen.dart';
 import '../settings/welcome_screen.dart';
 import '../src/rust/api/babywatch.dart';
@@ -107,6 +108,14 @@ class _HomeBody extends StatelessWidget {
           ),
         if (state.error != null)
           GestureDetector(onTap: state.refresh, child: _Banner(state.error!, warn: true)),
+        if (state.backgroundRestricted && state.settings.hasAtomic)
+          GestureDetector(
+            onTap: BatterySettings.open,
+            child: const _Banner(
+                'Sync loopt alleen als de app open is: de batterij staat op Beperkt. '
+                'Tik hier, kies Batterij en zet hem op Onbeperkt.',
+                warn: true),
+          ),
         // Actieve babyfoon: live status en meeluisteren, boven de camera.
         MonitorHomeCards(state: state),
         if (withCamera) CameraCard(state: state, size: cameraSize),
