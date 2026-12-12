@@ -140,14 +140,13 @@ class FamilyStore {
       if (cancelled?.call() ?? false) throw const SearchCancelled();
       sawDevice |= node.peers.known.isNotEmpty || node.peers.liveIds.isNotEmpty;
       if (!sawDevice && DateTime.now().difference(started) > quiet) break;
-      for (final drive in await store._familyCandidates(home)) {
-        try {
-          await node.peers.syncNow();
-        } catch (_) {}
+      final candidates = await store._familyCandidates(home);
+      // De actieve drive verandert pas als we het gezin gevonden hebben.
+      if (candidates.isNotEmpty) await store.syncNow();
+      for (final drive in candidates) {
         try {
           final config = await store.discoverConfig(drive);
           await node.drives.switchTo(drive);
-          node.store.drive = drive;
           return (store, config);
         } catch (_) {
           // Nog niet compleet binnen, of geen Babywatch-drive.
@@ -165,8 +164,8 @@ class FamilyStore {
 
   /// Drives die het gezin kunnen zijn: de verwijzing die oudere versies in
   /// de privé drive zetten eerst, dan de drives van deze ouder.
-  Future<List<String>> _familyCandidates(String home) async {
-    final out = <String>[];
+  Future<Set<String>> _familyCandidates(String home) async {
+    final out = <String>{};
     for (final r in await childrenJson(home)) {
       final o = jsonDecode(r) as Map<String, dynamic>;
       final url = o[_bookmarkUrl];
@@ -174,7 +173,7 @@ class FamilyStore {
     }
     try {
       for (final d in await node.drives.list()) {
-        if (d.subject != home && !out.contains(d.subject)) out.add(d.subject);
+        if (d.subject != home) out.add(d.subject);
       }
     } catch (_) {}
     return out;
@@ -333,7 +332,6 @@ class FamilyStore {
         },
         const []);
     await node.drives.switchTo(drive);
-    node.store.drive = drive;
 
     final plan = ontologyPlan();
     final ontology = await _backend.createResource({
