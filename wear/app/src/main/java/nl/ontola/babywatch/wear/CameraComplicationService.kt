@@ -80,6 +80,13 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
 
         private fun lastFile(context: Context) = java.io.File(context.filesDir, "last.jpg")
 
+        /**
+         * Het nieuwste beeld dat al op het horloge staat (gepusht door de
+         * telefoon of zelf opgehaald), zonder netwerk. Voor de tegel.
+         */
+        fun newestSaved(context: Context): java.io.File? =
+            listOf(pushedFile(context), lastFile(context)).filter { it.exists() }.maxByOrNull { it.lastModified() }
+
         /** Het nieuwste beeld: net gepusht door de telefoon, anders zelf ophalen. */
         fun latest(context: Context): Bitmap? =
             pushed(context, PUSHED_FRESH_MS) ?: snapshot(context) ?: pushed(context, PUSHED_MAX_MS)
@@ -124,7 +131,9 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
                     lastError = null
                     // Bewaren voor als de camera later even niet bereikbaar is.
                     runCatching {
-                        lastFile(context).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+                        val tmp = java.io.File(context.filesDir, "last.tmp")
+                        tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+                        tmp.renameTo(lastFile(context))
                     }
                 }
         }
@@ -235,10 +244,12 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
         }
 
 
+        /** Nieuw beeld of nieuwe stand: wijzerplaat en tegel opnieuw laten tekenen. */
         fun requestUpdate(context: Context) {
             ComplicationDataSourceUpdateRequester
                 .create(context, ComponentName(context, CameraComplicationService::class.java))
                 .requestUpdateAll()
+            BabyTileService.requestUpdate(context)
         }
 
         /**

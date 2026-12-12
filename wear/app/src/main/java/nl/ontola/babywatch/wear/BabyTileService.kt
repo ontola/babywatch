@@ -1,6 +1,8 @@
 package nl.ontola.babywatch.wear
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.concurrent.futures.SuspendToFutureAdapter
 import androidx.wear.protolayout.ActionBuilders
@@ -27,8 +29,12 @@ import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.babywatch_core.WatchButton
 import uniffi.babywatch_core.WatchFace
 import java.io.ByteArrayOutputStream
@@ -50,11 +56,11 @@ class BabyTileService : TileService() {
                 SmartButtonComplication.requestUpdateAll(ctx)
             } ?: SyncReceiver.ifStale(ctx, "tegel", 5 * 60_000L)
             val faces = Core.dashboard(ctx)?.faces.orEmpty()
-            refreshCamera()
+            val frame = cameraFrame(ctx)
             TileBuilders.Tile.Builder()
-                .setResourcesVersion(version())
+                .setResourcesVersion(version(frame))
                 .setFreshnessIntervalMillis(5 * 60_000)
-                .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(faces)))
+                .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(faces, frame)))
                 .build()
         }
 
@@ -71,7 +77,9 @@ class BabyTileService : TileService() {
                     ).build(),
             )
         }
-        camera?.let { (bytes, w, h) ->
+        // Het beeld komt van schijf, niet uit het geheugen: het systeem vraagt
+        // de resources soms op nadat het proces van de tegel opnieuw is gestart.
+        encoded(applicationContext)?.let { (bytes, w, h) ->
             b.addIdToImageMapping(
                 CAMERA,
                 ResourceBuilders.ImageResource.Builder()
@@ -88,23 +96,30 @@ class BabyTileService : TileService() {
         b.build()
     }
 
-    private suspend fun refreshCamera() {
-        if (System.currentTimeMillis() - cameraAt < 60_000) return
-        val bmp = withContext(Dispatchers.IO) { CameraComplicationService.latest(applicationContext) } ?: return
-        val small = Bitmap.createScaledBitmap(bmp, 200, 200, true)
-        val out = ByteArrayOutputStream()
-        small.compress(Bitmap.CompressFormat.JPEG, 80, out)
-        camera = Triple(out.toByteArray(), small.width, small.height)
-        cameraAt = System.currentTimeMillis()
+    /**
+     * Het camerabeeld voor de tegel. Altijd meteen het nieuwste beeld dat al
+     * op het horloge staat (hetzelfde als op de wijzerplaat), ook als de
+     * camera nu niet bereikbaar is. Is dat ouder dan een minuut en staat het
+     * scherm aan, dan kort zelf een vers beeld proberen; duurt dat te lang,
+     * dan tekent de tegel zichzelf opnieuw zodra het binnen is.
+     */
+    private suspend fun cameraFrame(ctx: Context): java.io.File? {
+        val saved = CameraComplicationService.newestSaved(ctx)
+        val old = saved == null || System.currentTimeMillis() - saved.lastModified() > 60_000
+        val screenOn = ctx.getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: false
+        if (old && screenOn && ConfigStore.of(ctx).hasCamera) {
+            fetchJob(ctx)?.let { withTimeoutOrNull(2_500) { it.join() } }
+        }
+        return CameraComplicationService.newestSaved(ctx)
     }
 
-    private fun version() = "v1-$cameraAt"
+    private fun version(frame: java.io.File?) = "v2-${frame?.lastModified() ?: 0}"
 
-    private fun layout(faces: List<WatchFace>): LayoutElement {
+    private fun layout(faces: List<WatchFace>, frame: java.io.File?): LayoutElement {
         val col = Column.Builder()
             .setWidth(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-        if (camera != null) {
+        if (frame != null) {
             col.addContent(
                 Image.Builder()
                     .setResourceId(CAMERA)
@@ -120,6 +135,20 @@ class BabyTileService : TileService() {
                             ).build(),
                     ).build(),
             )
+            // Oud beeld: zeggen hoe oud, zoals de wijzerplaat dat ook doet.
+            val mins = (System.currentTimeMillis() - frame.lastModified()) / 60_000
+            if (mins >= 5) {
+                val age = when {
+                    mins < 60 -> "$mins min geleden"
+                    mins < 48 * 60 -> "${mins / 60} uur geleden"
+                    else -> "${mins / (24 * 60)} dagen geleden"
+                }
+                col.addContent(
+                    Text.Builder().setText(age)
+                        .setFontStyle(FontStyle.Builder().setSize(sp(10f)).setColor(argb(MUTED)).build())
+                        .build(),
+                )
+            }
             col.addContent(Spacer.Builder().setHeight(dp(6f)).build())
         }
         for (b in ORDER) {
@@ -249,8 +278,39 @@ class BabyTileService : TileService() {
             "diaper" to R.drawable.ic_diaper,
         )
 
-        @Volatile private var camera: Triple<ByteArray, Int, Int>? = null
-        @Volatile private var cameraAt = 0L
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        @Volatile private var fetching: Job? = null
+        @Volatile private var fetchedAt = 0L
+
+        /**
+         * Eén ophaalpoging tegelijk en hooguit één per minuut, zodat vaak
+         * opzij vegen de batterij niet leeg trekt. Lukt het, dan tekenen
+         * wijzerplaat en tegel het nieuwe beeld.
+         */
+        @Synchronized
+        private fun fetchJob(ctx: Context): Job? {
+            fetching?.takeIf { it.isActive }?.let { return it }
+            if (System.currentTimeMillis() - fetchedAt < 60_000) return null
+            fetchedAt = System.currentTimeMillis()
+            val app = ctx.applicationContext
+            return scope.launch {
+                if (CameraComplicationService.snapshot(app) != null) CameraComplicationService.requestUpdate(app)
+            }.also { fetching = it }
+        }
+
+        /** Klein JPEG-beeld voor de tegel, gemaakt van het nieuwste beeld op schijf. */
+        private fun encoded(ctx: Context): Triple<ByteArray, Int, Int>? {
+            val f = CameraComplicationService.newestSaved(ctx) ?: return null
+            val bmp = BitmapFactory.decodeFile(f.path) ?: return null
+            val small = Bitmap.createScaledBitmap(bmp, 200, 200, true)
+            val out = ByteArrayOutputStream()
+            small.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            return Triple(out.toByteArray(), small.width, small.height)
+        }
+
+        fun requestUpdate(context: Context) {
+            runCatching { TileService.getUpdater(context).requestUpdate(BabyTileService::class.java) }
+        }
 
         /** Donkere vulling van de knop, zoals op de watchface. */
         private fun dark(c: Int): Int =
