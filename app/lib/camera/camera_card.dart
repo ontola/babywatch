@@ -102,12 +102,22 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
   }
 
   Future<void> _open(Widget page) async {
-    // Niet twee streams tegelijk: het grote beeld neemt het over.
-    setState(() => _covered = true);
+    final route = MaterialPageRoute<void>(builder: (_) => page);
+    final closed = Navigator.of(context).push(route);
+    // Het grote beeld neemt dezelfde lopende stream over (zie LiveVideo).
+    // Pas na de overgang laat dit beeld los, zodat het niet leeg wordt
+    // terwijl het nog in beeld schuift.
+    var open = true;
+    unawaited(Future<void>.delayed(route.transitionDuration, () {
+      if (!mounted || !open) return;
+      setState(() => _covered = true);
+      _sync();
+    }));
+    await closed;
+    open = false;
+    if (!mounted) return;
+    setState(() => _covered = false);
     _sync();
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
-    if (mounted) setState(() => _covered = false);
-    if (mounted) setState(_sync);
   }
 
   @override
@@ -126,7 +136,11 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
           margin: widget.margin,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: InkWell(
-            onTap: () => _open(CameraScreen(state: widget.state, camera: _camera!.spec)),
+            onTap: () => _open(CameraScreen(
+                state: widget.state,
+                camera: _camera!.spec,
+                initialFrame: _frame,
+                initialAspect: _frame == null ? null : _aspect)),
             onLongPress: () => _open(CameraOverview(state: widget.state)),
             child: AspectRatio(
               aspectRatio: 1,

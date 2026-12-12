@@ -14,10 +14,20 @@ import 'live_video.dart';
 /// Groot live beeld met geluid. Standaard het hele camerabeeld; met
 /// "Ingezoomd" alleen het bedje, zoals op het horloge.
 class CameraScreen extends StatefulWidget {
-  const CameraScreen({super.key, required this.state, required this.camera});
+  const CameraScreen({
+    super.key,
+    required this.state,
+    required this.camera,
+    this.initialFrame,
+    this.initialAspect,
+  });
 
   final BabyState state;
   final CameraSpec camera;
+
+  /// Het laatste losse beeld van het kleine camerabeeld, om meteen te tonen.
+  final Uint8List? initialFrame;
+  final double? initialAspect;
 
   @override
   State<CameraScreen> createState() => _CameraScreenState();
@@ -26,16 +36,18 @@ class CameraScreen extends StatefulWidget {
 class _CameraScreenState extends State<CameraScreen> {
   late CameraSpec _spec = widget.camera;
   late final CameraSource _camera = widget.state.sourceOf(widget.camera)!;
-  Uint8List? _frame;
+  late Uint8List? _frame = widget.initialFrame;
   String? _error;
   bool _zoomed = false;
-  bool _live = false;
-  double _aspect = 16 / 9;
+  // Liep het live beeld al (op het hoofdscherm), dan neemt dit scherm die
+  // stream over en is er niets te laden.
+  late bool _live = livePlaying(_camera);
+  late double _aspect = widget.initialAspect ?? 16 / 9;
 
   @override
   void initState() {
     super.initState();
-    _still();
+    if (!_live) _still();
   }
 
   /// Eén los beeld om te tonen tot het live beeld loopt.
@@ -88,7 +100,11 @@ class _CameraScreenState extends State<CameraScreen> {
                 camera: _camera,
                 crop: _crop,
                 onAspect: (a) => setState(() => _aspect = a),
-                onPlaying: (live) => setState(() => _live = live),
+                onPlaying: (live) {
+                  setState(() => _live = live);
+                  // Viel de overgenomen stream weg voor er een los beeld was?
+                  if (!live && _frame == null) _still();
+                },
                 placeholder: _frame != null
                     ? CroppedImage(image: MemoryImage(_frame!), crop: _crop(_aspect))
                     : Center(
