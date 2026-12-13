@@ -203,7 +203,7 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
                           children: [
                             Row(
                               children: [
-                                _RoundButton(
+                                OverlayButton(
                                   tooltip: 'Terug',
                                   icon: Icons.arrow_back,
                                   onPressed: () => Navigator.of(context).maybePop(),
@@ -221,7 +221,7 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
                                     ),
                                   ),
                                 ),
-                                _RoundButton(
+                                OverlayButton(
                                   tooltip: _whole ? 'Inzoomen op de baby' : 'Hele camerabeeld',
                                   icon: _whole ? Icons.center_focus_strong : Icons.zoom_out_map,
                                   onPressed: () => setState(() {
@@ -230,7 +230,7 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
                                   }),
                                 ),
                                 const SizedBox(width: 8),
-                                _RoundButton(tooltip: 'Uitsnede aanpassen', icon: Icons.crop, onPressed: _editCrop),
+                                OverlayButton(tooltip: 'Uitsnede aanpassen', icon: Icons.crop, onPressed: _editCrop),
                               ],
                             ),
                             const Spacer(),
@@ -254,19 +254,4 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
       ),
     );
   }
-}
-
-class _RoundButton extends StatelessWidget {
-  const _RoundButton({required this.tooltip, required this.icon, required this.onPressed});
-
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.black54,
-    shape: const CircleBorder(),
-    child: IconButton(tooltip: tooltip, color: Colors.white, icon: Icon(icon), onPressed: onPressed),
-  );
 }

@@ -111,11 +111,13 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
     // Pas na de overgang laat dit beeld los, zodat het niet leeg wordt
     // terwijl het nog in beeld schuift.
     var open = true;
-    unawaited(Future<void>.delayed(route.transitionDuration, () {
-      if (!mounted || !open) return;
-      setState(() => _covered = true);
-      _sync();
-    }));
+    unawaited(
+      Future<void>.delayed(route.transitionDuration, () {
+        if (!mounted || !open) return;
+        setState(() => _covered = true);
+        _sync();
+      }),
+    );
     await closed;
     open = false;
     if (!mounted) return;
@@ -139,58 +141,73 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
           margin: widget.margin,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: InkWell(
-            onTap: () => _open(CameraFullscreen(
+            onTap: () => _open(
+              CameraFullscreen(
                 state: widget.state,
                 camera: _camera!.spec,
                 initialFrame: _frame,
-                initialAspect: _frame == null ? null : _aspect)),
+                initialAspect: _frame == null ? null : _aspect,
+              ),
+            ),
             onLongPress: () => _open(CameraOverview(state: widget.state)),
             child: AspectRatio(
               aspectRatio: 1,
-              child: Stack(fit: StackFit.expand, children: [
-                LiveVideo(
-                  camera: _camera!,
-                  active: _visible && !_covered,
-                  crop: (aspect) => cropRect.squareIn(aspect),
-                  onPlaying: (live) => setState(() {
-                    _live = live;
-                    _sync();
-                  }),
-                  placeholder: _frame != null
-                      ? CroppedImage(image: MemoryImage(_frame!), crop: crop)
-                      : Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text(_error ?? 'Camera laden...',
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  LiveVideo(
+                    camera: _camera!,
+                    active: _visible && !_covered,
+                    crop: (aspect) => cropRect.squareIn(aspect),
+                    onPlaying: (live) => setState(() {
+                      _live = live;
+                      _sync();
+                    }),
+                    placeholder: _frame != null
+                        ? CroppedImage(image: MemoryImage(_frame!), crop: crop)
+                        : Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Text(
+                                _error ?? 'Camera laden...',
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(color: BabyColors.muted)),
+                                style: const TextStyle(color: BabyColors.muted),
+                              ),
+                            ),
                           ),
-                        ),
-                ),
-                Positioned(
-                  left: 10,
-                  top: 10,
-                  child: _Chip(
-                    color: crying
-                        ? Colors.redAccent
-                        : (_live || _error == null ? Colors.green : BabyColors.muted),
-                    label: crying ? 'Huilt' : (_live || _error == null ? 'Live' : 'Geen verbinding'),
                   ),
-                ),
-                const Positioned(left: 8, bottom: 12, child: KeepAwakeSwitch()),
-                Positioned(right: 8, bottom: 8, child: MuteButton(camera: _camera!)),
-                Positioned(
-                  right: 4,
-                  top: 4,
-                  child: IconButton(
-                    tooltip: "Alle camera's",
-                    color: Colors.white,
-                    style: IconButton.styleFrom(backgroundColor: Colors.black38),
-                    icon: const Icon(Icons.grid_view, size: 18),
-                    onPressed: () => _open(CameraOverview(state: widget.state)),
+                  Positioned(
+                    left: 8,
+                    top: 8,
+                    // Even hoog als de knoppen, zodat ze op één lijn staan.
+                    child: SizedBox(
+                      height: overlaySize,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _Chip(
+                            color: crying
+                                ? Colors.redAccent
+                                : (_live || _error == null ? Colors.green : BabyColors.muted),
+                            label: crying ? 'Huilt' : (_live || _error == null ? 'Live' : 'Geen verbinding'),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ]),
+                  const Positioned(left: 8, bottom: 8, child: KeepAwakeSwitch()),
+                  Positioned(right: 8, bottom: 8, child: MuteButton(camera: _camera!)),
+                  Positioned(
+                    right: 8,
+                    top: 8,
+                    child: OverlayButton(
+                      tooltip: "Alle camera's",
+                      icon: Icons.grid_view,
+                      onPressed: () => _open(CameraOverview(state: widget.state)),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -208,19 +225,19 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.black54,
-        borderRadius: BorderRadius.circular(12),
+      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
+        ],
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
-      ]),
     );
   }
 }

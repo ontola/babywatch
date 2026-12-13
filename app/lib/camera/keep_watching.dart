@@ -135,7 +135,39 @@ class _Lifecycle with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) => unawaited(BackgroundAudio._changed(state));
 }
 
-/// Een pil over het camerabeeld met een icoon, tekst en schuifje.
+/// Maat van alle knoppen over het camerabeeld, zodat ze er hetzelfde uitzien.
+const overlaySize = 44.0;
+const _overlayIcon = 22.0;
+const _overlayColor = Colors.black54;
+
+/// Ronde knop over het camerabeeld.
+class OverlayButton extends StatelessWidget {
+  const OverlayButton({super.key, required this.tooltip, required this.icon, required this.onPressed});
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: Material(
+      color: _overlayColor,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onPressed,
+        child: SizedBox.square(
+          dimension: overlaySize,
+          child: Icon(icon, size: _overlayIcon, color: Colors.white),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Een pil over het camerabeeld met een icoon, tekst en schuifje, even hoog
+/// als [OverlayButton].
 class _Toggle extends StatelessWidget {
   const _Toggle({required this.icon, required this.label, required this.value, required this.onChanged});
 
@@ -147,26 +179,29 @@ class _Toggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.black54,
+      color: _overlayColor,
       shape: const StadiumBorder(),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: () => onChanged(!value),
-        child: Padding(
-          padding: const EdgeInsets.only(left: 10, right: 2),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: Colors.white),
-              const SizedBox(width: 6),
-              Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
-              SizedBox(
-                height: 32,
-                child: FittedBox(
-                  child: Switch(value: value, onChanged: onChanged),
+        child: SizedBox(
+          height: overlaySize,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 11, right: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: _overlayIcon, color: Colors.white),
+                const SizedBox(width: 6),
+                Text(label, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                SizedBox(
+                  height: 28,
+                  child: FittedBox(
+                    child: Switch(value: value, onChanged: onChanged),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -199,15 +234,10 @@ class MuteButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<bool>(
       valueListenable: liveMuted,
-      builder: (context, muted, _) => Material(
-        color: Colors.black54,
-        shape: const CircleBorder(),
-        child: IconButton(
-          tooltip: muted ? 'Geluid aan, ook op de achtergrond' : 'Geluid uit',
-          color: Colors.white,
-          icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
-          onPressed: () => muted ? BackgroundAudio.start(camera) : BackgroundAudio.stop(),
-        ),
+      builder: (context, muted, _) => OverlayButton(
+        tooltip: muted ? 'Geluid aan, ook op de achtergrond' : 'Geluid uit',
+        icon: muted ? Icons.volume_off : Icons.volume_up,
+        onPressed: () => muted ? BackgroundAudio.start(camera) : BackgroundAudio.stop(),
       ),
     );
   }
