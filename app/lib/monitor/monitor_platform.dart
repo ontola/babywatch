@@ -111,6 +111,16 @@ class MonitorPlatform {
     if (supported) await _ch.invokeMethod<bool>('startCameraAudio', {'name': name});
   }
 
+  /// Op de achtergrond: alleen het geluid van [url] afspelen, zonder beeld.
+  static Future<void> playCameraAudio(String url) async {
+    if (supported) await _ch.invokeMethod<bool>('playCameraAudio', {'url': url});
+  }
+
+  /// Terug op de voorgrond: de app speelt zelf weer, met beeld.
+  static Future<void> pauseCameraAudio() async {
+    if (supported) await _ch.invokeMethod<bool>('pauseCameraAudio');
+  }
+
   static Future<void> stopCameraAudio() async {
     if (supported) await _ch.invokeMethod<bool>('stopCameraAudio');
   }

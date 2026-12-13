@@ -134,7 +134,16 @@ object Monitor {
                     MonitorService.start(app, MonitorService.MODE_CAMERA)
                     result.success(true)
                 }
+                "playCameraAudio" -> {
+                    call.argument<String>("url")?.let { CameraAudio.play(app, it) }
+                    result.success(true)
+                }
+                "pauseCameraAudio" -> {
+                    CameraAudio.stop()
+                    result.success(true)
+                }
                 "stopCameraAudio" -> {
+                    CameraAudio.stop()
                     MonitorService.stop(app, MonitorService.MODE_CAMERA)
                     result.success(true)
                 }
@@ -558,9 +567,57 @@ class AlarmStopReceiver : android.content.BroadcastReceiver() {
 /** "Camerageluid stoppen" in de melding: service weg, en Dart zet de speler uit. */
 class CameraAudioStopReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        CameraAudio.stop()
         MonitorService.stop(context, MonitorService.MODE_CAMERA)
         Handler(Looper.getMainLooper()).post {
             runCatching { Monitor.channel?.invokeMethod("cameraAudioStopped", null) }
         }
+    }
+}
+
+/**
+ * Camerageluid met de app op de achtergrond: een eigen ExoPlayer die alleen
+ * het geluid ophaalt en decodeert, geen video (zuinig, zoals ListenService op
+ * het horloge). Op de voorgrond speelt de videospeler van Flutter.
+ */
+object CameraAudio {
+    private val main = Handler(Looper.getMainLooper())
+    private var player: androidx.media3.exoplayer.ExoPlayer? = null
+
+    fun play(ctx: Context, url: String) {
+        stop()
+        val p = androidx.media3.exoplayer.ExoPlayer.Builder(ctx.applicationContext).build()
+        player = p
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
+            .build()
+        p.setAudioAttributes(
+            androidx.media3.common.AudioAttributes.Builder()
+                .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_SPEECH)
+                .build(),
+            false,
+        )
+        p.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                android.util.Log.w("BabywatchCamAudio", "camerageluid haperde", error)
+                // Even wachten en opnieuw, tot je stopt of terug bent in de app.
+                main.postDelayed({
+                    if (player === p) {
+                        p.prepare()
+                        p.play()
+                    }
+                }, 5_000)
+            }
+        })
+        p.setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
+        p.prepare()
+        p.play()
+    }
+
+    fun stop() {
+        val p = player ?: return
+        player = null
+        p.release()
     }
 }

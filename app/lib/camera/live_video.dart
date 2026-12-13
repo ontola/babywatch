@@ -78,14 +78,9 @@ _Shared _acquire(CameraSource camera) {
 Future<VideoPlayerController> _open(CameraSource camera, _Shared s) async {
   try {
     final (uri, format) = await camera.live();
-    // Achtergrondspelen mag: met "geluid op de achtergrond" houdt
-    // [holdLive] de speler vast als de app dicht gaat. Zonder houder stopt
-    // LiveVideo hem zelf op de achtergrond.
-    final v = VideoPlayerController.networkUrl(
-      uri,
-      formatHint: format,
-      videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true),
-    );
+    // Op de achtergrond pauzeert de speler; geluid daar komt van een
+    // eigen speler zonder beeld (zie BackgroundAudio).
+    final v = VideoPlayerController.networkUrl(uri, formatHint: format);
     s.controller = v;
     await v.initialize();
     await v.setVolume(liveMuted.value ? 0 : 1);
@@ -115,65 +110,6 @@ void _release(_Shared s, {bool broken = false}) {
     close();
   } else {
     s.closing = Timer(_linger, close);
-  }
-}
-
-/// Houdt de speler van een camera vast zonder beeld te tonen, zodat het
-/// geluid doorloopt als de app op de achtergrond staat. Valt de stream weg,
-/// dan opnieuw verbinden. [LiveHold.release] laat weer los.
-class LiveHold {
-  LiveHold(this.camera) {
-    _take();
-  }
-
-  final CameraSource camera;
-  _Shared? _slot;
-  VideoPlayerController? _video;
-  Timer? _retry;
-  bool _released = false;
-
-  void _take() {
-    if (_released) return;
-    final slot = _acquire(camera);
-    _slot = slot;
-    slot.ready!.then((v) {
-      if (_released || !identical(_slot, slot)) return;
-      _video = v;
-      v.addListener(_check);
-      if (!v.value.isPlaying) unawaited(v.play());
-    }, onError: (Object _) => _again(slot));
-  }
-
-  void _check() {
-    final v = _video;
-    if (v == null) return;
-    if (v.value.hasError) {
-      final slot = _slot;
-      if (slot != null) _again(slot);
-    } else if (v.value.isInitialized && !v.value.isPlaying && !v.value.isBuffering) {
-      // Android pauzeert soms bij het wisselen van app: gewoon doorspelen.
-      unawaited(v.play());
-    }
-  }
-
-  void _again(_Shared slot) {
-    if (!identical(_slot, slot)) return;
-    _video?.removeListener(_check);
-    _video = null;
-    _slot = null;
-    _release(slot, broken: true);
-    _retry?.cancel();
-    _retry = Timer(const Duration(seconds: 5), _take);
-  }
-
-  void release() {
-    _released = true;
-    _retry?.cancel();
-    _video?.removeListener(_check);
-    _video = null;
-    final slot = _slot;
-    _slot = null;
-    if (slot != null) _release(slot);
   }
 }
 

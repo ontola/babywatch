@@ -70,4 +70,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
     // Websocket naar Home Assistant voor de camerasensoren.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Camerageluid op de achtergrond zonder beeld (CameraAudio in Monitor.kt).
+    // Zelfde versie als video_player_android.
+    implementation("androidx.media3:media3-exoplayer:1.9.2")
+    implementation("androidx.media3:media3-exoplayer-hls:1.9.2")
+    implementation("androidx.media3:media3-exoplayer-rtsp:1.9.2")
 }

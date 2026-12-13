@@ -56,23 +56,26 @@ class KeepAwake {
 
 /// Geluid van de camera, ook op de achtergrond, zoals een media-app: zet je
 /// het geluid aan, dan blijft het spelen met de app dicht of het scherm uit,
-/// met een melding om te stoppen. De achtergrond alleen op Android; elders
-/// alleen het geluid aan of uit.
+/// met een melding om te stoppen. Op de voorgrond speelt het geluid mee met
+/// het beeld; op de achtergrond neemt een speler in Android het over die
+/// alleen het geluid ophaalt en geen video decodeert (zuinig, zoals op het
+/// horloge). De achtergrond alleen op Android; elders alleen geluid aan of uit.
 class BackgroundAudio {
   /// De camera (key) waarnaar je nu luistert, of null.
   static final camera = ValueNotifier<String?>(null);
   static bool get supported => MonitorPlatform.supported;
-  static LiveHold? _hold;
+  static CameraSource? _source;
+  static final _lifecycle = _Lifecycle();
   static var _init = false;
+  static var _background = false;
 
   /// Geluid aan voor [cam], en blijven luisteren op de achtergrond.
   static Future<void> start(CameraSource cam) async {
-    if (!supported) {
-      liveMuted.value = false;
-      return;
-    }
+    liveMuted.value = false;
+    if (!supported) return;
     if (!_init) {
       _init = true;
+      WidgetsBinding.instance.addObserver(_lifecycle);
       // Gestopt via de melding: dan staat de app meestal op de achtergrond,
       // en moet het straks niet ineens weer geluid geven.
       MonitorPlatform.onCameraAudioStopped(() {
@@ -80,11 +83,11 @@ class BackgroundAudio {
         liveMuted.value = true;
       });
     }
-    _hold?.release();
-    _hold = LiveHold(cam);
+    _source = cam;
     camera.value = cam.key;
-    liveMuted.value = false;
     try {
+      // De dienst nu starten, nu de app op de voorgrond staat: vanaf de
+      // achtergrond mag Android dat niet meer.
       await MonitorPlatform.startCameraAudio(cam.spec.name);
     } catch (e) {
       debugPrint('camerageluid op de achtergrond niet te starten: $e');
@@ -102,10 +105,34 @@ class BackgroundAudio {
   }
 
   static void _end() {
-    _hold?.release();
-    _hold = null;
+    _source = null;
     camera.value = null;
   }
+
+  static Future<void> _changed(AppLifecycleState s) async {
+    final background = s == AppLifecycleState.paused || s == AppLifecycleState.hidden;
+    if (s == AppLifecycleState.inactive || background == _background) return;
+    _background = background;
+    final cam = _source;
+    if (cam == null) return;
+    try {
+      if (background) {
+        final (uri, _) = await cam.live();
+        // Intussen terug of gestopt?
+        if (!_background || _source != cam) return;
+        await MonitorPlatform.playCameraAudio(uri.toString());
+      } else {
+        await MonitorPlatform.pauseCameraAudio();
+      }
+    } catch (e) {
+      debugPrint('camerageluid op de achtergrond haperde: $e');
+    }
+  }
+}
+
+class _Lifecycle with WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => unawaited(BackgroundAudio._changed(state));
 }
 
 /// Een pil over het camerabeeld met een icoon, tekst en schuifje.
