@@ -5,17 +5,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
 import '../ui/theme.dart';
-import 'camera_screen.dart';
+import 'camera_fullscreen.dart';
 import 'cameras.dart';
 import 'reolink.dart';
 import 'camera_overview.dart';
 import 'crop.dart';
+import 'keep_watching.dart';
 import 'live_video.dart';
 
 /// Live camerabeeld bovenaan het hoofdscherm, ingezoomd op het bedje, met een
-/// knop voor het geluid. Streamt alleen zolang de app op de voorgrond staat;
-/// tot het live beeld er is ververst een los beeld elke twee seconden. Tik
-/// voor het grote beeld. Zonder camera niets: "Camera toevoegen" staat bij
+/// knop voor het geluid en een schuifje "Scherm aan". Streamt alleen zolang
+/// de app op de voorgrond staat; tot het live beeld er is ververst een los
+/// beeld elke twee seconden. Tik voor het volle scherm. Zonder camera niets: "Camera toevoegen" staat bij
 /// de acties onderaan het hoofdscherm.
 class CameraCard extends StatefulWidget {
   const CameraCard({super.key, required this.state, this.size = 300, this.margin = const EdgeInsets.only(bottom: 16)});
@@ -46,6 +47,7 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    KeepAwake.attach();
     _sync();
   }
 
@@ -97,6 +99,7 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    KeepAwake.detach();
     _timer?.cancel();
     super.dispose();
   }
@@ -136,7 +139,7 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
           margin: widget.margin,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: InkWell(
-            onTap: () => _open(CameraScreen(
+            onTap: () => _open(CameraFullscreen(
                 state: widget.state,
                 camera: _camera!.spec,
                 initialFrame: _frame,
@@ -174,7 +177,8 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
                     label: crying ? 'Huilt' : (_live || _error == null ? 'Live' : 'Geen verbinding'),
                   ),
                 ),
-                const Positioned(right: 8, bottom: 8, child: MuteButton()),
+                const Positioned(left: 8, bottom: 12, child: KeepAwakeSwitch()),
+                Positioned(right: 8, bottom: 8, child: MuteButton(camera: _camera!)),
                 Positioned(
                   right: 4,
                   top: 4,

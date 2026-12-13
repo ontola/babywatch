@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
 import '../ui/theme.dart';
-import 'camera_screen.dart';
+import 'camera_fullscreen.dart';
+import 'crop_editor.dart';
 import 'camera_wizard.dart';
 import 'cameras.dart';
 import 'reolink.dart';
@@ -99,7 +100,7 @@ class _CameraOverviewState extends State<CameraOverview> {
             isMain: c.key == main?.key,
             haHere: ha != null,
             onOpen: (source) => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => CameraScreen(state: state, camera: c))),
+                builder: (_) => CameraFullscreen(state: state, camera: c))),
             onLinkHa: () => _add(haOnly: true),
             onMain: () => _try(() => state.makeMain(c)),
             onCrop: (source) => _crop(c, source),

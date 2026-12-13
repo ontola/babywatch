@@ -69,6 +69,8 @@ dependencies:
   app_links: ^7.2.2
   share_plus: ^13.3.1
   video_player: ^2.14.1
+  # Scherm aan laten bij het camerabeeld.
+  wakelock_plus: ^1.8.2
   pointycastle: ^4.0.0
 
 dev_dependencies:

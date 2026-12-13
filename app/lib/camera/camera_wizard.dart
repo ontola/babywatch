@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
 import '../ui/theme.dart';
-import 'camera_screen.dart';
+import 'crop_editor.dart';
 import 'cameras.dart';
 import 'crop.dart';
 import 'discovery.dart';

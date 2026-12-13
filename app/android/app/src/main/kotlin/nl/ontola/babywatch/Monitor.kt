@@ -129,6 +129,15 @@ object Monitor {
                     MonitorService.stop(app, MonitorService.MODE_LISTEN)
                     result.success(true)
                 }
+                "startCameraAudio" -> {
+                    MonitorService.cameraName = call.argument<String>("name") ?: "de camera"
+                    MonitorService.start(app, MonitorService.MODE_CAMERA)
+                    result.success(true)
+                }
+                "stopCameraAudio" -> {
+                    MonitorService.stop(app, MonitorService.MODE_CAMERA)
+                    result.success(true)
+                }
                 "alarm" -> {
                     Alarm.set(app, call.argument<Boolean>("on") ?: false, call.argument<String>("text") ?: "")
                     result.success(true)
@@ -219,17 +228,37 @@ class MonitorService : Service() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = Notification.Builder(this, CHANNEL)
+        // Alleen camerageluid: een eigen tekst en een knop om te stoppen.
+        val cameraOnly = !monitor && !modes.contains(MODE_LISTEN) && modes.contains(MODE_CAMERA)
+        val b = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (monitor) "Babyfoon staat aan" else "Je luistert naar de babyfoon")
-            .setContentText(if (monitor) "Deze telefoon luistert naar de baby." else "Tik om de babyfoon te openen.")
+            .setContentTitle(
+                when {
+                    monitor -> "Babyfoon staat aan"
+                    cameraOnly -> "Je luistert naar $cameraName"
+                    else -> "Je luistert naar de babyfoon"
+                },
+            )
+            .setContentText(
+                when {
+                    monitor -> "Deze telefoon luistert naar de baby."
+                    cameraOnly -> "Geluid van de camera, ook met het scherm uit."
+                    else -> "Tik om de babyfoon te openen."
+                },
+            )
             .setContentIntent(open)
             .setOngoing(true)
-            .build()
+        if (modes.contains(MODE_CAMERA)) {
+            val stop = PendingIntent.getBroadcast(
+                this, 3, Intent(this, CameraAudioStopReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
+            )
+            b.addAction(Notification.Action.Builder(null, "Camerageluid stoppen", stop).build())
+        }
+        val n = b.build()
         if (Build.VERSION.SDK_INT >= 30) {
             var type = 0
             if (monitor) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            if (modes.contains(MODE_LISTEN)) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            if (modes.contains(MODE_LISTEN) || modes.contains(MODE_CAMERA)) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             startForeground(ID, n, type)
         } else {
             startForeground(ID, n)
@@ -324,6 +353,9 @@ class MonitorService : Service() {
     companion object {
         const val MODE_MONITOR = "monitor"
         const val MODE_LISTEN = "listen"
+        /** Geluid van de camera (videospeler in Flutter) op de achtergrond. */
+        const val MODE_CAMERA = "camera"
+        var cameraName = "de camera"
         private const val CHANNEL = "monitor"
         private const val ID = 2
 
@@ -519,6 +551,16 @@ class AlarmStopReceiver : android.content.BroadcastReceiver() {
             Handler(Looper.getMainLooper()).post {
                 runCatching { Monitor.channel?.invokeMethod("alarmStopped", null) }
             }
+        }
+    }
+}
+
+/** "Camerageluid stoppen" in de melding: service weg, en Dart zet de speler uit. */
+class CameraAudioStopReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        MonitorService.stop(context, MonitorService.MODE_CAMERA)
+        Handler(Looper.getMainLooper()).post {
+            runCatching { Monitor.channel?.invokeMethod("cameraAudioStopped", null) }
         }
     }
 }

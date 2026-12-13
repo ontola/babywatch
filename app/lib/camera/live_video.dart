@@ -78,7 +78,14 @@ _Shared _acquire(CameraSource camera) {
 Future<VideoPlayerController> _open(CameraSource camera, _Shared s) async {
   try {
     final (uri, format) = await camera.live();
-    final v = VideoPlayerController.networkUrl(uri, formatHint: format);
+    // Achtergrondspelen mag: met "geluid op de achtergrond" houdt
+    // [holdLive] de speler vast als de app dicht gaat. Zonder houder stopt
+    // LiveVideo hem zelf op de achtergrond.
+    final v = VideoPlayerController.networkUrl(
+      uri,
+      formatHint: format,
+      videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true),
+    );
     s.controller = v;
     await v.initialize();
     await v.setVolume(liveMuted.value ? 0 : 1);
@@ -108,6 +115,65 @@ void _release(_Shared s, {bool broken = false}) {
     close();
   } else {
     s.closing = Timer(_linger, close);
+  }
+}
+
+/// Houdt de speler van een camera vast zonder beeld te tonen, zodat het
+/// geluid doorloopt als de app op de achtergrond staat. Valt de stream weg,
+/// dan opnieuw verbinden. [LiveHold.release] laat weer los.
+class LiveHold {
+  LiveHold(this.camera) {
+    _take();
+  }
+
+  final CameraSource camera;
+  _Shared? _slot;
+  VideoPlayerController? _video;
+  Timer? _retry;
+  bool _released = false;
+
+  void _take() {
+    if (_released) return;
+    final slot = _acquire(camera);
+    _slot = slot;
+    slot.ready!.then((v) {
+      if (_released || !identical(_slot, slot)) return;
+      _video = v;
+      v.addListener(_check);
+      if (!v.value.isPlaying) unawaited(v.play());
+    }, onError: (Object _) => _again(slot));
+  }
+
+  void _check() {
+    final v = _video;
+    if (v == null) return;
+    if (v.value.hasError) {
+      final slot = _slot;
+      if (slot != null) _again(slot);
+    } else if (v.value.isInitialized && !v.value.isPlaying && !v.value.isBuffering) {
+      // Android pauzeert soms bij het wisselen van app: gewoon doorspelen.
+      unawaited(v.play());
+    }
+  }
+
+  void _again(_Shared slot) {
+    if (!identical(_slot, slot)) return;
+    _video?.removeListener(_check);
+    _video = null;
+    _slot = null;
+    _release(slot, broken: true);
+    _retry?.cancel();
+    _retry = Timer(const Duration(seconds: 5), _take);
+  }
+
+  void release() {
+    _released = true;
+    _retry?.cancel();
+    _video?.removeListener(_check);
+    _video = null;
+    final slot = _slot;
+    _slot = null;
+    if (slot != null) _release(slot);
   }
 }
 
@@ -252,36 +318,17 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final v = _video;
     final ready = v != null && v.value.isInitialized;
-    return Stack(fit: StackFit.expand, children: [
-      widget.placeholder,
-      if (ready)
-        AnimatedOpacity(
-          opacity: _playing ? 1 : 0,
-          duration: const Duration(milliseconds: 250),
-          child: Cropped(crop: widget.crop(v.value.aspectRatio), child: VideoPlayer(v)),
-        ),
-    ]);
-  }
-}
-
-/// Knop voor geluid aan of uit, over het beeld heen.
-class MuteButton extends StatelessWidget {
-  const MuteButton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: liveMuted,
-      builder: (context, muted, _) => Material(
-        color: Colors.black54,
-        shape: const CircleBorder(),
-        child: IconButton(
-          tooltip: muted ? 'Geluid aan' : 'Geluid uit',
-          color: Colors.white,
-          icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
-          onPressed: () => liveMuted.value = !muted,
-        ),
-      ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.placeholder,
+        if (ready)
+          AnimatedOpacity(
+            opacity: _playing ? 1 : 0,
+            duration: const Duration(milliseconds: 250),
+            child: Cropped(crop: widget.crop(v.value.aspectRatio), child: VideoPlayer(v)),
+          ),
+      ],
     );
   }
 }
