@@ -74,9 +74,14 @@ def build(target, operation, number, temp):
         raise ValueError("Missing signing configuration")
     if target in ("ios", "phone"):
         flags = ["--release", "--no-pub", f"--build-number={number}"]
-        if os.environ.get("MOBILE_SENTRY_DSN"):
+        dsn = os.environ.get("MOBILE_SENTRY_DSN", "")
+        if dsn:
+            if not re.fullmatch(r"https://[a-zA-Z0-9_-]+@[a-zA-Z0-9.-]+(:[0-9]+)?/[0-9]+", dsn):
+                raise ValueError("Expected a public HTTPS project DSN")
             flags += ["--dart-define=MOBILE_SENTRY_DSN=" + os.environ["MOBILE_SENTRY_DSN"],
                       f"--dart-define=MOBILE_BUILD={number}"]
+        else:
+            print("::notice::Mobile Sentry disabled for this build")
         if target == "ios":
             if not signed:
                 subprocess.run(["flutter", "build", "ios", "--no-codesign", *flags], cwd=APP, check=True)

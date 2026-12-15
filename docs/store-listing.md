@@ -98,6 +98,33 @@ tracking, no subscription. The app is open source.
 Babywatch is a helper, not a medical device. The "almost time" ring is based on
 your own rhythm and general guidelines, not on medical advice.
 
+## App Store (nl-NL)
+
+**Naam**  
+Babywatch: babylogboek
+
+**Ondertitel**  
+Voeding, slaap en luiers
+
+**Zoekwoorden**  
+baby,fles,luier,slapen,voeden,groei,gewicht,ouders,dagboek,tijdlijn
+
+**Beschrijving**
+
+Wanneer heeft je baby voor het laatst gedronken? Met één tik leg je een fles,
+een slaapje of een schone luier vast. Op het beginscherm zie je meteen hoe
+lang het geleden is. In de tijdlijn kijk je samen terug op de dag.
+
+Bekijk hoeveel je baby sliep en houd gewicht, lengte en hoofdomtrek bij.
+Koppel de telefoon van de andere ouder via een QR-code om samen hetzelfde
+logboek te gebruiken. De gegevens staan op jullie gekoppelde apparaten.
+
+Babywatch is een hulpmiddel voor ouders. De overzichten en groeicurves
+geven geen medisch advies.
+
+Gebruik voor iOS eigen beelden van de tijdlijn, de knoppen en het groeioverzicht
+met fictieve gegevens. Controleer koppelen op twee iPhones vóór indiening.
+
 ## Watchface-listing (apart package nl.ontola.babywatch.watchface)
 
 **Naam:** Babywatch wijzerplaat / Babywatch watch face
