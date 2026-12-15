@@ -27,6 +27,9 @@ import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.protolayout.TimelineBuilders
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
+import androidx.wear.protolayout.TypeBuilders
+import androidx.wear.protolayout.expression.DynamicBuilders.DynamicInstant
+import androidx.wear.protolayout.expression.DynamicBuilders.DynamicString
 import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +41,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.babywatch_core.WatchButton
 import uniffi.babywatch_core.WatchFace
 import java.io.ByteArrayOutputStream
+import java.time.Instant
 
 /**
  * Tegel voor wie een eigen wijzerplaat houdt: opzij vegen en je ziet de
@@ -48,27 +52,38 @@ class BabyTileService : TileService() {
 
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> =
         SuspendToFutureAdapter.launchFuture(Dispatchers.IO) {
-            val ctx = applicationContext
-            // Tik op een rij: loggen, daarna de nieuwe stand tekenen.
-            val clicked = requestParams.currentState.lastClickableId
-            runCatching { WatchButton.valueOf(clicked) }.getOrNull()?.let { b ->
-                Core.busy.incrementAndGet()
-                try {
-                    Core.queueTap(ctx, b)
-                    if (Core.storeTaps(ctx)) SyncReceiver.send(ctx, "tik op tegel")
-                } finally {
-                    Core.busy.decrementAndGet()
-                }
-                SmartButtonComplication.requestUpdateAll(ctx)
-            } ?: SyncReceiver.ifStale(ctx, "tegel", 5 * 60_000L)
-            val faces = Core.dashboard(ctx)?.faces.orEmpty()
-            val frame = cameraFrame(ctx)
-            TileBuilders.Tile.Builder()
-                .setResourcesVersion(version(frame))
-                .setFreshnessIntervalMillis(5 * 60_000)
-                .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(faces, frame)))
-                .build()
+            // Zolang we tekenen mag een sync die net klaar is het proces niet stoppen:
+            // dan bleef de oude tegel staan.
+            Core.drawing.incrementAndGet()
+            try {
+                tile(requestParams)
+            } finally {
+                Core.drawing.decrementAndGet()
+            }
         }
+
+    private suspend fun tile(requestParams: RequestBuilders.TileRequest): TileBuilders.Tile {
+        val ctx = applicationContext
+        // Tik op een rij: loggen, daarna de nieuwe stand tekenen.
+        val clicked = requestParams.currentState.lastClickableId
+        runCatching { WatchButton.valueOf(clicked) }.getOrNull()?.let { b ->
+            Core.busy.incrementAndGet()
+            try {
+                Core.queueTap(ctx, b)
+                if (Core.storeTaps(ctx)) SyncReceiver.send(ctx, "tik op tegel")
+            } finally {
+                Core.busy.decrementAndGet()
+            }
+            SmartButtonComplication.requestUpdateAll(ctx)
+        } ?: SyncReceiver.ifStale(ctx, "tegel", 5 * 60_000L)
+        val faces = Core.dashboard(ctx)?.faces.orEmpty()
+        val frame = cameraFrame(ctx)
+        return TileBuilders.Tile.Builder()
+            .setResourcesVersion(version(frame))
+            .setFreshnessIntervalMillis(5 * 60_000)
+            .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(faces, frame)))
+            .build()
+    }
 
     override fun onTileResourcesRequest(
         requestParams: RequestBuilders.ResourcesRequest,
@@ -186,7 +201,7 @@ class BabyTileService : TileService() {
                     .build(),
             )
             .addContent(
-                Text.Builder().setText(elapsed(face?.elapsed))
+                elapsedText(face)
                     .setFontStyle(
                         FontStyle.Builder().setSize(sp(16f)).setColor(argb(color))
                             .setWeight(LayoutElementBuilders.FONT_WEIGHT_BOLD).build(),
@@ -321,6 +336,28 @@ class BabyTileService : TileService() {
         /** Donkere vulling van de knop, zoals op de watchface. */
         private fun dark(c: Int): Int =
             Color.argb(0xE6, Color.red(c) / 4, Color.green(c) / 4, Color.blue(c) / 4)
+
+        /**
+         * De tijd telt op het horloge zelf door. Een tegel wordt maar af en toe
+         * opnieuw getekend; met vaste tekst stond er een uur later nog "3m".
+         */
+        fun elapsedText(face: WatchFace?): Text.Builder {
+            val now = elapsed(face?.elapsed)
+            val since = face?.sinceMs ?: return Text.Builder().setText(now)
+            val d = DynamicInstant.withSecondsPrecision(Instant.ofEpochMilli(since))
+                .durationUntil(DynamicInstant.platformTimeWithSecondsPrecision())
+            val hours = d.toIntHours()
+            val m = d.minutesPart.format().concat(DynamicString.constant("m"))
+            val live = DynamicString.onCondition(hours.gt(0))
+                .use(hours.format().concat(DynamicString.constant("h ")).concat(m))
+                .elseUse(m)
+            return Text.Builder()
+                .setText(TypeBuilders.StringProp.Builder(now).setDynamicValue(live).build())
+                .setLayoutConstraintsForDynamicText(
+                    TypeBuilders.StringLayoutConstraint.Builder("00h 00m")
+                        .setAlignment(LayoutElementBuilders.TEXT_ALIGN_START).build(),
+                )
+        }
 
         /** "2:10" wordt "2h 10m", "0:04" wordt "4m", zoals de watchface. */
         fun elapsed(s: String?): String {

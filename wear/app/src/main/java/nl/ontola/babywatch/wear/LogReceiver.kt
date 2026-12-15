@@ -21,14 +21,14 @@ class LogReceiver : BroadcastReceiver() {
         // in de store en versturen gebeurt daarna op de achtergrond.
         Core.queueTap(context.applicationContext, button)
         vibrate(context, true)
-        SmartButtonComplication.requestUpdateAll(context)
+        Core.redraw(context)
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 try {
                     val ok = Core.storeTaps(context.applicationContext)
                     if (!ok) vibrate(context, false)
-                    SmartButtonComplication.requestUpdateAll(context)
+                    Core.redraw(context)
                     if (ok) Core.sync(context.applicationContext, "tik")
                 } finally {
                     Core.busy.decrementAndGet()

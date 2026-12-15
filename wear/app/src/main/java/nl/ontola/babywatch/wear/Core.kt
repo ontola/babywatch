@@ -166,6 +166,12 @@ object Core {
         prefs(context).edit().putString("taps", taps.joinToString(";") { (b, at) -> "${b.name}:$at" }).commit()
     }
 
+    /** Nieuwe stand: wijzerplaat en tegel opnieuw tekenen. */
+    fun redraw(context: Context) {
+        SmartButtonComplication.requestUpdateAll(context)
+        BabyTileService.requestUpdate(context)
+    }
+
     /** Laatste fout bij starten of syncen, voor op het scherm. */
     @Volatile var lastError: String? = null
         private set
@@ -194,6 +200,10 @@ object Core {
 
     /** Sync-sessies en verzoeken die nog bezig zijn; dan niet stoppen. */
     val busy = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Tegels die nu getekend worden; dan niet stoppen. Los van [busy]: tekenen
+     *  mag een seintje van de telefoon niet tegenhouden. */
+    val drawing = java.util.concurrent.atomic.AtomicInteger(0)
 
     /** Schermen van de app die open staan; dan blijft Iroh live. */
     val visible = java.util.concurrent.atomic.AtomicInteger(0)
@@ -378,7 +388,7 @@ object Core {
             lastRefresh = now
             val after = c.eventCount()
             // Nieuwe data via de sync: laat de watchface de knoppen opnieuw ophalen.
-            if (after != before) SmartButtonComplication.requestUpdateAll(context)
+            if (after != before) redraw(context)
         }
         c.dashboard(now).also { cached = it }
     }
@@ -492,7 +502,7 @@ object Core {
                 val live = livePeers()
                 prefs(context).edit().putLong("synced", lastSyncedAt).commit()
                 report(context)
-                if (after != before) SmartButtonComplication.requestUpdateAll(context)
+                if (after != before) redraw(context)
                 Log.i(TAG, "sync ($why): $live live, ${after.toInt() - before.toInt()} nieuw, ${System.currentTimeMillis() - started} ms")
             }
         } finally {
@@ -513,7 +523,7 @@ object Core {
         kotlinx.coroutines.delay(IDLE_TAIL_MS)
         if (!peerRunning) return
         val quiet = System.currentTimeMillis() - lastSessionEnd(context) >= IDLE_TAIL_MS - 500
-        if (busy.get() > 0 || visible.get() > 0 || listening || !quiet) return
+        if (busy.get() > 0 || drawing.get() > 0 || visible.get() > 0 || listening || !quiet) return
         if (queuedTaps(context).isNotEmpty()) return
         // Nooit in een lus stoppen en opnieuw starten: elke start laadt de
         // Rust-bibliotheek en de store. Kort geleden al gestopt: laten staan.
