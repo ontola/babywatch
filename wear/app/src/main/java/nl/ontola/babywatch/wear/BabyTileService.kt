@@ -52,7 +52,13 @@ class BabyTileService : TileService() {
             // Tik op een rij: loggen, daarna de nieuwe stand tekenen.
             val clicked = requestParams.currentState.lastClickableId
             runCatching { WatchButton.valueOf(clicked) }.getOrNull()?.let { b ->
-                if (Core.press(ctx, b)) SyncReceiver.send(ctx, "tik op tegel")
+                Core.busy.incrementAndGet()
+                try {
+                    Core.queueTap(ctx, b)
+                    if (Core.storeTaps(ctx)) SyncReceiver.send(ctx, "tik op tegel")
+                } finally {
+                    Core.busy.decrementAndGet()
+                }
                 SmartButtonComplication.requestUpdateAll(ctx)
             } ?: SyncReceiver.ifStale(ctx, "tegel", 5 * 60_000L)
             val faces = Core.dashboard(ctx)?.faces.orEmpty()
