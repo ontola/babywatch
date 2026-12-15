@@ -1,6 +1,14 @@
 name: Mobile stores
-run-name: Store · ${{ inputs.target }} · ${{ inputs.operation }} · ${{ inputs.build }}
+run-name: Store · ${{ inputs.target || 'all' }} · ${{ inputs.operation || 'check' }} · ${{ inputs.build || github.run_number }}
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/stores.yml'
+      - 'tools/store.py'
+      - 'tools/ios_signing.py'
+      - 'app/ios/**'
+      - 'app/android/app/build.gradle.kts'
+      - 'wear/release.gradle.kts'
   workflow_dispatch:
     inputs:
       target:
@@ -24,20 +32,25 @@ permissions:
 
 concurrency:
   # Phone and Wear share one Play application and must not edit it concurrently.
-  group: babywatch-store-${{ inputs.target == 'ios' && 'ios' || 'play' }}
+  group: babywatch-store-${{ github.event.pull_request.number || (inputs.target == 'ios' && 'ios' || 'play') }}
   cancel-in-progress: false
 
 env:
-  BUILD_NUMBER: ${{ inputs.build }}
-  TARGET: ${{ inputs.target }}
-  OPERATION: ${{ inputs.operation }}
+  BUILD_NUMBER: ${{ inputs.build || '1' }}
+  OPERATION: ${{ inputs.operation || 'check' }}
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ${{ inputs.target == 'ios' && 'macos-26' || 'ubuntu-latest' }}
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ github.event_name == 'pull_request' && fromJSON('["phone","wear","watchface","ios"]') || fromJSON(format('["{0}"]', inputs.target)) }}
+    env:
+      TARGET: ${{ matrix.target }}
+    runs-on: ${{ matrix.target == 'ios' && 'macos-26' || 'ubuntu-latest' }}
     timeout-minutes: 90
-    environment: ${{ inputs.operation == 'check' && 'mobile-checks' || (inputs.target == 'ios' && 'mobile-ios' || 'mobile-android') }}
+    environment: ${{ (github.event_name == 'pull_request' || inputs.operation == 'check') && 'mobile-checks' || (matrix.target == 'ios' && 'mobile-ios' || 'mobile-android') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -45,32 +58,32 @@ jobs:
       - name: Validate the target and set the version for this checkout
         run: python3 tools/store.py version
       - name: Make space on the Android runner
-        if: inputs.target != 'ios'
+        if: matrix.target != 'ios'
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ inputs.target == 'ios' && 'aarch64-apple-ios' || 'aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android' }}
+          targets: ${{ matrix.target == 'ios' && 'aarch64-apple-ios' || 'aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android' }}
       - uses: actions/setup-java@v4
-        if: inputs.target != 'ios'
+        if: matrix.target != 'ios'
         with:
           distribution: temurin
           java-version: '17'
       - uses: subosito/flutter-action@v2
-        if: inputs.target == 'phone' || inputs.target == 'ios'
+        if: matrix.target == 'phone' || matrix.target == 'ios'
         with:
           flutter-version: 3.50.2
           channel: stable
       - name: Resolve Flutter dependencies
-        if: inputs.target == 'phone' || inputs.target == 'ios'
+        if: matrix.target == 'phone' || matrix.target == 'ios'
         working-directory: app
         run: flutter pub get
       - name: Prepare Wear OS
-        if: inputs.target == 'wear' || inputs.target == 'watchface'
+        if: matrix.target == 'wear'
         run: |
           cargo install cargo-ndk --locked
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
       - name: Configure Android release signing
-        if: inputs.target != 'ios' && inputs.operation != 'check'
+        if: matrix.target != 'ios' && (inputs.operation == 'sign' || inputs.operation == 'internal')
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -78,7 +91,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: python3 tools/store.py android-signing
       - name: Install distribution profile and temporary keychain
-        if: inputs.target == 'ios' && inputs.operation != 'check'
+        if: matrix.target == 'ios' && (inputs.operation == 'sign' || inputs.operation == 'internal')
         env:
           IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
           IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
@@ -86,12 +99,12 @@ jobs:
         run: python3 tools/ios_signing.py
       - name: Build and verify
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ inputs.target != 'ios' && inputs.operation != 'check' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-          ANDROID_KEY_ALIAS: ${{ inputs.target != 'ios' && inputs.operation != 'check' && secrets.ANDROID_KEY_ALIAS || '' }}
-          MOBILE_SENTRY_DSN: ${{ vars.MOBILE_SENTRY_DSN }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ matrix.target != 'ios' && (inputs.operation == 'sign' || inputs.operation == 'internal') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ matrix.target != 'ios' && (inputs.operation == 'sign' || inputs.operation == 'internal') && secrets.ANDROID_KEY_ALIAS || '' }}
+          MOBILE_SENTRY_DSN: ${{ github.event_name == 'workflow_dispatch' && vars.MOBILE_SENTRY_DSN || '' }}
         run: python3 tools/store.py build
       - name: Remove signing material
-        if: always() && inputs.operation != 'check'
+        if: always() && (inputs.operation == 'sign' || inputs.operation == 'internal')
         shell: bash
         run: |
           rm -f key.properties "$RUNNER_TEMP/upload.jks" app/ios/Flutter/Signing.xcconfig
@@ -105,12 +118,12 @@ jobs:
         if: inputs.operation == 'sign'
         uses: actions/upload-artifact@v4
         with:
-          name: babywatch-${{ inputs.target }}-${{ inputs.build }}
+          name: babywatch-${{ matrix.target }}-${{ inputs.build }}
           path: candidate/*
           retention-days: 3
           if-no-files-found: error
       - name: Upload to TestFlight
-        if: inputs.target == 'ios' && inputs.operation == 'internal'
+        if: matrix.target == 'ios' && inputs.operation == 'internal'
         env:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -125,11 +138,11 @@ jobs:
           printf '%s\n' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$key"
           xcrun altool --upload-app --type ios --file candidate/ios.ipa --apiKey "$APP_STORE_CONNECT_KEY_ID" --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
       - name: Upload to Play internal testing
-        if: inputs.target != 'ios' && inputs.operation == 'internal'
+        if: matrix.target != 'ios' && inputs.operation == 'internal'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: ${{ inputs.target == 'watchface' && 'nl.ontola.babywatch.watchface' || 'nl.ontola.babywatch' }}
-          releaseFiles: candidate/${{ inputs.target }}.aab
-          track: ${{ inputs.target == 'phone' && 'internal' || 'wear:qa' }}
+          packageName: ${{ matrix.target == 'watchface' && 'nl.ontola.babywatch.watchface' || 'nl.ontola.babywatch' }}
+          releaseFiles: candidate/${{ matrix.target }}.aab
+          track: ${{ matrix.target == 'phone' && 'internal' || 'wear:qa' }}
           status: completed

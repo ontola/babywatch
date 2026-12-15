@@ -112,9 +112,11 @@ def build(target, operation, number, temp):
 def main(command):
     os.umask(0o077)
     temp = Path(required("RUNNER_TEMP"))
-    if os.environ.get("GITHUB_REF") != "refs/heads/main" or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
-        raise ValueError("Only dispatch from main")
     target, operation, number = map(required, ("TARGET", "OPERATION", "BUILD_NUMBER"))
+    event = os.environ.get("GITHUB_EVENT_NAME")
+    if not ((event == "workflow_dispatch" and os.environ.get("GITHUB_REF") == "refs/heads/main")
+            or (event == "pull_request" and operation == "check")):
+        raise ValueError("Only dispatch from main or check a pull request")
     code = validate(target, operation, number)
     if command == "version":
         path = APP / "pubspec.yaml"
