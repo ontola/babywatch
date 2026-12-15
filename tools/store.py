@@ -30,7 +30,10 @@ def set_version(source, number):
     data, count = re.subn(r"(?m)^(version: \d+\.\d+\.\d+)\+\d+$", rf"\g<1>+{number}", source)
     if count != 1:
         raise ValueError("Expected one version in app/pubspec.yaml")
-    return data
+    # flutter pub get generates the plugin registrant before Gradle selects
+    # release dependencies. Keep the dev-only integration_test plugin out of
+    # the disposable store checkout, including any subsequent pub get.
+    return re.sub(r"(?m)^  integration_test:\n    sdk: flutter\n", "", data)
 
 
 def required(name):
@@ -73,7 +76,7 @@ def build(target, operation, number, temp):
     if signed and target != "ios" and not (ROOT / "key.properties").is_file():
         raise ValueError("Missing signing configuration")
     if target in ("ios", "phone"):
-        flags = ["--release", "--no-pub", f"--build-number={number}"]
+        flags = ["--release", f"--build-number={number}"]
         dsn = os.environ.get("MOBILE_SENTRY_DSN", "")
         if dsn:
             if not re.fullmatch(r"https://[a-zA-Z0-9_-]+@[a-zA-Z0-9.-]+(:[0-9]+)?/[0-9]+", dsn):

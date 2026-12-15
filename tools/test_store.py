@@ -23,6 +23,8 @@ class StoreTests(unittest.TestCase):
     def test_wear_reads_the_same_build(self):
         original = (store.APP / "pubspec.yaml").read_text()
         updated = store.set_version(original, "16")
+        self.assertNotIn("  integration_test:", updated)
+        self.assertIn("  flutter_test:", updated)
         self.assertRegex(updated, r"(?m)^version: \d+\.\d+\.\d+\+16$")
         with self.assertRaises(ValueError):
             store.set_version("name: babywatch", "16")
