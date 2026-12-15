@@ -119,6 +119,14 @@ het horloge komen, en dat de wijzerplaat zonder die app alleen de tijd toont.
 | Wear OS | rond, min 384x384, 1:1 | watchface (watch8.png, oude versie), tegel, app |
 | Watchface-listing | rond | zelfde als Wear OS |
 
+## Interne builds met foutdiagnostiek
+
+De privacyantwoorden hieronder gelden alleen met een lege `MOBILE_SENTRY_DSN`.
+Bij een ingeschakelde DSN verstuurt de telefoon-app diagnostiek naar Sentry.
+Controleer voor beide stores de categorieën voor crashgegevens en diagnostiek,
+de verwerkersafspraken, IP-opslag en bewaartermijn. Werk ook de website bij.
+Zie [de releasehandleiding](release.md).
+
 ## Data safety (Google Play)
 
 Uitgangspunt: Play telt alleen gegevens die van het apparaat naar de
