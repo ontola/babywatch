@@ -153,6 +153,21 @@ class BabyTileService : TileService() {
                                 ModifiersBuilders.Background.Builder()
                                     .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(12f)).build())
                                     .build(),
+                            )
+                            // Tik op het beeld: live beeld en geluid, net als
+                            // een tik op de achtergrond van de wijzerplaat.
+                            .setClickable(
+                                ModifiersBuilders.Clickable.Builder()
+                                    .setId(CAMERA)
+                                    .setOnClick(
+                                        ActionBuilders.LaunchAction.Builder()
+                                            .setAndroidActivity(
+                                                ActionBuilders.AndroidActivity.Builder()
+                                                    .setPackageName(packageName)
+                                                    .setClassName(LiveActivity::class.java.name)
+                                                    .build(),
+                                            ).build(),
+                                    ).build(),
                             ).build(),
                     ).build(),
             )
