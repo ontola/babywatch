@@ -7,6 +7,8 @@ import 'package:flutter/material.dart' as sdk show DefaultMaterialLocalizations;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'mobile_sentry_stub.dart'
+    if (dart.library.io) 'mobile_sentry_io.dart';
 import 'home_widget.dart';
 import 'monitor/monitor_hub.dart';
 import 'monitor/monitor_screen.dart';
@@ -39,13 +41,15 @@ Future<void> main() async {
         ),
       );
   WidgetsFlutterBinding.ensureInitialized();
+  installMobileSentry();
   SystemChrome.setSystemUIOverlayStyle(babySystemUi);
   final BabyState state;
   try {
     await RustLib.init();
     await FamilyStore.init();
     state = BabyState(await Settings.load());
-  } catch (e) {
+  } catch (e, stack) {
+    captureMobileError(e, stack);
     runApp(MaterialApp(
       theme: babywatchTheme(),
       home: Scaffold(body: Center(child: Text('Babywatch kon niet starten: $e', textAlign: TextAlign.center))),
