@@ -31,7 +31,7 @@ class CameraFullscreen extends StatefulWidget {
 
 class _CameraFullscreenState extends State<CameraFullscreen> {
   late CameraSpec _spec = widget.camera;
-  late final CameraSource _camera = widget.state.sourceOf(widget.camera)!;
+  late CameraSource _camera = widget.state.sourceOf(widget.camera)!;
   late Uint8List? _frame = widget.initialFrame;
   String? _error;
   // Liep het live beeld al (op het hoofdscherm), dan neemt dit scherm die
@@ -89,6 +89,49 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
     } catch (e) {
       if (mounted) setState(() => _error = friendlyCameraError(e));
     }
+  }
+
+  /// Camera's die dit toestel kan tonen, op naam.
+  List<(CameraSpec, CameraSource)> get _others => [
+    for (final c in [...widget.state.cameras]..sort((a, b) => a.name.compareTo(b.name)))
+      if (widget.state.sourceOf(c) case final src?) (c, src),
+  ];
+
+  /// Andere camera kiezen, in hetzelfde volle scherm.
+  Future<void> _pickCamera() async {
+    _hide?.cancel();
+    final picked = await showModalBottomSheet<(CameraSpec, CameraSource)>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final (c, src) in _others)
+              ListTile(
+                leading: Icon(src.key == _camera.key ? Icons.videocam : Icons.videocam_outlined),
+                title: Text(c.name),
+                selected: src.key == _camera.key,
+                onTap: () => Navigator.of(context).pop((c, src)),
+              ),
+          ],
+        ),
+      ),
+    );
+    _hideSoon();
+    if (picked == null || !mounted || picked.$2.key == _camera.key) return;
+    final (spec, src) = picked;
+    setState(() {
+      _spec = spec;
+      _camera = src;
+      _frame = null;
+      _error = null;
+      _live = livePlaying(src);
+      _view = null;
+      _whole = false;
+    });
+    // Luister je mee, dan naar de nieuwe camera.
+    if (BackgroundAudio.camera.value != null) unawaited(BackgroundAudio.start(src));
+    if (!_live) unawaited(_still());
   }
 
   void _hideSoon() {
@@ -231,6 +274,14 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 OverlayButton(tooltip: 'Uitsnede aanpassen', icon: Icons.crop, onPressed: _editCrop),
+                                if (_others.length > 1) ...[
+                                  const SizedBox(width: 8),
+                                  OverlayButton(
+                                    tooltip: 'Andere camera',
+                                    icon: Icons.grid_view,
+                                    onPressed: _pickCamera,
+                                  ),
+                                ],
                               ],
                             ),
                             const Spacer(),

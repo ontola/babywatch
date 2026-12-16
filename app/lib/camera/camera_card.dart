@@ -14,7 +14,7 @@ import 'keep_watching.dart';
 import 'live_video.dart';
 
 /// Live camerabeeld bovenaan het hoofdscherm, ingezoomd op het bedje, met een
-/// knop voor het geluid en een schuifje "Scherm aan". Streamt alleen zolang
+/// knop voor het geluid. Streamt alleen zolang
 /// de app op de voorgrond staat; tot het live beeld er is ververst een los
 /// beeld elke twee seconden. Tik voor het volle scherm. Zonder camera niets: "Camera toevoegen" staat bij
 /// de acties onderaan het hoofdscherm.
@@ -47,7 +47,6 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    KeepAwake.attach();
     _sync();
   }
 
@@ -99,7 +98,6 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    KeepAwake.detach();
     _timer?.cancel();
     super.dispose();
   }
@@ -195,7 +193,6 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  const Positioned(left: 8, bottom: 8, child: KeepAwakeSwitch()),
                   Positioned(right: 8, bottom: 8, child: MuteButton(camera: _camera!)),
                   Positioned(
                     right: 8,
