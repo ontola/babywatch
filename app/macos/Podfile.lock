@@ -1,0 +1,28 @@
+PODS:
+  - atomic_store_flutter (0.0.1):
+    - FlutterMacOS
+  - babywatch_bridge (0.0.1):
+    - FlutterMacOS
+  - FlutterMacOS (1.0.0)
+
+DEPENDENCIES:
+  - atomic_store_flutter (from `Flutter/ephemeral/.symlinks/plugins/atomic_store_flutter/macos`)
+  - babywatch_bridge (from `Flutter/ephemeral/.symlinks/plugins/babywatch_bridge/macos`)
+  - FlutterMacOS (from `Flutter/ephemeral`)
+
+EXTERNAL SOURCES:
+  atomic_store_flutter:
+    :path: Flutter/ephemeral/.symlinks/plugins/atomic_store_flutter/macos
+  babywatch_bridge:
+    :path: Flutter/ephemeral/.symlinks/plugins/babywatch_bridge/macos
+  FlutterMacOS:
+    :path: Flutter/ephemeral
+
+SPEC CHECKSUMS:
+  atomic_store_flutter: 5aa0d65d29c74140f7c4e30c4abf7bffab5584c1
+  babywatch_bridge: f4006e01baf081b36cbbf9bb5450406be45599dc
+  FlutterMacOS: c232990155153907050900a2e175c7773903ba4e
+
+PODFILE CHECKSUM: 1e95c36afbfd1cb6423ceca4de7a8e1b256fb6ac
+
+COCOAPODS: 1.17.0
