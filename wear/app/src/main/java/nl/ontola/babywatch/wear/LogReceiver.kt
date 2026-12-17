@@ -15,19 +15,24 @@ class LogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val button = intent.getStringExtra(EXTRA_BUTTON)
             ?.let { runCatching { WatchButton.valueOf(it) }.getOrNull() } ?: return
-        // Optimistisch: de knop springt meteen naar nul en trilt, het opslaan
-        // en versturen gebeurt daarna op de achtergrond.
-        Core.pending[button] = System.currentTimeMillis()
+        // Een sync die net klaar is mag het proces niet stoppen tijdens deze tik.
+        Core.busy.incrementAndGet()
+        // Eerst vastleggen, dan springt de knop naar nul en trilt hij. Opslaan
+        // in de store en versturen gebeurt daarna op de achtergrond.
+        Core.queueTap(context.applicationContext, button)
         vibrate(context, true)
-        SmartButtonComplication.requestUpdateAll(context)
+        Core.redraw(context)
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val ok = Core.press(context.applicationContext, button)
-                Core.pending.remove(button)
-                if (!ok) vibrate(context, false)
-                SmartButtonComplication.requestUpdateAll(context)
-                if (ok) Core.sync(context.applicationContext, "tik")
+                try {
+                    val ok = Core.storeTaps(context.applicationContext)
+                    if (!ok) vibrate(context, false)
+                    Core.redraw(context)
+                    if (ok) Core.sync(context.applicationContext, "tik")
+                } finally {
+                    Core.busy.decrementAndGet()
+                }
                 Core.stopIfIdle(context.applicationContext)
             } finally {
                 pending.finish()
@@ -40,7 +45,7 @@ class LogReceiver : BroadcastReceiver() {
         val effect = if (ok) {
             VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
         } else {
-            // Dubbel zoemen: niet opgeslagen.
+            // Dubbel zoemen: nog niet opgeslagen, het horloge probeert het opnieuw.
             VibrationEffect.createWaveform(longArrayOf(0, 80, 80, 80), -1)
         }
         vibrator.vibrate(effect)

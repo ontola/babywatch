@@ -34,10 +34,12 @@
             </intent-filter>
         </activity>
 
-        <!-- Live beeld en geluid van de babycamera; tik op de camera-achtergrond. -->
+        <!-- Live beeld en geluid van de babycamera; tik op de camera-achtergrond of
+             op het beeld in de tegel. Exported, want de tegel wordt door het
+             systeem getekend en start de activity van buiten de app. -->
         <activity
             android:name=".LiveActivity"
-            android:exported="false"
+            android:exported="true"
             android:launchMode="singleTask"
             android:taskAffinity=".live"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />

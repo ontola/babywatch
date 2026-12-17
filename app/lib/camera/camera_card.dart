@@ -5,17 +5,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
 import '../ui/theme.dart';
-import 'camera_screen.dart';
+import 'camera_fullscreen.dart';
 import 'cameras.dart';
 import 'reolink.dart';
 import 'camera_overview.dart';
 import 'crop.dart';
+import 'keep_watching.dart';
 import 'live_video.dart';
 
 /// Live camerabeeld bovenaan het hoofdscherm, ingezoomd op het bedje, met een
-/// knop voor het geluid. Streamt alleen zolang de app op de voorgrond staat;
-/// tot het live beeld er is ververst een los beeld elke twee seconden. Tik
-/// voor het grote beeld. Zonder camera niets: "Camera toevoegen" staat bij
+/// knop voor het geluid. Streamt alleen zolang
+/// de app op de voorgrond staat; tot het live beeld er is ververst een los
+/// beeld elke twee seconden. Tik voor het volle scherm. Zonder camera niets: "Camera toevoegen" staat bij
 /// de acties onderaan het hoofdscherm.
 class CameraCard extends StatefulWidget {
   const CameraCard({super.key, required this.state, this.size = 300, this.margin = const EdgeInsets.only(bottom: 16)});
@@ -102,12 +103,24 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
   }
 
   Future<void> _open(Widget page) async {
-    // Niet twee streams tegelijk: het grote beeld neemt het over.
-    setState(() => _covered = true);
+    final route = MaterialPageRoute<void>(builder: (_) => page);
+    final closed = Navigator.of(context).push(route);
+    // Het grote beeld neemt dezelfde lopende stream over (zie LiveVideo).
+    // Pas na de overgang laat dit beeld los, zodat het niet leeg wordt
+    // terwijl het nog in beeld schuift.
+    var open = true;
+    unawaited(
+      Future<void>.delayed(route.transitionDuration, () {
+        if (!mounted || !open) return;
+        setState(() => _covered = true);
+        _sync();
+      }),
+    );
+    await closed;
+    open = false;
+    if (!mounted) return;
+    setState(() => _covered = false);
     _sync();
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
-    if (mounted) setState(() => _covered = false);
-    if (mounted) setState(_sync);
   }
 
   @override
@@ -126,53 +139,72 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
           margin: widget.margin,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: InkWell(
-            onTap: () => _open(CameraScreen(state: widget.state, camera: _camera!.spec)),
+            onTap: () => _open(
+              CameraFullscreen(
+                state: widget.state,
+                camera: _camera!.spec,
+                initialFrame: _frame,
+                initialAspect: _frame == null ? null : _aspect,
+              ),
+            ),
             onLongPress: () => _open(CameraOverview(state: widget.state)),
             child: AspectRatio(
               aspectRatio: 1,
-              child: Stack(fit: StackFit.expand, children: [
-                LiveVideo(
-                  camera: _camera!,
-                  active: _visible && !_covered,
-                  crop: (aspect) => cropRect.squareIn(aspect),
-                  onPlaying: (live) => setState(() {
-                    _live = live;
-                    _sync();
-                  }),
-                  placeholder: _frame != null
-                      ? CroppedImage(image: MemoryImage(_frame!), crop: crop)
-                      : Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text(_error ?? 'Camera laden...',
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  LiveVideo(
+                    camera: _camera!,
+                    active: _visible && !_covered,
+                    crop: (aspect) => cropRect.squareIn(aspect),
+                    onPlaying: (live) => setState(() {
+                      _live = live;
+                      _sync();
+                    }),
+                    placeholder: _frame != null
+                        ? CroppedImage(image: MemoryImage(_frame!), crop: crop)
+                        : Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Text(
+                                _error ?? 'Camera laden...',
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(color: BabyColors.muted)),
+                                style: const TextStyle(color: BabyColors.muted),
+                              ),
+                            ),
                           ),
-                        ),
-                ),
-                Positioned(
-                  left: 10,
-                  top: 10,
-                  child: _Chip(
-                    color: crying
-                        ? Colors.redAccent
-                        : (_live || _error == null ? Colors.green : BabyColors.muted),
-                    label: crying ? 'Huilt' : (_live || _error == null ? 'Live' : 'Geen verbinding'),
                   ),
-                ),
-                const Positioned(right: 8, bottom: 8, child: MuteButton()),
-                Positioned(
-                  right: 4,
-                  top: 4,
-                  child: IconButton(
-                    tooltip: "Alle camera's",
-                    color: Colors.white,
-                    style: IconButton.styleFrom(backgroundColor: Colors.black38),
-                    icon: const Icon(Icons.grid_view, size: 18),
-                    onPressed: () => _open(CameraOverview(state: widget.state)),
+                  Positioned(
+                    left: 8,
+                    top: 8,
+                    // Even hoog als de knoppen, zodat ze op één lijn staan.
+                    child: SizedBox(
+                      height: overlaySize,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _Chip(
+                            color: crying
+                                ? Colors.redAccent
+                                : (_live || _error == null ? Colors.green : BabyColors.muted),
+                            label: crying ? 'Huilt' : (_live || _error == null ? 'Live' : 'Geen verbinding'),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ]),
+                  Positioned(right: 8, bottom: 8, child: MuteButton(camera: _camera!)),
+                  Positioned(
+                    right: 8,
+                    top: 8,
+                    child: OverlayButton(
+                      tooltip: "Alle camera's",
+                      icon: Icons.grid_view,
+                      onPressed: () => _open(CameraOverview(state: widget.state)),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -190,19 +222,19 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.black54,
-        borderRadius: BorderRadius.circular(12),
+      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
+        ],
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
-      ]),
     );
   }
 }

@@ -69,6 +69,23 @@ class CropRect {
     return CropRect((cx - fw / 2).clamp(0.0, 1.0 - fw).toDouble(), (cy - fh / 2).clamp(0.0, 1.0 - fh).toDouble(), fw, fh);
   }
 
+  /// Kader met de verhouding van het scherm ([viewAspect], breedte gedeeld
+  /// door hoogte in pixels) rond hetzelfde midden, groot genoeg om deze
+  /// uitsnede te bevatten. Zo vult het beeld het hele scherm en blijft de
+  /// baby erin. Past dat niet in het camerabeeld, dan het grootste kader dat
+  /// wel past (het scherm blijft gevuld, de randen vallen weg).
+  CropRect fillIn(double imageAspect, double viewAspect) {
+    final cx = x + width / 2;
+    final cy = y + height / 2;
+    // Hoogte gemeten in beeldhoogtes; de breedte is dan hoogte * viewAspect
+    // beeldhoogtes, en mag niet breder zijn dan het beeld.
+    final maxH = math.min(1.0, imageAspect / viewAspect);
+    final double h =
+        math.max(height, width * imageAspect / viewAspect).clamp(math.min(minSize, maxH), maxH).toDouble();
+    final fw = h * viewAspect / imageAspect;
+    return CropRect((cx - fw / 2).clamp(0.0, 1.0 - fw).toDouble(), (cy - h / 2).clamp(0.0, 1.0 - h).toDouble(), fw, h);
+  }
+
   Map<String, dynamic> toJson() =>
       {'x': x, 'y': y, 'width': width, 'height': height};
 

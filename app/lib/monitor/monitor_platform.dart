@@ -91,14 +91,42 @@ class MonitorPlatform {
     unawaited(_ch.invokeMethod<void>('play', ulaw));
   }
 
-  /// Wordt aangeroepen als het alarm via de melding is gestopt.
-  static void onAlarmStopped(void Function() f) {
+  static final _handlers = <String, void Function()>{};
+
+  static void _on(String method, void Function() f) {
     if (!supported) return;
+    _handlers[method] = f;
     _ch.setMethodCallHandler((call) async {
-      if (call.method == 'alarmStopped') f();
+      _handlers[call.method]?.call();
       return null;
     });
   }
+
+  /// Wordt aangeroepen als het alarm via de melding is gestopt.
+  static void onAlarmStopped(void Function() f) => _on('alarmStopped', f);
+
+  /// Camerageluid op de achtergrond: voorgrondservice met melding, zodat
+  /// Android het geluid laat doorspelen met de app dicht of het scherm uit.
+  static Future<void> startCameraAudio(String name) async {
+    if (supported) await _ch.invokeMethod<bool>('startCameraAudio', {'name': name});
+  }
+
+  /// Op de achtergrond: alleen het geluid van [url] afspelen, zonder beeld.
+  static Future<void> playCameraAudio(String url) async {
+    if (supported) await _ch.invokeMethod<bool>('playCameraAudio', {'url': url});
+  }
+
+  /// Terug op de voorgrond: de app speelt zelf weer, met beeld.
+  static Future<void> pauseCameraAudio() async {
+    if (supported) await _ch.invokeMethod<bool>('pauseCameraAudio');
+  }
+
+  static Future<void> stopCameraAudio() async {
+    if (supported) await _ch.invokeMethod<bool>('stopCameraAudio');
+  }
+
+  /// Wordt aangeroepen als het camerageluid via de melding is gestopt.
+  static void onCameraAudioStopped(void Function() f) => _on('cameraAudioStopped', f);
 
   static Future<void> alarm(bool on, {String text = ''}) async {
     if (!supported) return;

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:atomic_store/atomic_store.dart';
 import 'package:atomic_store_flutter/atomic_store_flutter.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../family/members.dart' show shortDeviceId;
 import '../src/rust/api/babywatch.dart';
@@ -282,12 +283,58 @@ class FamilyStore {
   /// Wacht op de volgende wijziging in de store: eigen tikken, maar ook
   /// commits die live van de andere telefoon of het horloge binnenkomen.
   /// `false` na [timeout] zonder wijziging.
+  /// Hoeveel wijzigingen per resource sinds de laatste melding. Een app die
+  /// zichzelf (of een ander apparaat) in een lus laat schrijven, valt zo
+  /// direct op in logcat.
+  final Map<String, int> _changeCounts = {};
+  int _changeWindowStart = 0;
+
+  void _countChange(String subject) {
+    _changeCounts[subject] = (_changeCounts[subject] ?? 0) + 1;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (_changeWindowStart == 0) _changeWindowStart = now;
+    if (now - _changeWindowStart < 60000) return;
+    final total = _changeCounts.values.fold(0, (a, b) => a + b);
+    if (total > 30) {
+      final top = _changeCounts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+      debugPrint('[babywatch] $total wijzigingen in een minuut: '
+          '${top.take(5).map((e) => '${e.key} x${e.value}').join(', ')}');
+      final hot = top.first.key;
+      unawaited(resourceJson(hot).then((j) {
+        final t = j ?? 'null';
+        for (var i = 0; i < t.length && i < 4000; i += 900) {
+          debugPrint('[babywatch] $hot: ${t.substring(i, (i + 900).clamp(0, t.length))}');
+        }
+      }).catchError((Object e) => debugPrint('[babywatch] $hot lezen: $e')));
+    }
+    _changeCounts.clear();
+    _changeWindowStart = now;
+  }
+
   Future<bool> nextChange(Duration timeout) async {
     final e = await _backend.waitForStoreEvent(timeout);
+    if (e.kind != ResourceEventKind.timeout) _countChange(e.subject);
     return e.kind != ResourceEventKind.timeout;
   }
 
   /// Synct nu met alle bekende en verbonden apparaten.
+  /// De app komt in beeld of gaat weg. In beeld: meteen opnieuw zoeken (de
+  /// wachttijd na een mislukte poging telt niet) en alles ophalen, zodat je
+  /// binnen een paar seconden de laatste stand ziet, ook als Android de app
+  /// op de achtergrond niets laat doen.
+  void setForeground(bool inView) {
+    try {
+      node.peers.setForeground(inView);
+      if (inView) {
+        node.peers.searchAgain();
+        // Even wachten tot de server en de andere toestellen er weer zijn.
+        for (final d in const [Duration(seconds: 2), Duration(seconds: 6)]) {
+          Future.delayed(d, syncNow);
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> syncNow() async {
     try {
       await node.peers.syncNow();

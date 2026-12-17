@@ -95,10 +95,17 @@ class ReolinkCryWatch {
   }
 
   Future<void> _connectNow() async {
+    // De vorige verbinding eerst echt opruimen, anders blijft bij elke
+    // herverbinding een socket en luisteraar achter.
+    await _sub?.cancel();
+    _sub = null;
+    await _client?.close();
+    _client = null;
     final c = BaichuanClient(spec.host!, spec.user!, spec.password!);
     try {
       _sub = c.messages.listen((m) {
         if (m.cmd == -1) {
+          unawaited(c.close());
           _lost();
           return;
         }

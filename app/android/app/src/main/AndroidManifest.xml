@@ -104,6 +104,9 @@
             android:name=".AlarmStopReceiver"
             android:exported="false" />
         <receiver
+            android:name=".CameraAudioStopReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".StartupReceiver"
             android:exported="true">
             <intent-filter>

@@ -11,13 +11,15 @@ import 'who.dart';
 /// Groei: metingen van gewicht, lengte en hoofdomtrek, met de
 /// WHO-groeicurves (percentiel 3, 15, 50, 85 en 97) erachter. Bereikbaar via
 /// Analyse; niet op het hoofdscherm.
-class GrowthScreen extends StatefulWidget {
-  const GrowthScreen({super.key, required this.state});
+/// Groei (gewicht, lengte, hoofdomtrek) als blok in de analysepagina:
+/// geen eigen scherm, je meet hooguit een paar keer per maand.
+class GrowthSection extends StatefulWidget {
+  const GrowthSection({super.key, required this.state});
 
   final BabyState state;
 
   @override
-  State<GrowthScreen> createState() => _GrowthScreenState();
+  State<GrowthSection> createState() => _GrowthSectionState();
 }
 
 Color measureColor(GrowthMeasure m) => switch (m) {
@@ -28,7 +30,7 @@ Color measureColor(GrowthMeasure m) => switch (m) {
 
 const _dayMs = 24 * 60 * 60 * 1000;
 
-class _GrowthScreenState extends State<GrowthScreen> {
+class _GrowthSectionState extends State<GrowthSection> {
   late final GrowthStore store = GrowthStore(widget.state);
   GrowthMeasure _measure = GrowthMeasure.weight;
 
@@ -42,25 +44,26 @@ class _GrowthScreenState extends State<GrowthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Groei')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _edit(null),
-        backgroundColor: BabyColors.card,
-        foregroundColor: measureColor(_measure),
-        icon: const Icon(Icons.add),
-        label: const Text('Meting'),
-      ),
-      body: ListenableBuilder(
+    return ListenableBuilder(
         listenable: Listenable.merge([store, widget.state]),
         builder: (context, _) {
           final birth = _birthMs;
           final sex = store.sex;
           final title = Theme.of(context).textTheme.titleMedium;
           final list = store.measurements.reversed.toList();
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Row(children: [
+                Expanded(child: Text('Groei', style: title)),
+                TextButton.icon(
+                  onPressed: () => _edit(null),
+                  style: TextButton.styleFrom(foregroundColor: measureColor(_measure)),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Meting'),
+                ),
+              ]),
+              const SizedBox(height: 8),
               if (store.error != null) ...[
                 _Note(store.error!, warn: true),
                 const SizedBox(height: 12),
@@ -149,8 +152,7 @@ class _GrowthScreenState extends State<GrowthScreen> {
             ],
           );
         },
-      ),
-    );
+      );
   }
 
   Future<void> _pickBirth() async {

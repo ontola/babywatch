@@ -18,6 +18,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Babywatch gebruikt de microfoon alleen als je deze telefoon als babyfoon aanzet.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Babywatch zoekt je Home Assistant en de andere apparaten van het gezin op je thuisnetwerk.</string>
 	<key>NSBonjourServices</key>

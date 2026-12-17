@@ -141,6 +141,37 @@ object Core {
     /** Tikken die nog worden opgeslagen: knop en moment. De knop toont ze al. */
     val pending = java.util.concurrent.ConcurrentHashMap<WatchButton, Long>()
 
+    /**
+     * Een tik staat eerst op schijf en dan pas op het scherm. Het proces kan op
+     * elk moment stoppen (door [stopIfIdle] of door Android); alleen in het
+     * geheugen raakte de tik dan kwijt, terwijl de wijzerplaat gewoon bleef
+     * doortellen. [drainTaps] haalt hem er pas af als hij in de store staat.
+     */
+    fun queueTap(context: Context, button: WatchButton, at: Long = System.currentTimeMillis()) {
+        synchronized(pending) {
+            saveTaps(context, queuedTaps(context) + (button to at))
+            pending[button] = at
+        }
+    }
+
+    private fun queuedTaps(context: Context): List<Pair<WatchButton, Long>> =
+        prefs(context).getString("taps", "").orEmpty().split(";").mapNotNull { s ->
+            val name = s.substringBefore(":")
+            val at = s.substringAfter(":", "").toLongOrNull() ?: return@mapNotNull null
+            WatchButton.entries.firstOrNull { it.name == name }?.let { it to at }
+        }
+
+    /** Meteen naar schijf (commit, niet apply): het proces kan hierna stoppen. */
+    private fun saveTaps(context: Context, taps: List<Pair<WatchButton, Long>>) {
+        prefs(context).edit().putString("taps", taps.joinToString(";") { (b, at) -> "${b.name}:$at" }).commit()
+    }
+
+    /** Nieuwe stand: wijzerplaat en tegel opnieuw tekenen. */
+    fun redraw(context: Context) {
+        SmartButtonComplication.requestUpdateAll(context)
+        BabyTileService.requestUpdate(context)
+    }
+
     /** Laatste fout bij starten of syncen, voor op het scherm. */
     @Volatile var lastError: String? = null
         private set
@@ -170,6 +201,10 @@ object Core {
     /** Sync-sessies en verzoeken die nog bezig zijn; dan niet stoppen. */
     val busy = java.util.concurrent.atomic.AtomicInteger(0)
 
+    /** Tegels die nu getekend worden; dan niet stoppen. Los van [busy]: tekenen
+     *  mag een seintje van de telefoon niet tegenhouden. */
+    val drawing = java.util.concurrent.atomic.AtomicInteger(0)
+
     /** Schermen van de app die open staan; dan blijft Iroh live. */
     val visible = java.util.concurrent.atomic.AtomicInteger(0)
 
@@ -178,6 +213,9 @@ object Core {
 
     /** Na de laatste sessie nog zo lang wachten voor het proces stopt. */
     private const val IDLE_TAIL_MS = 4_000L
+
+    /** Minstens zo lang tussen twee keer het proces stoppen. */
+    private const val MIN_STOP_GAP_MS = 3 * 60_000L
 
     /** Vangnet: zonder seintje van de telefoon toch zo vaak syncen. */
     const val SAFETY_SYNC_MS = 30 * 60_000L
@@ -336,6 +374,8 @@ object Core {
 
     private suspend fun dashboardLocked(context: Context): WatchDashboard? = lock.withLock {
         val c = get(context) ?: return null
+        // Een tik van vóór een herstart alsnog opslaan en naar de telefoon sturen.
+        if (drainTaps(context, c) > 0) SyncReceiver.send(context, "tik ingehaald")
         val now = System.currentTimeMillis()
         // Vaker als er nog niets binnen is, anders eens per minuut.
         val interval = if (c.eventCount() == 0u) 10_000 else 60_000
@@ -348,7 +388,7 @@ object Core {
             lastRefresh = now
             val after = c.eventCount()
             // Nieuwe data via de sync: laat de watchface de knoppen opnieuw ophalen.
-            if (after != before) SmartButtonComplication.requestUpdateAll(context)
+            if (after != before) redraw(context)
         }
         c.dashboard(now).also { cached = it }
     }
@@ -388,11 +428,45 @@ object Core {
             .map { (_, e) -> MonitorInfo(e.getString("node"), e.optString("name").ifEmpty { "Babyfoon" }) }
     }
 
-    suspend fun press(context: Context, button: WatchButton): Boolean = lock.withLock {
-        val c = get(context) ?: return false
-        runCatching { c.press(button, System.currentTimeMillis()) }
-            .onFailure { lastError = it.message; Log.e(TAG, "loggen mislukt", it) }
-            .isSuccess
+    /** Slaat de tikken uit [queueTap] op. Onwaar als er nog een tik wacht. */
+    suspend fun storeTaps(context: Context): Boolean = lock.withLock {
+        val c = get(context)
+        if (c == null) {
+            // Niet gekoppeld: er is geen baby om voor te loggen, dus niet bewaren.
+            if (!ConfigStore.of(context).isSetUp) synchronized(pending) {
+                saveTaps(context, emptyList())
+                pending.clear()
+            }
+            return false
+        }
+        drainTaps(context, c)
+        queuedTaps(context).isEmpty()
+    }
+
+    /** Aantal tikken dat nu in de store staat. Alleen aanroepen met [lock]. */
+    private suspend fun drainTaps(context: Context, c: WatchCore): Int {
+        var stored = 0
+        for (tap in queuedTaps(context)) {
+            val (button, at) = tap
+            // Wel opgeslagen maar gestopt vóór hij van de lijst was: niet dubbel loggen.
+            val known = c.dashboard(at).faces.any { it.button == button && it.sinceMs == at }
+            if (!known) {
+                val r = runCatching { c.press(button, at) }
+                if (r.isFailure) {
+                    // Blijft op de lijst staan: de volgende sync of verversing probeert het weer.
+                    lastError = r.exceptionOrNull()?.message
+                    Log.e(TAG, "loggen mislukt, tik blijft bewaard", r.exceptionOrNull())
+                    break
+                }
+            }
+            synchronized(pending) {
+                saveTaps(context, queuedTaps(context) - tap)
+                pending.remove(button, at)
+            }
+            stored++
+            Log.i(TAG, "tik opgeslagen: $button, ${System.currentTimeMillis() - at} ms na de tik")
+        }
+        return stored
     }
 
     /**
@@ -402,19 +476,23 @@ object Core {
     suspend fun sync(context: Context, why: String) {
         busy.incrementAndGet()
         val started = System.currentTimeMillis()
-        prefs(context).edit().putLong("attempt", started).apply()
+        prefs(context).edit().putLong("attempt", started).commit()
         try {
             lock.withLock {
                 val c = get(context) ?: return@withLock
                 val n = node ?: return@withLock
                 // Net nog gesynct en live verbonden: dan loopt alles al mee.
-                if (why != "tik" && peerRunning && livePeers() > 0 &&
+                val tap = why.startsWith("tik")
+                if (!tap && peerRunning && livePeers() > 0 &&
                     started - lastSessionEnd(context) < 10_000
                 ) return@withLock
                 val before = c.eventCount()
+                drainTaps(context, c)
                 runCatching { withTimeoutOrNull(15_000) { startPeer(n) } }
                     .onFailure { lastError = it.message; Log.w(TAG, "Iroh starten mislukt", it) }
-                if (livePeers() == 0) {
+                // Na een tik altijd zelf bellen: een verbinding die al weg is telt
+                // nog tot 35 s als live, en dan komt de tik niet aan.
+                if (tap || livePeers() == 0) {
                     lastDial = 0L
                     dialPhones(n)
                 }
@@ -422,14 +500,14 @@ object Core {
                 lastRefresh = System.currentTimeMillis()
                 val after = c.eventCount()
                 val live = livePeers()
-                prefs(context).edit().putLong("synced", lastSyncedAt).apply()
+                prefs(context).edit().putLong("synced", lastSyncedAt).commit()
                 report(context)
-                if (after != before) SmartButtonComplication.requestUpdateAll(context)
+                if (after != before) redraw(context)
                 Log.i(TAG, "sync ($why): $live live, ${after.toInt() - before.toInt()} nieuw, ${System.currentTimeMillis() - started} ms")
             }
         } finally {
             busy.decrementAndGet()
-            prefs(context).edit().putLong("end", System.currentTimeMillis()).apply()
+            prefs(context).edit().putLong("end", System.currentTimeMillis()).commit()
         }
     }
 
@@ -445,7 +523,17 @@ object Core {
         kotlinx.coroutines.delay(IDLE_TAIL_MS)
         if (!peerRunning) return
         val quiet = System.currentTimeMillis() - lastSessionEnd(context) >= IDLE_TAIL_MS - 500
-        if (busy.get() > 0 || visible.get() > 0 || listening || !quiet) return
+        if (busy.get() > 0 || drawing.get() > 0 || visible.get() > 0 || listening || !quiet) return
+        if (queuedTaps(context).isNotEmpty()) return
+        // Nooit in een lus stoppen en opnieuw starten: elke start laadt de
+        // Rust-bibliotheek en de store. Kort geleden al gestopt: laten staan.
+        val now = System.currentTimeMillis()
+        val lastStop = prefs(context).getLong("stopped", 0L)
+        if (now - lastStop in 0 until MIN_STOP_GAP_MS) {
+            Log.i(TAG, "niet stoppen: ${(now - lastStop) / 1000} s geleden ook al")
+            return
+        }
+        prefs(context).edit().putLong("stopped", now).commit()
         Log.i(TAG, "niets meer open: proces stoppen zodat Iroh niet wakker houdt")
         android.os.Process.killProcess(android.os.Process.myPid())
     }
