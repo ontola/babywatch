@@ -80,7 +80,11 @@ class Settings {
       (atomicConfigJson ?? '').isNotEmpty && (agentSecret ?? '').isNotEmpty;
   bool get hasLegacyCamera => haLink != null && (cameraEntity ?? '').isNotEmpty;
 
-  static const _secure = FlutterSecureStorage();
+  // Op macOS de gewone sleutelhanger: de data-protection-sleutelhanger vraagt
+  // een provisioning profile (keychain-access-groups).
+  static const _secure = FlutterSecureStorage(
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  );
 
   static Future<Settings> load() async {
     final prefs = await SharedPreferences.getInstance();

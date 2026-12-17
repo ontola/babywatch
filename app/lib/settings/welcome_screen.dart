@@ -21,7 +21,11 @@ final accountProvider = Uri.parse('https://atomic.place');
 
 /// De sessie bij het account, in de veilige opslag.
 class SecureSessionStore implements AtomicAccountSessionStore {
-  static const _secure = FlutterSecureStorage();
+  // Op macOS de gewone sleutelhanger: de data-protection-sleutelhanger vraagt
+  // een provisioning profile (keychain-access-groups).
+  static const _secure = FlutterSecureStorage(
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  );
   static const _key = 'atomicAccountSession';
 
   @override
