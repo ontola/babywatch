@@ -134,6 +134,7 @@ def layout(langs, code, file, page, body, tr):
 <link rel="icon" href="{root}assets/favicon.png">
 <link rel="apple-touch-icon" href="{root}assets/apple-touch-icon.png">
 <link rel="stylesheet" href="{root}style.css">
+<script defer src="https://stats.ontola.io/script.js" data-website-id="44300a40-cdd3-49e7-a589-c1082f635a83" data-domains="babywatch.ontola.io" data-exclude-search="true"></script>
 </head>
 <body>
 <header class="site"><div class="wrap">
