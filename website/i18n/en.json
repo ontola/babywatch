@@ -136,6 +136,8 @@
   "privacy.cry-alerts-and-alarms": "Cry alerts and alarms you won't miss",
   "privacy.foreground-service-wake-lock": "Foreground service, wake lock and start after reboot",
   "privacy.keeping-the-baby-monitor": "Keeping the baby monitor and sync running with the screen off",
+  "privacy.this-website": "This website",
+  "privacy.website-visit-counts": "This website (not the app) counts visits with Umami, which {publisher} hosts itself on a server at Hetzner in Germany, so no third party receives this data. It sets no cookies and does not store IP addresses. Your IP address is only used to derive an approximate location and a periodically rotated anonymous visitor ID.",
   "privacy.retention-and-deletion": "Retention and deletion",
   "privacy.your-data-stays-on": "Your data stays on your device until you delete it. Use <i>Erase everything</i> in the settings, or uninstall the app,\nto delete everything on that device. Data on your other linked devices stays there until you delete it there too.",
   "privacy.children": "Children",

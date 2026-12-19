@@ -136,6 +136,8 @@
   "privacy.cry-alerts-and-alarms": "Huilmeldingen en alarmen die je niet mist",
   "privacy.foreground-service-wake-lock": "Voorgrondservice, actief houden en opstarten na herstart",
   "privacy.keeping-the-baby-monitor": "De babyfoon en synchronisatie laten doorlopen als het scherm uit is",
+  "privacy.this-website": "Deze website",
+  "privacy.website-visit-counts": "Deze website (niet de app) telt bezoeken met Umami, dat {publisher} zelf host op een server bij Hetzner in Duitsland. Geen derde partij krijgt deze gegevens. Het plaatst geen cookies en slaat geen IP-adressen op. Je IP-adres wordt alleen gebruikt om een globale locatie en een periodiek wisselende anonieme bezoekers-ID te bepalen.",
   "privacy.retention-and-deletion": "Bewaren en verwijderen",
   "privacy.your-data-stays-on": "Je gegevens blijven op je apparaat tot je ze verwijdert. Met <i>Alles wissen</i> in de instellingen, of door de app te\nverwijderen, wis je alles op dat apparaat. Gegevens op de andere gekoppelde apparaten blijven daar staan tot je ze daar ook wist.",
   "privacy.children": "Kinderen",
