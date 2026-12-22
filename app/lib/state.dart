@@ -248,6 +248,8 @@ class BabyState extends ChangeNotifier {
     unawaited(loadCameras(push: true).catchError((_) {}));
     _life ??= AppLifecycleListener(onStateChange: (_) => _onLifecycle());
     _startTimers();
+    // Bij een start zonder scherm komt er geen overgang naar de achtergrond.
+    if (_background) family?.setForeground(false);
     notifyListeners();
   }
 
@@ -473,6 +475,7 @@ class BabyState extends ChangeNotifier {
   Future<void> _adopt(FamilyStore f, String config) async {
     _model = BabyModel.open(configJson: config, birthMs: settings.birthMs);
     family = f;
+    if (!inView) f.setForeground(false);
     accountSecret = null;
     accountDrive = null;
     settings.browsing = false;

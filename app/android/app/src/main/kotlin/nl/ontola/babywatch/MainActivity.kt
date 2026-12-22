@@ -1,6 +1,10 @@
 package nl.ontola.babywatch
 
 import android.content.Context
+import android.net.TrafficStats
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
@@ -19,6 +23,34 @@ class MainActivity : FlutterActivity() {
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+    }
+
+    // Meet alleen bij schermwisselingen. Geen periodieke timer die de
+    // telefoon zelf wakker houdt. De tellers omvatten ook actieve audio.
+    override fun onStop() {
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) backgroundStart = Traffic.read()
+        super.onStop()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val start = backgroundStart ?: return
+        backgroundStart = null
+        val end = Traffic.read() ?: return
+        if (end.rx < start.rx || end.tx < start.tx) return
+        Log.d("BabywatchTraffic", "background_ms=${end.ms - start.ms} rx=${end.rx - start.rx} tx=${end.tx - start.tx}")
+    }
+
+    private data class Traffic(val ms: Long, val rx: Long, val tx: Long) {
+        companion object {
+            fun read(): Traffic? {
+                val uid = Process.myUid()
+                val rx = TrafficStats.getUidRxBytes(uid)
+                val tx = TrafficStats.getUidTxBytes(uid)
+                if (rx < 0 || tx < 0) return null
+                return Traffic(SystemClock.elapsedRealtime(), rx, tx)
+            }
         }
     }
 
@@ -42,6 +74,7 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
+        private var backgroundStart: Traffic? = null
         private const val MIC = 7
         private var current: MainActivity? = null
         private val micCallbacks = mutableListOf<(Boolean) -> Unit>()
