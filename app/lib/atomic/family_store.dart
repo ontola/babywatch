@@ -123,17 +123,20 @@ class FamilyStore {
   /// Geeft op na [quiet] als er geen enkel ander apparaat opduikt, en na
   /// [timeout] als er wel een is maar het gezin niet binnenkomt. Stopt met
   /// [SearchCancelled] zodra [cancelled] true geeft.
+  /// [drive] is de privé drive die het account los meegaf: een sleutel van
+  /// atomic.place draagt die zelf niet.
   static Future<(FamilyStore, String)> restoreFamily(
       {required String dir,
       required String secret,
+      String? drive,
       bool Function()? cancelled,
       Duration quiet = const Duration(seconds: 20),
       Duration timeout = const Duration(minutes: 2)}) async {
-    final node = await _node(dir, secret: secret);
+    final node = await _node(dir, secret: secret, drive: drive);
     final store = FamilyStore._(node).._named();
-    // Een vers apparaat begint in de privé drive van de sleutel.
-    final home = node.store.drive;
-    if (home == null) throw 'Deze sleutel heeft geen eigen drive.';
+    // Een vers apparaat begint in de privé drive van de sleutel, of die van
+    // het account. Zonder beide zoeken we alleen in de drives van de agent.
+    final home = node.store.drive ?? drive;
     final started = DateTime.now();
     final until = started.add(timeout);
     var sawDevice = false;
@@ -166,12 +169,14 @@ class FamilyStore {
 
   /// Drives die het gezin kunnen zijn: de verwijzing die oudere versies in
   /// de privé drive zetten eerst, dan de drives van deze ouder.
-  Future<List<String>> _familyCandidates(String home) async {
+  Future<List<String>> _familyCandidates(String? home) async {
     final out = <String>[];
-    for (final r in await childrenJson(home)) {
-      final o = jsonDecode(r) as Map<String, dynamic>;
-      final url = o[_bookmarkUrl];
-      if (o[Props.name] == _familyPointer && url is String) out.add(url);
+    if (home != null) {
+      for (final r in await childrenJson(home)) {
+        final o = jsonDecode(r) as Map<String, dynamic>;
+        final url = o[_bookmarkUrl];
+        if (o[Props.name] == _familyPointer && url is String) out.add(url);
+      }
     }
     try {
       for (final d in await node.drives.list()) {

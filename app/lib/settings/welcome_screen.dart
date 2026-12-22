@@ -107,7 +107,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         if (found == null) return;
         state
           ..accountSecret = found.secret
-          ..accountAddress = found.address;
+          ..accountAddress = found.address
+          ..accountDrive = found.drive;
         unawaited(_findFamily());
       });
 

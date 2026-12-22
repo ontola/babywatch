@@ -387,6 +387,10 @@ class BabyState extends ChangeNotifier {
   /// Het adres van dat account, om te laten zien als wie je bent ingelogd.
   String? accountAddress;
 
+  /// De privé drive van dat account, als het die meegaf. De sleutel zelf
+  /// noemt hem niet, en zonder weet een vers apparaat niet waar te zoeken.
+  String? accountDrive;
+
   /// Toont het welkomscherm in plaats van de app.
   bool get welcome => phase == StartPhase.ready && !settings.hasAtomic && !settings.browsing;
 
@@ -406,6 +410,7 @@ class BabyState extends ChangeNotifier {
     final (f, config) = await FamilyStore.restoreFamily(
       dir: await _accountDir(),
       secret: secret,
+      drive: accountDrive,
       cancelled: () => _searchCancelled,
       // De keuzes blijven staan tijdens het zoeken: rustig een minuut
       // wachten tot een ander apparaat via relay en discovery opduikt.
@@ -469,6 +474,7 @@ class BabyState extends ChangeNotifier {
     _model = BabyModel.open(configJson: config, birthMs: settings.birthMs);
     family = f;
     accountSecret = null;
+    accountDrive = null;
     settings.browsing = false;
     settings
       ..agentSecret = f.secret ?? settings.agentSecret
