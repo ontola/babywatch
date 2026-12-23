@@ -170,19 +170,23 @@ class FamilyStore {
   /// Drives die het gezin kunnen zijn: de verwijzing die oudere versies in
   /// de privé drive zetten eerst, dan de drives van deze ouder.
   Future<List<String>> _familyCandidates(String? home) async {
+    var drives = const <String>[];
+    try {
+      drives = [for (final d in await node.drives.list()) d.subject];
+    } catch (_) {}
     final out = <String>[];
-    if (home != null) {
-      for (final r in await childrenJson(home)) {
+    // Een geplakte sleutel van atomic.place noemt zijn privé drive niet: dan
+    // kan de verwijzing in elke drive van deze ouder staan.
+    for (final parent in home != null ? [home] : drives) {
+      for (final r in await childrenJson(parent)) {
         final o = jsonDecode(r) as Map<String, dynamic>;
         final url = o[_bookmarkUrl];
         if (o[Props.name] == _familyPointer && url is String) out.add(url);
       }
     }
-    try {
-      for (final d in await node.drives.list()) {
-        if (d.subject != home && !out.contains(d.subject)) out.add(d.subject);
-      }
-    } catch (_) {}
+    for (final d in drives) {
+      if (d != home && !out.contains(d)) out.add(d);
+    }
     return out;
   }
 

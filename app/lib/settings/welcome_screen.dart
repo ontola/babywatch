@@ -15,6 +15,7 @@ import '../ui/baby_icons.dart';
 import '../ui/theme.dart';
 import 'atomic_screen.dart';
 import 'join_screen.dart';
+import 'secret_sign_in.dart';
 
 /// Waar het Atomic-account staat.
 final accountProvider = Uri.parse('https://atomic.place');
@@ -166,27 +167,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     _choose(pick == 'new' ? _Step.newFamily : _Step.invited);
   }
 
-  Future<void> _pasteKey() async {
-    final key = await showDialog<String>(
-      context: context,
-      builder: (context) {
-        final c = TextEditingController();
-        return AlertDialog(
-          title: const Text('Herstellen met je sleutel'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('Kopieer je sleutel op een ander apparaat via Instellingen, Atomic, en plak hem hier.'),
-            const SizedBox(height: 12),
-            TextField(controller: c, decoration: const InputDecoration(labelText: 'Sleutel', border: OutlineInputBorder())),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Annuleren')),
-            FilledButton(onPressed: () => Navigator.of(context).pop(c.text.trim()), child: const Text('Herstellen')),
-          ],
-        );
-      },
-    );
-    if (key == null || key.isEmpty) return;
-    state.accountSecret = key;
+  Future<void> _signInWithSecret() async {
+    final secret = await askSecret(context);
+    if (secret == null || !mounted) return;
+    setState(() => state.accountSecret = secret);
     await _findFamily();
   }
 
@@ -298,6 +282,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               icon: const Icon(Icons.login),
               label: const Text('Inloggen met Atomic'),
             ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _signInWithSecret,
+              icon: const Icon(Icons.key),
+              label: const Text('Inloggen met geheime sleutel'),
+            ),
             const SizedBox(height: 6),
             const Text(
               'Heb je Babywatch al eens gebruikt? Dan haalt hij je gezin terug van je andere apparaten.',
@@ -325,8 +315,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             label: const Text('Ik ben uitgenodigd'),
           ),
           const SizedBox(height: 32),
-          if (!signedIn)
-            TextButton(onPressed: _pasteKey, child: const Text('Herstellen met een sleutel')),
           TextButton(
             onPressed: () => state.setBrowsing(true),
             child: const Text('Eerst rondkijken met voorbeelddata'),
