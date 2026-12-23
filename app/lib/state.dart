@@ -1000,7 +1000,8 @@ class BabyState extends ChangeNotifier {
     }
   }
 
-  /// Nieuwe tijden voor een entry. `endMs` alleen bij slaap.
+  /// Nieuwe tijden voor een entry. `endMs` alleen bij slaap; zonder eind
+  /// loopt de slaap nog.
   Future<bool> setTimes(String id, int startMs, int? endMs) async {
     final m = _model;
     if (m == null) return false;

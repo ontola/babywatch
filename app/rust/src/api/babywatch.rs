@@ -440,14 +440,15 @@ impl BabyModel {
 
     /// Nieuwe tijden voor een event (tik op een regel in de tijdlijn). Voor
     /// voeding en luier is begin gelijk aan eind; geef dan `end_ms: None` en
-    /// het eind schuift mee. Het scherm ziet ze meteen; vervang de entry door
+    /// het eind schuift mee. Een slaap met `end_ms: None` loopt nog (ook als
+    /// hij al een eind had). Het scherm ziet ze meteen; vervang de entry door
     /// de teruggegeven velden (bij een fout: lees de store opnieuw).
     #[frb(sync)]
     pub fn set_times(&self, id: String, start_ms: i64, end_ms: Option<i64>) -> Result<Option<String>, String> {
         let mut l = self.local();
         let Some(e) = l.events.iter_mut().find(|e| e.id == id) else { return Ok(None) };
         let instant = e.kind != EventKind::Sleep;
-        let end = if instant { Some(start_ms) } else { end_ms.or(e.end_ms) };
+        let end = if instant { Some(start_ms) } else { end_ms };
         if let Some(end) = end {
             if end < start_ms {
                 return Err("De eindtijd ligt voor de begintijd.".into());
@@ -625,6 +626,18 @@ mod tests {
         assert_eq!(plan.update_id.as_deref(), Some("atomic:p#s"));
         let fields: Json = serde_json::from_str(&plan.update.unwrap()).unwrap();
         assert_eq!((fields["start"].as_i64(), fields["end"].as_i64()), (Some(1_000_000), Some(2_000_000)));
+    }
+
+    #[test]
+    fn a_stopped_sleep_can_go_on() {
+        let m = family();
+        m.set_entries(serde_json::json!([{"id": "atomic:p#s", "kind": "sleep", "start": 1_000_000, "end": 2_000_000}]).to_string());
+        let fields: Json = serde_json::from_str(&m.set_times("atomic:p#s".into(), 1_000_000, None).unwrap().unwrap()).unwrap();
+        assert!(fields.get("end").is_none());
+        assert_eq!(m.dashboard(3_000_000).events[0].end_ms, None);
+        // De knop sluit daarna weer dezelfde slaap.
+        let plan = m.press(Button::Sleep, 4_000_000, 0).unwrap();
+        assert_eq!(plan.update_id.as_deref(), Some("atomic:p#s"));
     }
 
     #[test]

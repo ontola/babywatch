@@ -116,7 +116,8 @@ abstract class BabyModel implements RustOpaqueInterface {
 
   /// Nieuwe tijden voor een event (tik op een regel in de tijdlijn). Voor
   /// voeding en luier is begin gelijk aan eind; geef dan `end_ms: None` en
-  /// het eind schuift mee. Het scherm ziet ze meteen; vervang de entry door
+  /// het eind schuift mee. Een slaap met `end_ms: None` loopt nog (ook als
+  /// hij al een eind had). Het scherm ziet ze meteen; vervang de entry door
   /// de teruggegeven velden (bij een fout: lees de store opnieuw).
   String? setTimes({
     required String id,
