@@ -97,6 +97,11 @@ cargo run -- press  /tmp/bw/partner sleep           # verschijnt live bij joep
 cargo run -- link   /tmp/bw/horloge /tmp/bw/joep <node-ID>
 ```
 
+## Foutmeldingen en feedback
+
+Feedback en foutmeldingen (standaard uit) gaan naar Sentry, zonder gegevens
+over kind, camera of gezin. Zie [docs/diagnostiek.md](docs/diagnostiek.md).
+
 ## Ontwikkelen
 
 ```sh
