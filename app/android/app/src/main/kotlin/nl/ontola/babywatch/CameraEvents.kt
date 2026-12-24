@@ -266,6 +266,12 @@ object CameraEvents {
     }
 
     private fun sendFrame(cam: Cam) {
+        // Een beeld is alleen voor het horloge. Haal geen grote JPEG op
+        // als niemand hem kan ontvangen. Huilmeldingen werken onafhankelijk.
+        val connected = runCatching {
+            Tasks.await(Wearable.getNodeClient(app).connectedNodes, 2, TimeUnit.SECONDS).isNotEmpty()
+        }.getOrDefault(false)
+        if (!connected) return
         val jpeg = runCatching { snapshot(cam) }
             .onFailure { Log.w(TAG, "snapshot mislukt: ${it.message}") }
             .getOrNull() ?: return

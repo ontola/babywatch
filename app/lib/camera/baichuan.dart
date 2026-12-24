@@ -20,6 +20,7 @@ class BaichuanClient {
   final String password;
   final int port;
 
+  Timer? _keepAlive;
   Socket? _socket;
   StreamSubscription<Uint8List>? _socketSub;
   final _buf = BytesBuilder(copy: false);
@@ -31,7 +32,10 @@ class BaichuanClient {
 
   /// Verbindt, logt in en schrijft zich in op meldingen. Gooit
   /// [BaichuanException] als het niet lukt.
-  Future<void> connect({Duration timeout = const Duration(seconds: 8)}) async {
+  Future<void> connect({
+    Duration timeout = const Duration(seconds: 8),
+    Duration keepAliveInterval = const Duration(seconds: 25),
+  }) async {
     final s = await Socket.connect(host, port, timeout: timeout);
     _socket = s;
     _socketSub = s.listen(_onData, onDone: _closed, onError: (_) => _closed(), cancelOnError: true);
@@ -59,17 +63,21 @@ class BaichuanClient {
     // 3. Inschrijven op meldingen.
     await _request(31, ch: 251, timeout: timeout);
 
-    // 4. Een stille verbinding hangt de camera na ruim 30 seconden op, en dan
-    // verbonden we elke 43 seconden opnieuw (met inloggen). Een klein bericht
-    // elke 20 seconden houdt hem open, zoals reolink_aio dat doet (cmd 93,
-    // het verbindingstype opvragen).
-    _keepalive = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (_socket == null) return;
-      _request(93, ch: 250, timeout: const Duration(seconds: 10)).then((_) {}, onError: (_) {});
-    });
+    // Reolink sluit een stille verbinding na circa 30 seconden. Vraag
+    // LinkType (zoals reolink_aio) om de inschrijving te behouden.
+    void schedulePing() {
+      if (_socket != s) return;
+      _keepAlive = Timer(keepAliveInterval, () async {
+        try {
+          await _request(93, ch: 250, timeout: timeout);
+          schedulePing();
+        } catch (_) {
+          if (_socket == s) _closed();
+        }
+      });
+    }
+    schedulePing();
   }
-
-  Timer? _keepalive;
 
   /// Alle berichten die de camera uit zichzelf stuurt.
   Stream<BcMessage> get messages => _incoming.stream;
@@ -85,7 +93,7 @@ class BaichuanClient {
   /// Verbinding helemaal opruimen. Alleen `close()` laat de socket half open
   /// staan (CLOSE_WAIT) als de camera eerst ophing; dat stapelde zich op.
   Future<void> close() async {
-    _keepalive?.cancel();
+    _keepAlive?.cancel();
     final s = _socket;
     _socket = null;
     await _socketSub?.cancel();
@@ -141,8 +149,8 @@ class BaichuanClient {
   }
 
   void _closed() {
-    _keepalive?.cancel();
     if (_socket == null && _waiting.isEmpty) return;
+    _keepAlive?.cancel();
     final s = _socket;
     _socket = null;
     _socketSub?.cancel();
