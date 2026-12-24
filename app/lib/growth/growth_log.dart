@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:atomic_store/atomic_store.dart';
+import 'package:atomic_sync/atomic_sync.dart';
 import 'package:flutter/foundation.dart';
 
 import '../state.dart';
