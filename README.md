@@ -118,6 +118,11 @@ gegevens. Bouw de telefoon- en horloge-app op dezelfde computer: met
 verschillende sleutels koppelen ze niet. De wijzerplaat toont alleen de
 gegevens van de echte app.
 
+Staat op een toestel al een build van deze computer als `nl.ontola.babywatch`,
+werk die dan bij met `ORG_GRADLE_PROJECT_echtId=true` in de omgeving, voor
+zowel de telefoon- als de horloge-app. Controleer het ID voor je installeert:
+`aapt dump badging <apk>`.
+
 ### Let op: lockfile van atomic-server
 
 De `loro`-versies in de lockfiles van `core/` en `app/rust/` staan vast op die
