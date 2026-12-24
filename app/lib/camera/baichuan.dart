@@ -58,7 +58,18 @@ class BaichuanClient {
 
     // 3. Inschrijven op meldingen.
     await _request(31, ch: 251, timeout: timeout);
+
+    // 4. Een stille verbinding hangt de camera na ruim 30 seconden op, en dan
+    // verbonden we elke 43 seconden opnieuw (met inloggen). Een klein bericht
+    // elke 20 seconden houdt hem open, zoals reolink_aio dat doet (cmd 93,
+    // het verbindingstype opvragen).
+    _keepalive = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (_socket == null) return;
+      _request(93, ch: 250, timeout: const Duration(seconds: 10)).then((_) {}, onError: (_) {});
+    });
   }
+
+  Timer? _keepalive;
 
   /// Alle berichten die de camera uit zichzelf stuurt.
   Stream<BcMessage> get messages => _incoming.stream;
@@ -74,6 +85,7 @@ class BaichuanClient {
   /// Verbinding helemaal opruimen. Alleen `close()` laat de socket half open
   /// staan (CLOSE_WAIT) als de camera eerst ophing; dat stapelde zich op.
   Future<void> close() async {
+    _keepalive?.cancel();
     final s = _socket;
     _socket = null;
     await _socketSub?.cancel();
@@ -129,6 +141,7 @@ class BaichuanClient {
   }
 
   void _closed() {
+    _keepalive?.cancel();
     if (_socket == null && _waiting.isEmpty) return;
     final s = _socket;
     _socket = null;
