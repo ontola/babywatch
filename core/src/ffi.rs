@@ -4,7 +4,7 @@
 use crate::backend::{BabyNode, Config};
 use atomic_kotlin::AtomicNode;
 use crate::needs::NeedLevel;
-use crate::{apply, button_faces, derive_status, insights, press, BabyEvent, ButtonAction, SmartButton};
+use crate::{already_reported, apply, button_faces, derive_status, insights, press, BabyEvent, ButtonAction, SmartButton};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -102,11 +102,14 @@ impl WatchCore {
     }
 
     /// Leest de lokale store opnieuw; wat andere apparaten loggen komt daar
-    /// via de live-sync vanzelf in.
-    pub async fn refresh(&self) -> Result<(), WatchError> {
+    /// via de live-sync vanzelf in. Waar als er iets veranderd is, ook als
+    /// alleen een bestaand event wijzigde (een slaap die eindigde).
+    pub async fn refresh(&self) -> Result<bool, WatchError> {
         let mut inner = self.inner.lock().await;
-        inner.events = inner.backend.recent_events(300).await.map_err(fail)?;
-        Ok(())
+        let events = inner.backend.recent_events(300).await.map_err(fail)?;
+        let changed = events != inner.events;
+        inner.events = events;
+        Ok(changed)
     }
 
     /// Hoeveel events er lokaal staan (diagnose).
@@ -119,21 +122,33 @@ impl WatchCore {
         dashboard_for(&inner.events, self.birth_ms, now_ms)
     }
 
-    pub async fn press(&self, button: WatchButton, now_ms: i64) -> Result<(), WatchError> {
+    /// Eén tik. `last_sleep_tap` is de vorige tik op de slaapknop van dit
+    /// horloge (het proces stopt tussendoor, dus de app bewaart hem). Onwaar
+    /// als een ander toestel hetzelfde net al meldde: dan verandert er niets.
+    pub async fn press(
+        &self,
+        button: WatchButton,
+        now_ms: i64,
+        last_sleep_tap: Option<i64>,
+    ) -> Result<bool, WatchError> {
         let mut inner = self.inner.lock().await;
         let b = match button {
             WatchButton::Feed => SmartButton::Feed,
             WatchButton::Sleep => SmartButton::Sleep,
             WatchButton::Diaper => SmartButton::Diaper,
         };
-        let action = press(b, &derive_status(&inner.events), now_ms);
+        let status = derive_status(&inner.events);
+        if already_reported(b, &status, last_sleep_tap, now_ms) {
+            return Ok(false);
+        }
+        let action = press(b, &status, now_ms);
         let created = inner.backend.perform(&action).await.map_err(fail)?;
         let mut local = action;
         if let (ButtonAction::Create { event }, Some(id)) = (&mut local, created) {
             event.id = id;
         }
         apply(&mut inner.events, &local);
-        Ok(())
+        Ok(true)
     }
 }
 
