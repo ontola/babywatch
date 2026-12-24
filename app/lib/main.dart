@@ -7,6 +7,8 @@ import 'package:flutter/material.dart' as sdk show DefaultMaterialLocalizations;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'feedback/feedback_screen.dart';
+import 'feedback/reporter.dart';
 import 'home_widget.dart';
 import 'monitor/monitor_hub.dart';
 import 'monitor/monitor_screen.dart';
@@ -23,9 +25,11 @@ Future<void> main() async {
   // Elke fout wordt gelogd en zichtbaar gemaakt; nooit een zwart scherm.
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
+    unawaited(Reporter.instance.captureError(details.exception, details.stack));
   };
   PlatformDispatcher.instance.onError = (error, stack) {
     debugPrint('Onverwachte fout: $error $stack');
+    unawaited(Reporter.instance.captureError(error, stack));
     return true;
   };
   ErrorWidget.builder = (details) => Material(
@@ -39,16 +43,19 @@ Future<void> main() async {
         ),
       );
   WidgetsFlutterBinding.ensureInitialized();
+  await Reporter.instance.load();
   SystemChrome.setSystemUIOverlayStyle(babySystemUi);
   final BabyState state;
   try {
     await RustLib.init();
     await FamilyStore.init();
     state = BabyState(await Settings.load());
-  } catch (e) {
+  } catch (e, stack) {
+    unawaited(Reporter.instance.captureError(e, stack));
     runApp(MaterialApp(
+      localizationsDelegates: const [sdk.DefaultMaterialLocalizations.delegate],
       theme: babywatchTheme(),
-      home: Scaffold(body: Center(child: Text('Babywatch kon niet starten: $e', textAlign: TextAlign.center))),
+      home: StartFailedScreen(error: e),
     ));
     return;
   }
@@ -56,6 +63,32 @@ Future<void> main() async {
   runApp(BabywatchApp(state: state));
   HomeWidget.listen(state.press);
   await state.start();
+}
+
+/// De kern of de instellingen laden niet; meer dan melden kan hier niet.
+class StartFailedScreen extends StatelessWidget {
+  const StartFailedScreen({super.key, required this.error});
+
+  final Object error;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('Babywatch kon niet starten: $error', textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton.tonalIcon(
+                onPressed: () => Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => FeedbackScreen(from: 'Opstarten'))),
+                icon: const Icon(Icons.feedback_outlined),
+                label: const Text('Feedback geven'),
+              ),
+            ]),
+          ),
+        ),
+      );
 }
 
 class BabywatchApp extends StatefulWidget {
