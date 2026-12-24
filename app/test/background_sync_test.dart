@@ -121,6 +121,13 @@ void main() {
     expect(sync.lastError, isNull);
   });
 
+  test('net toegelaten: alles brengen, ook zonder wijziging', () async {
+    await sync.run();
+    links.passes.clear();
+    await sync.joined();
+    expect(links.passes, [true]);
+  });
+
   test('in beeld tijdens het afronden: niet meer dichtdoen', () async {
     links.hold = Completer();
     sync.setInView(false);

@@ -318,7 +318,7 @@ class BabyState extends ChangeNotifier {
     final v = vault = FamilyVault(f, drive, AccountSession(() => settings.agentSecret),
         peerNeeded: () => _needsPeer, inView: () => inView);
     final sync = backgroundSync = BackgroundSync(v);
-    v.onJoined = () => unawaited(sync.run());
+    v.onJoined = () => unawaited(sync.joined());
     // Gaat de babyfoon uit, dan mag de verbinding weer dicht.
     _peerNeeded = _needsPeer;
     MonitorHub.of(this).addListener(() {

@@ -85,6 +85,15 @@ class BackgroundSync {
     _schedule(settle);
   }
 
+  /// Deze telefoon doet net mee, of liet een andere toe. Meteen alles brengen,
+  /// ook zonder nieuws: onder een nieuwe sleutel kan de andere telefoon pas
+  /// verder als de eigenaar de eerste stand heeft neergezet.
+  Future<void> joined() {
+    _changed = true;
+    _failures = 0;
+    return run();
+  }
+
   /// Het horloge wil syncen: even open, en brengen wat het meeneemt.
   Future<void> wake() async {
     _awakeUntil = DateTime.now().add(awake);
