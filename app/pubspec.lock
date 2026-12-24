@@ -61,8 +61,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/atomic_flutter"
-      ref: "f51bf6d5329249aababc6012f63d5428ffa603f5"
-      resolved-ref: "f51bf6d5329249aababc6012f63d5428ffa603f5"
+      ref: afda33ff04234ac2d21c8375c16384ee9e84e454
+      resolved-ref: afda33ff04234ac2d21c8375c16384ee9e84e454
       url: "https://github.com/ontola/atomic-server"
     source: git
     version: "0.1.0"
@@ -70,8 +70,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/atomic_store"
-      ref: "f51bf6d5329249aababc6012f63d5428ffa603f5"
-      resolved-ref: "f51bf6d5329249aababc6012f63d5428ffa603f5"
+      ref: afda33ff04234ac2d21c8375c16384ee9e84e454
+      resolved-ref: afda33ff04234ac2d21c8375c16384ee9e84e454
       url: "https://github.com/ontola/atomic-server"
     source: git
     version: "0.1.0"
@@ -79,8 +79,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/atomic_store_flutter"
-      ref: "f51bf6d5329249aababc6012f63d5428ffa603f5"
-      resolved-ref: "f51bf6d5329249aababc6012f63d5428ffa603f5"
+      ref: afda33ff04234ac2d21c8375c16384ee9e84e454
+      resolved-ref: afda33ff04234ac2d21c8375c16384ee9e84e454
       url: "https://github.com/ontola/atomic-server"
     source: git
     version: "0.1.0"
@@ -164,7 +164,7 @@ packages:
     source: hosted
     version: "3.0.8"
   cryptography:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: cryptography
       sha256: "3eda3029d34ec9095a27a198ac9785630fe525c0eb6a49f3d575272f8e792ef0"

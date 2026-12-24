@@ -300,12 +300,32 @@ object Core {
                 dataMap.putLong("lastSyncedAt", lastSyncedAt)
                 dataMap.putString("error", err ?: "")
                 dataMap.putLong("at", System.currentTimeMillis())
+                // Dit horloge wekt de telefoon voor het synct: die mag zijn
+                // verbinding op de achtergrond dichtdoen.
+                dataMap.putBoolean("wakes", true)
             }.asPutDataRequest()
             com.google.android.gms.wearable.Wearable.getDataClient(context).putDataItem(req)
         }.onFailure { Log.w(TAG, "status naar telefoon mislukt", it) }
     }
 
     const val STATUS_PATH = "/babywatch/watch"
+
+    /**
+     * De telefoon vragen om bereikbaar te zijn: op de achtergrond kan hij zijn
+     * verbinding dicht hebben (batterij). Gaat via Bluetooth, kost bijna niets.
+     */
+    private suspend fun wakePhone(context: Context) = withContext(Dispatchers.IO) {
+        runCatching {
+            val wearable = com.google.android.gms.wearable.Wearable.getMessageClient(context)
+            val nodes = com.google.android.gms.tasks.Tasks.await(
+                com.google.android.gms.wearable.Wearable.getNodeClient(context).connectedNodes,
+                3, java.util.concurrent.TimeUnit.SECONDS,
+            )
+            for (n in nodes) wearable.sendMessage(n.id, WAKE_PATH, ByteArray(0))
+        }.onFailure { Log.w(TAG, "telefoon wekken mislukt", it) }
+    }
+
+    private const val WAKE_PATH = "/babywatch/wake"
 
     /** Nieuwe koppeling van de telefoon: de kern opnieuw opbouwen. De node blijft open. */
     fun reset() {
@@ -488,6 +508,7 @@ object Core {
                 ) return@withLock
                 val before = c.eventCount()
                 drainTaps(context, c)
+                wakePhone(context)
                 runCatching { withTimeoutOrNull(15_000) { startPeer(n) } }
                     .onFailure { lastError = it.message; Log.w(TAG, "Iroh starten mislukt", it) }
                 // Na een tik altijd zelf bellen: een verbinding die al weg is telt
@@ -495,6 +516,12 @@ object Core {
                 if (tap || livePeers() == 0) {
                     lastDial = 0L
                     dialPhones(n)
+                    // De telefoon was misschien net wakker: nog één keer.
+                    if (dialError != null) {
+                        kotlinx.coroutines.delay(2_000)
+                        lastDial = 0L
+                        dialPhones(n)
+                    }
                 }
                 runCatching { c.refresh() }.onFailure { Log.w(TAG, "verversen mislukt", it) }
                 lastRefresh = System.currentTimeMillis()

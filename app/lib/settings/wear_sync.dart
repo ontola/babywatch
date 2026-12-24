@@ -21,6 +21,14 @@ class WearSync {
     }
   }
 
+  /// Het horloge wil syncen en vraagt de telefoon om bereikbaar te zijn.
+  static void onWake(void Function() wake) {
+    if (!Platform.isAndroid) return;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'wake') wake();
+    });
+  }
+
   /// Seintje naar het horloge: er is nieuwe data, kom even syncen. Het
   /// horloge houdt zijn eigen verbinding niet open om batterij te sparen.
   static Future<void> nudge() async {
@@ -178,6 +186,7 @@ class WatchReport {
     required this.lastSyncedAt,
     required this.error,
     required this.at,
+    this.wakes = false,
   });
 
   factory WatchReport.fromMap(Map<String, dynamic> m) => WatchReport(
@@ -186,7 +195,12 @@ class WatchReport {
         lastSyncedAt: (m['lastSyncedAt'] as num?)?.toInt() ?? 0,
         error: m['error'] as String? ?? '',
         at: (m['at'] as num?)?.toInt() ?? 0,
+        wakes: m['wakes'] as bool? ?? false,
       );
+
+  /// Wekt het horloge de telefoon voor het synct? Oudere versies niet: dan
+  /// moet de telefoon altijd bereikbaar blijven.
+  final bool wakes;
 
   final String nodeId;
   final bool live;

@@ -18,6 +18,10 @@ object Channels {
     var widget: MethodChannel? = null
         private set
 
+    /** Kanaal naar Dart voor het horloge; null tot de engine draait. */
+    var wear: MethodChannel? = null
+        private set
+
     fun register(engine: FlutterEngine, ctx: Context) {
         val messenger = engine.dartExecutor.binaryMessenger
         // Batterij op "Beperkt"? Dan mag de sync niet op de achtergrond draaien.
@@ -41,7 +45,9 @@ object Channels {
                 else -> result.notImplemented()
             }
         }
-        MethodChannel(messenger, "babywatch/wear").setMethodCallHandler { call, result ->
+        val wearChannel = MethodChannel(messenger, "babywatch/wear")
+        wear = wearChannel
+        wearChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 // Zet de Atomic-koppeling klaar voor het gekoppelde horloge
                 // (pad /babywatch/config, zie ConfigListenerService in wear/).
@@ -103,6 +109,7 @@ object Channels {
                                 "lastSyncedAt" to m.getLong("lastSyncedAt"),
                                 "error" to (m.getString("error") ?: ""),
                                 "at" to m.getLong("at"),
+                                "wakes" to m.getBoolean("wakes"),
                             )
                         }
                         items.release()
