@@ -110,10 +110,16 @@ cd app && flutter build macos               # Mac-app (Xcode en CocoaPods nodig)
 Na een wijziging in `app/rust/src/api/`: `flutter_rust_bridge_codegen generate`
 in `app/`.
 
+### Lokale builds heten "Babywatch (debug)"
+
+Elke build zonder `key.properties` krijgt het ID `nl.ontola.babywatch.debug` en
+"(debug)" in de naam. Zo'n build staat naast de echte app en heeft eigen
+gegevens. Bouw de telefoon- en horloge-app op dezelfde computer: met
+verschillende sleutels koppelen ze niet. De wijzerplaat toont alleen de
+gegevens van de echte app.
+
 ### Let op: lockfile van atomic-server
 
-`atomic_lib` 0.41.2 met de features `db-redb` en `iroh` compileert alleen met
-dezelfde versies als in de lockfile van atomic-server (onder meer `loro`
-1.12.0); nieuwere `loro`-versies lopen tegen de recursielimiet aan. De
-lockfiles in `core/` en `app/rust/` zijn daarom op die van atomic-server
-gebaseerd. Bouw met `--locked`.
+De `loro`-versies in de lockfiles van `core/` en `app/rust/` staan vast op die
+van atomic-server; andere versies passen niet altijd bij `atomic_lib`. Bouw
+met `--locked`.
