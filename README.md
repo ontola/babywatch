@@ -175,3 +175,10 @@ dezelfde versies als in de lockfile van atomic-server (onder meer `loro`
 1.12.0); nieuwere `loro`-versies lopen tegen de recursielimiet aan. De
 lockfiles in `core/` en `app/rust/` zijn daarom op die van atomic-server
 gebaseerd. Bouw met `--locked`.
+
+## Licentie
+
+De code van Babywatch valt onder de [MIT-licentie](LICENSE). Bibliotheken die
+de app gebruikt, houden hun eigen licentie. Let op: `atomic_lib` gebruikt
+`evalexpr`, dat onder de AGPL-3.0 valt. Verspreid je een gebouwde app, houd dan
+ook rekening met die voorwaarden.
