@@ -29,8 +29,8 @@ class FamilyVault extends ChangeNotifier implements SyncLinks {
   SharedVault get _vault => family.node.sharedVault;
   StreamSubscription<AppStream>? _incoming;
 
-  /// Ouders die nog meedoen maar niet meer in het gezin mogen schrijven. Alleen
-  /// bekend op de telefoon die de anderen toeliet. Leeg na [pairAgain].
+  /// Ouders die het gezin uit zijn; niet leeg betekent: [pairAgain]. Alleen
+  /// bekend op de telefoon die de anderen toeliet.
   List<String> get former => _former;
   List<String> _former = const [];
 
@@ -80,8 +80,7 @@ class FamilyVault extends ChangeNotifier implements SyncLinks {
         return _invite(opened.values.toList(), replace: false);
       });
 
-  /// Koppelt opnieuw met alleen de ouders die in het gezin blijven; wie in
-  /// [former] staat doet daarna niet meer mee. Van elke ouder die blijft moet
+  /// Koppelt opnieuw met de ouders die in het gezin blijven. Van elke ouder die blijft moet
   /// een telefoon open staan, anders gebeurt er niets: [StillAway].
   Future<int> pairAgain(Iterable<FamilyDevice> devices) async {
     // Eerst een verse stand: iemand kan net zijn weggehaald of teruggekomen.

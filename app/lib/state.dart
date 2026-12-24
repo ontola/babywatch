@@ -319,7 +319,7 @@ class BabyState extends ChangeNotifier {
         peerNeeded: () => _needsPeer, inView: () => inView);
     final sync = backgroundSync = BackgroundSync(v);
     v.onJoined = () => unawaited(sync.joined());
-    // Een andere ouder hoort er niet meer bij: ook op het hoofdscherm tonen.
+    // Opnieuw koppelen nodig: ook op het hoofdscherm tonen.
     v.addListener(notifyListeners);
     // Gaat de babyfoon uit, dan mag de verbinding weer dicht.
     _peerNeeded = _needsPeer;

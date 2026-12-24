@@ -23,8 +23,7 @@ class ActionList extends StatelessWidget {
         ActionTile(
           icon: Icons.phonelink_ring_outlined,
           title: 'Koppel de telefoons opnieuw',
-          body: '${state.parentNames(vault.former)} hoort niet meer bij het gezin, maar kan '
-              'nieuwe wijzigingen nog lezen.',
+          body: 'Het gezin is veranderd. Koppel opnieuw om te blijven delen.',
           action: 'Bekijken',
           onTap: () => open(VaultScreen(state: state)),
         ),

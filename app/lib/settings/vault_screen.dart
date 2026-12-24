@@ -68,7 +68,7 @@ class _VaultScreenState extends State<VaultScreen> {
           return 'Nog niet gekoppeld: ${state.parentNames(e.agents)} is er niet bij. '
               'Open Babywatch op die telefoon en probeer het opnieuw.';
         }
-        return 'Opnieuw gekoppeld. Nieuwe wijzigingen zijn niet meer te lezen voor $names.';
+        return 'Opnieuw gekoppeld. Het delen is gestopt voor $names.';
       });
 
   Future<void> _signUp() => _run(() async {
@@ -159,8 +159,7 @@ class _VaultScreenState extends State<VaultScreen> {
   }
 }
 
-/// Iemand hoort niet meer bij het gezin, maar deed mee met delen: uitleg en
-/// de knop om opnieuw te koppelen.
+/// Het gezin veranderde: de knop om opnieuw te koppelen.
 class _PairAgain extends StatelessWidget {
   const _PairAgain({required this.former, required this.staying, required this.onPressed});
   final String former;
@@ -175,8 +174,8 @@ class _PairAgain extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Koppel opnieuw', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
-          Text('$former hoort niet meer bij het gezin, maar kan nieuwe wijzigingen nog lezen '
-              'tot je opnieuw koppelt. Wat al ontvangen is, blijft leesbaar.'),
+          Text('$former hoort niet meer bij het gezin. Koppel opnieuw om ook het delen '
+              'voor $former te stoppen.'),
           const SizedBox(height: 8),
           Text(staying.isEmpty
               ? 'Je gaat daarna alleen verder. Er hoeft geen andere telefoon bij te zijn.'
