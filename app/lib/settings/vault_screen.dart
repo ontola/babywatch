@@ -60,6 +60,17 @@ class _VaultScreenState extends State<VaultScreen> {
         return n == 1 ? 'De andere ouder doet nu mee.' : 'Er doen nu $n andere ouders mee.';
       });
 
+  Future<void> _pairAgain() => _run(() async {
+        final names = state.parentNames(state.vault!.former);
+        try {
+          await state.vault!.pairAgain(state.familyDeviceList);
+        } on StillAway catch (e) {
+          return 'Nog niet gekoppeld: ${state.parentNames(e.agents)} is er niet bij. '
+              'Open Babywatch op die telefoon en probeer het opnieuw.';
+        }
+        return 'Opnieuw gekoppeld. Nieuwe wijzigingen zijn niet meer te lezen voor $names.';
+      });
+
   Future<void> _signUp() => _run(() async {
         await state.vault!.session.signUp(_email.text);
         return 'Tik op de link in de mail van atomic.place en zet delen daarna hier aan.';
@@ -108,7 +119,14 @@ class _VaultScreenState extends State<VaultScreen> {
               FilledButton(
                   onPressed: _busy ? null : _signUp, child: const Text('Account maken')),
             ],
-            if (on) ...[
+            if (on && vault.former.isNotEmpty)
+              _PairAgain(
+                former: state.parentNames(vault.former),
+                staying: state.parentNames(
+                    stayingWriters(vault.info?.writers ?? const [], vault.former)),
+                onPressed: _busy ? null : _pairAgain,
+              )
+            else if (on) ...[
               const SizedBox(height: 16),
               const Text(
                   'Heb jij het gezin aangemaakt? Open Babywatch dan ook op de andere '
@@ -139,4 +157,36 @@ class _VaultScreenState extends State<VaultScreen> {
     final at = sync?.lastPass;
     return at == null ? 'Aan' : 'Aan, bijgewerkt ${WatchSync.ago(at)}';
   }
+}
+
+/// Iemand hoort niet meer bij het gezin, maar deed mee met delen: uitleg en
+/// de knop om opnieuw te koppelen.
+class _PairAgain extends StatelessWidget {
+  const _PairAgain({required this.former, required this.staying, required this.onPressed});
+  final String former;
+
+  /// Leeg als er naast deze ouder niemand overblijft.
+  final String staying;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Koppel opnieuw', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text('$former hoort niet meer bij het gezin, maar kan nieuwe wijzigingen nog lezen '
+              'tot je opnieuw koppelt. Wat al ontvangen is, blijft leesbaar.'),
+          const SizedBox(height: 8),
+          Text(staying.isEmpty
+              ? 'Je gaat daarna alleen verder. Er hoeft geen andere telefoon bij te zijn.'
+              : 'Open eerst Babywatch op de telefoon van $staying, met delen aan.'),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: onPressed,
+            icon: const Icon(Icons.phonelink_ring_outlined),
+            label: const Text('Opnieuw koppelen'),
+          ),
+        ]),
+      );
 }

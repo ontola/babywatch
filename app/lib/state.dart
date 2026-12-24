@@ -319,6 +319,8 @@ class BabyState extends ChangeNotifier {
         peerNeeded: () => _needsPeer, inView: () => inView);
     final sync = backgroundSync = BackgroundSync(v);
     v.onJoined = () => unawaited(sync.joined());
+    // Een andere ouder hoort er niet meer bij: ook op het hoofdscherm tonen.
+    v.addListener(notifyListeners);
     // Gaat de babyfoon uit, dan mag de verbinding weer dicht.
     _peerNeeded = _needsPeer;
     MonitorHub.of(this).addListener(() {
@@ -352,6 +354,19 @@ class BabyState extends ChangeNotifier {
 
   /// De apparaten van het gezin die zich meldden.
   List<FamilyDevice> get familyDeviceList => _devices.values.toList();
+
+  /// "Anja en Joep" voor deze agents, voor in een zin.
+  String parentNames(Iterable<String> agents) {
+    final names = [
+      for (final a in agents)
+        switch (members.where((m) => hasAgent([m.agent], a)).firstOrNull?.name ?? '') {
+          '' => 'een andere ouder',
+          final name => name,
+        },
+    ];
+    if (names.length < 2) return names.firstOrNull ?? '';
+    return '${names.take(names.length - 1).join(', ')} en ${names.last}';
+  }
 
   /// Weer in beeld: meteen alles bijwerken en terug naar het snelle ritme.
   void _onLifecycle() {

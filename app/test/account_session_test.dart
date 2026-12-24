@@ -78,4 +78,15 @@ void main() {
         contains('gezin begon'));
     expect(vaultError('Vault request refused (404): '), contains('nog niet'));
   });
+
+  test('wie blijft, ook als een ouder anders gespeld staat', () {
+    const anja = 'did:ad:agent:a-b_c=';
+    const anjaOud = 'https://atomicdata.dev/agents/a+b/c';
+    const joep = 'did:ad:agent:joep';
+    expect(agentKey(anja), agentKey(anjaOud));
+    expect(stayingWriters([anja, joep], [anjaOud]), [joep]);
+    expect(stayingWriters([anja], [anjaOud]), isEmpty);
+    expect(hasAgent([joep], anja), isFalse);
+    expect(vaultError(const StillAway([anja])), contains('die in het gezin blijft'));
+  });
 }

@@ -29,6 +29,11 @@ class FamilyVault extends ChangeNotifier implements SyncLinks {
   SharedVault get _vault => family.node.sharedVault;
   StreamSubscription<AppStream>? _incoming;
 
+  /// Ouders die nog meedoen maar niet meer in het gezin mogen schrijven. Alleen
+  /// bekend op de telefoon die de anderen toeliet. Leeg na [pairAgain].
+  List<String> get former => _former;
+  List<String> _former = const [];
+
   /// Er is iets veranderd aan het meedoen: een ronde is nodig.
   void Function()? onJoined;
 
@@ -69,32 +74,66 @@ class FamilyVault extends ChangeNotifier implements SyncLinks {
 
   /// Laat de telefoons in [devices] toe. Alleen op een telefoon van de ouder
   /// die het gezin begon. Geeft het aantal andere ouders dat nu meedoet.
-  Future<int> admit(Iterable<FamilyDevice> devices) async {
+  Future<int> admit(Iterable<FamilyDevice> devices) =>
+      _withStreams(_targets(devices), (opened) async {
+        if (opened.isEmpty) throw const NobodyThere();
+        return _invite(opened.values.toList(), replace: false);
+      });
+
+  /// Koppelt opnieuw met alleen de ouders die in het gezin blijven; wie in
+  /// [former] staat doet daarna niet meer mee. Van elke ouder die blijft moet
+  /// een telefoon open staan, anders gebeurt er niets: [StillAway].
+  Future<int> pairAgain(Iterable<FamilyDevice> devices) async {
+    // Eerst een verse stand: iemand kan net zijn weggehaald of teruggekomen.
+    await pass(changed: false);
+    if (_former.isEmpty) return info?.writers.length ?? 0;
+    final staying = stayingWriters(info?.writers ?? const [], _former);
+    final targets = _targets(devices.where((d) => !hasAgent(_former, d.agent)));
+    return _withStreams(targets, (opened) async {
+      final away = [
+        for (final agent in staying)
+          if (!hasAgent(opened.keys.map((d) => d.agent), agent)) agent,
+      ];
+      if (away.isNotEmpty) throw StillAway(away);
+      return _invite(opened.values.toList(), replace: true);
+    });
+  }
+
+  Future<int> _invite(List<AppStream> streams, {required bool replace}) async {
+    final writers =
+        await _signedIn((s) => _vault.invite(s, drive, streams, replace: replace));
+    if (replace) _former = const [];
+    notifyListeners();
+    onJoined?.call();
+    return writers.length;
+  }
+
+  /// De telefoons en tablets om te bellen: niet deze, en geen horloges.
+  List<FamilyDevice> _targets(Iterable<FamilyDevice> devices) {
     final me = normalizeNode(family.nodeId ?? '');
-    final targets = {
+    return {
       for (final d in devices)
-        if (d.kind != DeviceKind.watch && d.key != me) d.nodeId.replaceFirst('did:ad:node:', ''),
-    };
-    final streams = (await Future.wait(targets.map((id) async {
+        if (d.kind != DeviceKind.watch && d.key != me) d.key: d,
+    }.values.toList();
+  }
+
+  /// Belt [targets] en geeft [run] wie opendeed.
+  Future<T> _withStreams<T>(List<FamilyDevice> targets,
+      Future<T> Function(Map<FamilyDevice, AppStream>) run) async {
+    final opened = <FamilyDevice, AppStream>{};
+    await Future.wait(targets.map((d) async {
       try {
-        return await family.node.apps
-            .dial(id, _vault.channel)
+        opened[d] = await family.node.apps
+            .dial(d.nodeId.replaceFirst('did:ad:node:', ''), _vault.channel)
             .timeout(const Duration(seconds: 20));
       } catch (e) {
-        debugPrint('[babywatch] ${shortDeviceId(id)} doet niet open: $e');
-        return null;
+        debugPrint('[babywatch] ${shortDeviceId(d.nodeId)} doet niet open: $e');
       }
-    })))
-        .nonNulls
-        .toList();
+    }));
     try {
-      if (streams.isEmpty) throw const NobodyThere();
-      final writers = await _signedIn((s) => _vault.invite(s, drive, streams));
-      notifyListeners();
-      onJoined?.call();
-      return writers.length;
+      return await run(opened);
     } finally {
-      for (final s in streams) {
+      for (final s in opened.values) {
         s.close();
       }
     }
@@ -107,6 +146,7 @@ class FamilyVault extends ChangeNotifier implements SyncLinks {
     _incoming = null;
     family.node.apps.unlisten(_vault.channel);
     if (shared) _vault.unlink(drive);
+    _former = const [];
     notifyListeners();
     onJoined?.call();
   }
@@ -119,6 +159,10 @@ class FamilyVault extends ChangeNotifier implements SyncLinks {
     if (report.downloaded > 0 || report.uploaded) {
       debugPrint('[babywatch] gedeelde opslag: ${report.downloaded} binnen, '
           '${report.uploaded ? 'gebracht' : 'niets te brengen'}, ${report.bytes} bytes');
+    }
+    if (!listEquals(_former, report.formerWriters)) {
+      _former = report.formerWriters;
+      notifyListeners();
     }
   }
 
@@ -152,6 +196,35 @@ class FamilyVault extends ChangeNotifier implements SyncLinks {
   }
 }
 
+/// De kern van een agent-subject: dezelfde ouder kan op meer manieren
+/// geschreven staan (`did:ad:agent:` of een oudere vorm, en base64 met andere
+/// tekens).
+String agentKey(String subject) => subject
+    .trim()
+    .replaceFirst(RegExp(r'/+$'), '')
+    .split(RegExp(r'agents?[:/]'))
+    .last
+    .replaceAll('-', '+')
+    .replaceAll('_', '/')
+    .replaceFirst(RegExp(r'=+$'), '');
+
+bool hasAgent(Iterable<String> agents, String agent) =>
+    agents.any((a) => agentKey(a) == agentKey(agent));
+
+/// Wie van [writers] in het gezin blijft.
+List<String> stayingWriters(Iterable<String> writers, Iterable<String> former) =>
+    writers.where((w) => !hasAgent(former, w)).toList();
+
+/// Van deze ouders deed geen telefoon open; opnieuw koppelen kan pas met
+/// allemaal.
+class StillAway implements Exception {
+  const StillAway(this.agents);
+  final List<String> agents;
+  @override
+  String toString() => 'Nog niet iedereen is er. Open Babywatch op de telefoon van elke ouder '
+      'die in het gezin blijft, met "Delen via atomic.place" aan, en probeer het opnieuw.';
+}
+
 /// Geen enkele andere telefoon deed open.
 class NobodyThere implements Exception {
   const NobodyThere();
@@ -163,7 +236,7 @@ class NobodyThere implements Exception {
 /// Wat er misging, in gewone taal.
 String vaultError(Object e) {
   final t = '$e';
-  if (e is NobodyThere || e is NoAccount) return t;
+  if (e is NobodyThere || e is StillAway || e is NoAccount) return t;
   if (t.contains('Only the creator')) {
     return 'Dit kan alleen op een telefoon van de ouder die het gezin begon.';
   }

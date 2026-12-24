@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../camera/camera_wizard.dart';
 import '../settings/settings_screen.dart';
+import '../settings/vault_screen.dart';
 import '../state.dart';
 import 'theme.dart';
 
@@ -18,6 +19,15 @@ class ActionList extends StatelessWidget {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
     final main = state.mainCamera;
     return [
+      if (state.vault case final vault? when vault.former.isNotEmpty)
+        ActionTile(
+          icon: Icons.phonelink_ring_outlined,
+          title: 'Koppel de telefoons opnieuw',
+          body: '${state.parentNames(vault.former)} hoort niet meer bij het gezin, maar kan '
+              'nieuwe wijzigingen nog lezen.',
+          action: 'Bekijken',
+          onTap: () => open(VaultScreen(state: state)),
+        ),
       if (state.dashboard?.source == 'demo')
         ActionTile(
           icon: Icons.family_restroom,
