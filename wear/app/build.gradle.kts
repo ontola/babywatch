@@ -58,6 +58,7 @@ android {
         targetSdk = 36
         versionCode = 2000000 + bwBuildNumber
         versionName = bwVersionName
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
     signingConfigs {
@@ -82,6 +83,17 @@ android {
             // dus sneller installeren over wifi.
             ndk { abiFilters += "armeabi-v7a" }
         }
+        // Zelfde regel als de telefoon-app: alleen met de uploadsleutel heet
+        // dit nl.ontola.babywatch, anders nl.ontola.babywatch.debug met
+        // "(debug)" in de naam. Telefoon en horloge krijgen zo samen hetzelfde
+        // ID, dus de Data Layer koppelt een debug-telefoon aan een debug-horloge.
+        // echtId=true: zie app/android/app/build.gradle.kts.
+        val echtId = providers.gradleProperty("echtId").orNull == "true"
+        matching { !echtId && (it.name == "debug" || (it.name == "release" && bwKeyProps.isEmpty())) }
+            .configureEach {
+                applicationIdSuffix = ".debug"
+                manifestPlaceholders["appLabel"] = "Babywatch (debug)"
+            }
     }
 
     compileOptions {

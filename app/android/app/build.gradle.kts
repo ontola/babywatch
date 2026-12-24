@@ -34,6 +34,7 @@ android {
         // 2.000.000 op bij hetzelfde buildnummer (wear/version.gradle.kts).
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "Babywatch"
     }
 
     signingConfigs {
@@ -47,11 +48,33 @@ android {
         }
     }
 
+    // Alleen een build met de uploadsleutel heet nl.ontola.babywatch. Elke
+    // andere build (debug, profile en release zonder key.properties) krijgt
+    // .debug en "(debug)" in de naam, zodat hij naast de Play-versie staat.
+    // Onder hetzelfde ID weigert Android een app met een andere sleutel, en
+    // kan Play de winkelversie daarna niet meer bijwerken. De horloge-app
+    // (wear/) volgt dezelfde regel, zodat de Wear Data Layer blijft koppelen.
+    // Met de Gradle-property echtId=true houdt een lokale build het echte ID,
+    // om een app bij te werken die al met deze debugsleutel is geïnstalleerd.
+    val echtId = providers.gradleProperty("echtId").orNull == "true"
+    val lokaleBuilds = if (echtId) emptySet() else buildSet {
+        add("debug")
+        add("profile")
+        if (keyProps.isEmpty()) add("release")
+    }
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("upload")
                 ?: signingConfigs.getByName("debug")
         }
+        matching { it.name in lokaleBuilds }.configureEach {
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "Babywatch (debug)"
+        }
+    }
+    // Snelkoppelingen noemen hun package letterlijk; src/lokaal heeft die met .debug.
+    sourceSets.matching { it.name in lokaleBuilds }.configureEach {
+        res.srcDir("src/lokaal/res")
     }
 }
 
