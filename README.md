@@ -5,7 +5,16 @@ en drie slimme knoppen: fles, maan of zon, en luier. Elke knop toont hoe lang
 het geleden is en logt met één tik. Alles staat in Atomic Data, lokaal op elk
 apparaat, en synct peer-to-peer. Er is geen server nodig.
 
-Website: [babywatch.ontola.io](https://babywatch.ontola.io)
+Voor ouders die 's nachts willen loggen zonder hun telefoon te pakken, en die
+de gegevens van hun kind liever niet bij een bedrijf bewaren. Gratis, zonder
+account en zonder reclame.
+
+Website: [babywatch.ontola.io](https://babywatch.ontola.io) ·
+[Installeren](#installeren) · [Alternatieven](#alternatieven) ·
+[Bug of idee melden](https://github.com/ontola/babywatch/issues)
+
+> **Status:** in ontwikkeling. Babywatch staat nog niet in Google Play of de
+> App Store.
 
 <p align="center">
   <img src="website/assets/screens/watch.png" alt="Wijzerplaat met het camerabeeld van het bedje en drie knoppen" width="240">
@@ -26,14 +35,63 @@ Website: [babywatch.ontola.io](https://babywatch.ontola.io)
   Metingen staan als entries in een eigen log in de gezinsdrive
   (`Babywatch-groei`), met de veldnamen uit de ontologie (`weight-g`,
   `length-mm`, `head-circumference-mm`), en syncen zoals de rest.
-- **Camera:** de Reolink via Home Assistant, alleen lokaal, automatisch
-  ingezoomd op het bedje.
+- **Camera:** een Reolink rechtstreeks of een camera via Home Assistant, alleen
+  lokaal, automatisch ingezoomd op het bedje.
+- **Babyfoon:** een reservetelefoon bij het bedje stuurt het geluid live en
+  versleuteld naar telefoon, tablet en horloge. Huilt de baby of valt de
+  verbinding weg, dan krijg je een melding.
 - **Data:** een eigen `babytracking`-ontologie in Atomic Data. Elk apparaat
   (beide telefoons en beide horloges) heeft een eigen lokale store (`atomic_lib`
   met redb) en synct via Iroh rechtstreeks met de andere apparaten: op
   hetzelfde wifi via mDNS, anders via een Iroh-relay. Elke log is een getekende
   Loro-commit van de ouder die hem invoerde. Een altijd-aan node, zoals
   atomic.place, kan meedoen als extra peer, maar hoeft niet.
+
+## Installeren
+
+| Apparaat | Nu | Nodig |
+| --- | --- | --- |
+| Android-telefoon of -tablet | testversie, zie hieronder | 64-bits ARM (vrijwel elk recent toestel) |
+| Wear OS-horloge | alleen zelf bouwen | Wear OS 5 voor de wijzerplaat |
+| iPhone, Apple Watch | nog niet beschikbaar | |
+
+Google Play komt eerst, voor telefoon, tablet en horloge. De iPhone volgt
+later. Op [babywatch.ontola.io](https://babywatch.ontola.io) staat het zodra
+het zover is.
+
+### Testversie op je Android-telefoon
+
+1. Log in op GitHub en open de laatste geslaagde
+   [build van `main`](https://github.com/ontola/babywatch/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess).
+2. Download onderaan die pagina `phone-apk` en pak het zipbestand uit.
+3. Open het APK-bestand op je telefoon en sta installeren uit deze bron toe.
+4. Maak in de app een gezin aan, zie [Inrichten](#inrichten).
+
+Dit is een testversie, geen officiële uitgave:
+
+- **Je kunt hem niet bijwerken**, ook niet naar de latere Play-versie. Elke
+  build heeft een andere sleutel, dus voor een nieuwere testversie moet je de
+  app eerst verwijderen. Daarmee verdwijnt ook het logboek op dat toestel.
+- **Het horloge werkt er niet mee samen.** De horloge-app moet met dezelfde
+  sleutel zijn ondertekend als de telefoon-app. Bouw ze daarvoor samen op één
+  computer, zie [Ontwikkelen](#ontwikkelen).
+
+## Alternatieven
+
+Babywatch is jong en nog niet in de winkels. Zoek je iets dat vandaag klaar is,
+kijk dan hier (bekeken in december 2026):
+
+| Product | Past goed als je | Verschil met Babywatch |
+| --- | --- | --- |
+| [Huckleberry](https://huckleberrycare.com/product/tracking) | slaapadvies en voorspelde slaapjes wilt | Meer begeleiding, deels betaald. Synct via hun dienst. Babywatch geeft geen slaapadvies. |
+| [Baby Daybook](https://apps.apple.com/app/id1446283219) | veel soorten gegevens wilt bijhouden, zoals medicijnen, tandjes en mijlpalen, en als pdf wilt bewaren | Veel uitgebreider, met betaalde extra's. Heeft ook apps voor Apple Watch en [Wear OS](https://www.apkmirror.com/apk/baltapis/baby-daybook-newborn-tracker-wear-os/). |
+| [Nara](https://apps.apple.com/us/app/1444639029) | een iPhone en Apple Watch hebt en met familie of oppas wilt delen | Werkt nu al op iPhone. Delen gaat via een Nara-account. |
+| [Baby Buddy](https://github.com/babybuddy/babybuddy) | open source wilt en zelf een server draait | Een webapp op je eigen server. Babywatch heeft geen server nodig. |
+| [Nanit](https://www.babylist.com/hello-baby/nanit-monitor-features) | camera en slaapanalyse in één pakket wilt kopen | Eigen camera, en een abonnement voor onder meer slaapregistratie. Babywatch gebruikt een camera of oude telefoon die je al hebt. |
+
+Kies Babywatch als je een Wear OS-horloge hebt, op de wijzerplaat zelf wilt
+loggen en alles op je eigen apparaten wilt houden. Kies iets anders als je een
+iPhone gebruikt, slaapadvies zoekt of nu een app uit de winkel wilt.
 
 ## Opbouw
 
@@ -97,6 +155,11 @@ cargo run -- press  /tmp/bw/partner sleep           # verschijnt live bij joep
 cargo run -- link   /tmp/bw/horloge /tmp/bw/joep <node-ID>
 ```
 
+## Foutmeldingen en feedback
+
+Feedback en foutmeldingen (standaard uit) gaan naar Sentry, zonder gegevens
+over kind, camera of gezin. Zie [docs/diagnostiek.md](docs/diagnostiek.md).
+
 ## Ontwikkelen
 
 ```sh
@@ -128,3 +191,10 @@ zowel de telefoon- als de horloge-app. Controleer het ID voor je installeert:
 De `loro`-versies in de lockfiles van `core/` en `app/rust/` staan vast op die
 van atomic-server; andere versies passen niet altijd bij `atomic_lib`. Bouw
 met `--locked`.
+
+## Licentie
+
+De code van Babywatch valt onder de [MIT-licentie](LICENSE). Bibliotheken die
+de app gebruikt, houden hun eigen licentie. Let op: `atomic_lib` gebruikt
+`evalexpr`, dat onder de AGPL-3.0 valt. Verspreid je een gebouwde app, houd dan
+ook rekening met die voorwaarden.
