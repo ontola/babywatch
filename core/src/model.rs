@@ -361,7 +361,7 @@ mod tests {
 
     #[test]
     fn second_parent_reporting_awake_does_not_start_a_sleep() {
-        // Anja meldde wakker om 58; dat is net gesynct als Joep ook tikt.
+        // De ene ouder meldde wakker om 58; dat is net gesynct als de andere tikt.
         let s = derive_status(&[ev(EventKind::Sleep, "s1", 0, Some(58 * MIN))]);
         let dup = |own, now| already_reported(SmartButton::Sleep, &s, own, now);
         assert!(dup(None, 58 * MIN + 20_000));
