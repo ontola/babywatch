@@ -92,7 +92,7 @@ melden.
 - **atomic_lib** (PR op atomic-server, generiek voor alle Atomic-apps): een
   manier om een extra ALPN aan te melden op het bestaande endpoint, plus een
   functie die een verbinding met een peer van de drive opent en de AUTH
-  afhandelt. In Dart via atomic_store_flutter: *open een stroom naar peer X*,
+  afhandelt. In Dart via atomic_sync_flutter: *open een stroom naar peer X*,
   *stuur datagram*, *ontvang datagrammen*. Nu kent de Router alleen
   `atomic/1`.
 - **babywatch core** (Rust): opname en weergave (cpal, AAudio op Android,
@@ -101,7 +101,7 @@ melden.
 - **app** (Dart): de glue tussen die twee (50 kleine pakketjes per seconde,
   makkelijk voor Dart), de schermen, en de foreground service.
 
-Kanttekening: de Iroh-node zit in de native lib van atomic_store_flutter en de
+Kanttekening: de Iroh-node zit in de native lib van atomic_sync_flutter en de
 audio in de babywatch-bridge, dus Dart zit ertussen en moet blijven draaien met
 het scherm uit. Op Android gebeurt dat met een foreground service die de
 Flutter-engine vasthoudt. Blijkt dat onbetrouwbaar, dan voegen we de twee

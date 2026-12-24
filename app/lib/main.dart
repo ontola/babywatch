@@ -113,7 +113,7 @@ class _BabywatchAppState extends State<BabywatchApp> {
     final state = widget.state;
     return MaterialApp(
       navigatorKey: _navigator,
-      // atomic_flutter (inloggen, Atomic-menu) gebruikt het Material uit de
+      // atomic_sync_ui (inloggen, Atomic-menu) gebruikt het Material uit de
       // Flutter SDK en zoekt diens teksten.
       localizationsDelegates: const [sdk.DefaultMaterialLocalizations.delegate],
       title: 'Babywatch',

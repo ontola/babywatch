@@ -5,7 +5,7 @@
 
 use babywatch_core::backend::{p2p, BabyNode};
 use babywatch_core::{BabyEvent, EventKind};
-use atomic_lib::sync::{invite::Endpoint, peer};
+use atomic_lib::sync::{call::presets, invite::Endpoint, peer};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn telefoon_en_horloge_syncen_peer_to_peer() {
@@ -26,8 +26,8 @@ async fn telefoon_en_horloge_syncen_peer_to_peer() {
     let mut sleep = BabyEvent::new(EventKind::Sleep, 2_000);
     sleep.note = Some("op het horloge gelogd".into());
     // Het horloge kan pas schrijven als het de drive heeft: eerst syncen.
-    let ep = Endpoint::builder().bind().await.unwrap();
-    ep.add_node_addr(peer::endpoint().unwrap().node_addr().await.unwrap()).unwrap();
+    let ep = Endpoint::builder(presets::N0).bind().await.unwrap();
+    peer::add_endpoint_addr(&ep, peer::endpoint().unwrap().addr()).unwrap();
     let got = peer::sync_drive_with_peer_using(&ep, &phone_id, &watch.config.drive, watch.db(), true)
         .await
         .expect("sync horloge met telefoon");

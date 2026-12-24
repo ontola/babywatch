@@ -1,7 +1,6 @@
 import 'dart:convert';
 
-import 'package:atomic_flutter/atomic_flutter.dart';
-import 'package:atomic_store_flutter/atomic_store_flutter.dart' show VaultSession;
+import 'package:atomic_sync_ui/atomic_sync_ui.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -86,11 +85,12 @@ class AccountSession {
   final AtomicAccountClient Function() _client;
 
   /// De opgeslagen sessie, of een nieuwe. Gooit [NoAccount].
-  Future<VaultSession> open() async {
+  Future<String> open() async {
     final saved = await _store.read();
     if (saved != null) {
       try {
-        return parse(saved);
+        AtomicAccountClient.sessionOrigin(saved);
+        return saved;
       } catch (_) {
         // Onleesbaar: opnieuw inloggen.
       }
@@ -98,13 +98,13 @@ class AccountSession {
     return renew();
   }
 
-  Future<VaultSession> renew() => _with((client, key) async {
+  Future<String> renew() => _with((client, key) async {
         if (!await client.signInWithAgent(key.subject, key.sign)) {
           throw const NoAccount();
         }
         final session = client.exportSession();
         await _store.save(session);
-        return parse(session);
+        return session;
       });
 
   /// Maakt een account voor deze ouder. atomic.place mailt een link; na een
@@ -121,14 +121,5 @@ class AccountSession {
     } finally {
       client.close();
     }
-  }
-
-  static VaultSession parse(String saved) {
-    final json = jsonDecode(saved) as Map<String, dynamic>;
-    return VaultSession(
-      origin: AtomicAccountClient.sessionOrigin(saved).toString(),
-      token: json['token'] as String?,
-      cookie: json['cookie'] as String?,
-    );
   }
 }

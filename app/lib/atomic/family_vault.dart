@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:atomic_store_flutter/atomic_store_flutter.dart';
+import 'package:atomic_sync_flutter/atomic_sync_flutter.dart';
 import 'package:flutter/foundation.dart';
 
 import '../family/members.dart';
@@ -26,7 +26,7 @@ class FamilyVault extends ChangeNotifier implements SyncLinks {
   final bool Function() peerNeeded;
   final bool Function() inView;
 
-  SharedVault get _vault => family.node.vault;
+  SharedVault get _vault => family.node.sharedVault;
   StreamSubscription<AppStream>? _incoming;
 
   /// Er is iets veranderd aan het meedoen: een ronde is nodig.
@@ -132,7 +132,7 @@ class FamilyVault extends ChangeNotifier implements SyncLinks {
   Future<void> stopPeer() => family.node.peers.stop();
 
   /// Met de opgeslagen sessie; is die verlopen, dan één keer met een nieuwe.
-  Future<T> _signedIn<T>(Future<T> Function(VaultSession) run) async {
+  Future<T> _signedIn<T>(Future<T> Function(String) run) async {
     final saved = await session.open();
     try {
       return await run(saved);

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:atomic_flutter/atomic_flutter.dart';
+import 'package:atomic_sync_ui/atomic_sync_ui.dart';
 import 'package:babywatch/atomic/account_session.dart';
 import 'package:babywatch/atomic/family_vault.dart';
 import 'package:cryptography/cryptography.dart';
@@ -50,12 +50,19 @@ void main() {
     final calls = <String>[];
     final s = session(store, known: true, calls: calls);
     final open = await s.open();
-    expect(open.cookie, 'abc');
-    expect(open.token, isNull);
-    expect(Uri.parse(open.origin).host, 'atomic.place');
+    expect(open, store.value);
+    expect((jsonDecode(open) as Map<String, dynamic>)['cookie'], 'abc');
+    expect(AtomicAccountClient.sessionOrigin(open).host, 'atomic.place');
     expect(calls, hasLength(2));
     await s.open();
     expect(calls, hasLength(2), reason: 'de bewaarde sessie');
+  });
+
+  test('een onleesbare sessie: opnieuw inloggen', () async {
+    final store = _Store()..value = 'kapot';
+    final open = await session(store, known: true).open();
+    expect(AtomicAccountClient.sessionOrigin(open).host, 'atomic.place');
+    expect(store.value, open);
   });
 
   test('zonder account een duidelijke fout, en niets bewaard', () async {
