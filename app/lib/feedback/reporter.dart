@@ -228,6 +228,8 @@ String _envelope(String type, String id, ReportContext context, Map<String, Obje
         'version': '1.0.0',
         'settings': {'infer_ip': 'never'},
       },
+      // Leeg, anders leidt Sentry het land af uit het IP-adres.
+      'user': {'geo': <String, Object>{}},
       ...event,
     }),
     '',

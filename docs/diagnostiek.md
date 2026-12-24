@@ -29,3 +29,10 @@ Sentry niet leesbaar.
 ## Wat er nog buiten valt
 
 Crashes in Kotlin of Rust die de hele app stoppen, en de horloge-app.
+
+## Gecontroleerd
+
+Op 24 december 2026 zijn een testfout en een testmelding aangekomen, zonder
+fouttekst, IP-adres of land. Sentry zette één testmelding automatisch bij spam:
+kijk bij Feedback dus ook in de map Spam, of zet het spamfilter uit in de
+projectinstellingen.

@@ -145,7 +145,7 @@ void main() {
     });
     expect((event['tags'] as Map).keys, ['os', 'scherm']);
     expect(event.keys.toSet(), {
-      'event_id', 'timestamp', 'platform', 'environment', 'release', 'dist', 'tags', 'sdk', 'level', 'contexts', //
+      'event_id', 'timestamp', 'platform', 'environment', 'release', 'dist', 'tags', 'sdk', 'user', 'level', 'contexts', //
     });
   });
 
