@@ -1,6 +1,6 @@
 // Draait de echte (pure) Rust-kern op de ontwikkelmachine. Bouw eerst:
 //   (cd rust && cargo build)
-// De opslag zelf (atomic_store_flutter) heeft zijn eigen tests.
+// De opslag zelf (atomic_sync_flutter) heeft zijn eigen tests.
 import 'dart:io';
 
 import 'package:babywatch/src/rust/api/babywatch.dart';

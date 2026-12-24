@@ -1,4 +1,4 @@
-// Laadt de hele app (ook atomic_store_flutter), zodat een package dat niet
+// Laadt de hele app (ook atomic_sync_flutter), zodat een package dat niet
 // compileert hier al faalt en niet pas in de APK-build.
 import 'package:babywatch/main.dart' as app;
 import 'package:flutter_test/flutter_test.dart';

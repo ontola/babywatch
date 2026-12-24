@@ -1,15 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:atomic_store/atomic_store.dart';
-import 'package:atomic_store_flutter/atomic_store_flutter.dart';
+import 'package:atomic_sync/atomic_sync.dart';
+import 'package:atomic_sync_flutter/atomic_sync_flutter.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../family/members.dart' show shortDeviceId;
 import '../src/rust/api/babywatch.dart';
 
 /// De Atomic-kant van Babywatch op deze telefoon: één [AtomicNode] uit
-/// atomic_store_flutter (lokale store, agent, peer-to-peer sync via Iroh,
+/// atomic_sync_flutter (lokale store, agent, peer-to-peer sync via Iroh,
 /// uitnodigingen). De babylogica zit in [BabyModel]; deze klasse slaat op wat
 /// die zegt en leest terug wat de store heeft.
 class FamilyStore {
@@ -115,7 +115,7 @@ class FamilyStore {
   }
 
   /// Een nieuw apparaat van een ouder die al in een gezin zit: met alleen de
-  /// sleutel. atomic_store_flutter zoekt de andere apparaten van deze ouder
+  /// sleutel. atomic_sync_flutter zoekt de andere apparaten van deze ouder
   /// via de privé drive en synct die; daarin staat welke drives deze ouder
   /// heeft (en, van oudere versies, een verwijzing naar het gezin). Lukt
   /// alleen als er een ander apparaat van deze ouder online is.

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show PlatformDispatcher;
 
-import 'package:atomic_store_flutter/atomic_store_flutter.dart' show ShareRole, Sharing;
+import 'package:atomic_sync_flutter/atomic_sync_flutter.dart' show ShareRole, Sharing;
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -22,7 +22,7 @@ import 'src/rust/api/babywatch.dart';
 
 int nowMs() => DateTime.now().millisecondsSinceEpoch;
 
-/// Houdt het babymodel (Rust) en de Atomic-store (atomic_store_flutter) vast en
+/// Houdt het babymodel (Rust) en de Atomic-store (atomic_sync_flutter) vast en
 /// tikt elke 20 seconden, zodat de tellers ("2:10") meelopen. De data staat in
 /// een lokale Atomic-store en synct peer-to-peer met de andere apparaten; elke
 /// minuut lezen we hem opnieuw.
