@@ -16,6 +16,7 @@ import 'camera/cameras.dart';
 import 'camera/cry_watch.dart';
 import 'family/members.dart';
 import 'family/origin.dart';
+import 'feedback/reporter.dart';
 import 'home_widget.dart';
 import 'monitor/monitor_hub.dart';
 import 'settings/settings.dart';
@@ -240,8 +241,9 @@ class BabyState extends ChangeNotifier {
       phase = StartPhase.ready;
       _explainRestart();
       if (!_ready.isCompleted) _ready.complete();
-    } catch (e) {
+    } catch (e, stack) {
       debugPrint('start mislukt: $e');
+      unawaited(Reporter.instance.captureError(e, stack));
       phase = StartPhase.failed;
       startError = e is TimeoutException ? 'Opstarten duurde te lang.' : '$e';
       notifyListeners();

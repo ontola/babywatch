@@ -4,6 +4,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../camera/camera_overview.dart';
 import '../family/members_view.dart';
+import '../feedback/feedback_screen.dart';
+import '../feedback/reporter.dart';
 import '../state.dart';
 import '../ui/atomic_place_logo.dart';
 import '../ui/theme.dart';
@@ -295,7 +297,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Instellingen')),
+      appBar: AppBar(title: const Text('Instellingen'), actions: [
+        if (Reporter.instance.available)
+          TextButton.icon(
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => FeedbackScreen(from: 'Instellingen'))),
+            icon: const Icon(Icons.feedback_outlined),
+            label: const Text('Feedback'),
+          ),
+        const SizedBox(width: 8),
+      ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         ..._family(context),
         if (_working) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
@@ -341,6 +352,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         FilledButton(onPressed: _save, child: const Text('Opslaan')),
         const SizedBox(height: 32),
         Text('Privacy', style: Theme.of(context).textTheme.titleMedium),
+        if (Reporter.instance.available) CrashReportsSwitch(),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.delete_forever_outlined, color: _danger),

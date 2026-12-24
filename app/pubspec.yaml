@@ -73,6 +73,8 @@ dependencies:
   # Scherm aan laten bij het camerabeeld.
   wakelock_plus: ^1.8.2
   pointycastle: ^4.0.0
+  # Appversie bij feedback en foutmeldingen.
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   flutter_test:
