@@ -380,15 +380,14 @@ object Core {
         // Vaker als er nog niets binnen is, anders eens per minuut.
         val interval = if (c.eventCount() == 0u) 10_000 else 60_000
         if (now - lastRefresh > interval) {
-            val before = c.eventCount()
             // Alleen de lokale store: wat de telefoon stuurt komt binnen in een
             // sync-sessie (of live, zolang die loopt).
-            runCatching { c.refresh() }
+            val changed = runCatching { c.refresh() }
                 .onFailure { lastError = it.message; Log.w(TAG, "verversen mislukt", it) }
+                .getOrDefault(false)
             lastRefresh = now
-            val after = c.eventCount()
             // Nieuwe data via de sync: laat de watchface de knoppen opnieuw ophalen.
-            if (after != before) redraw(context)
+            if (changed) redraw(context)
         }
         c.dashboard(now).also { cached = it }
     }
@@ -443,6 +442,16 @@ object Core {
         queuedTaps(context).isEmpty()
     }
 
+    /** De andere ouder was net iets eerder: zeg wat er al gemeld is. */
+    private suspend fun sayAlreadyReported(context: Context, c: WatchCore, at: Long) {
+        val asleep = c.dashboard(at).faces.any { it.button == WatchButton.SLEEP && it.icon == "moon" }
+        val text = if (asleep) R.string.already_asleep else R.string.already_awake
+        val app = context.applicationContext
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     /** Aantal tikken dat nu in de store staat. Alleen aanroepen met [lock]. */
     private suspend fun drainTaps(context: Context, c: WatchCore): Int {
         var stored = 0
@@ -451,12 +460,18 @@ object Core {
             // Wel opgeslagen maar gestopt vóór hij van de lijst was: niet dubbel loggen.
             val known = c.dashboard(at).faces.any { it.button == button && it.sinceMs == at }
             if (!known) {
-                val r = runCatching { c.press(button, at) }
+                val last = prefs(context).getLong("sleepTap", -1L).takeIf { it >= 0 }
+                val r = runCatching { c.press(button, at, last) }
                 if (r.isFailure) {
                     // Blijft op de lijst staan: de volgende sync of verversing probeert het weer.
                     lastError = r.exceptionOrNull()?.message
                     Log.e(TAG, "loggen mislukt, tik blijft bewaard", r.exceptionOrNull())
                     break
+                }
+                if (button == WatchButton.SLEEP) prefs(context).edit().putLong("sleepTap", at).commit()
+                if (r.getOrNull() == false) {
+                    Log.i(TAG, "tik genegeerd: een ander toestel meldde dit net al")
+                    sayAlreadyReported(context, c, at)
                 }
             }
             synchronized(pending) {
@@ -487,7 +502,7 @@ object Core {
                     started - lastSessionEnd(context) < 10_000
                 ) return@withLock
                 val before = c.eventCount()
-                drainTaps(context, c)
+                val stored = drainTaps(context, c)
                 runCatching { withTimeoutOrNull(15_000) { startPeer(n) } }
                     .onFailure { lastError = it.message; Log.w(TAG, "Iroh starten mislukt", it) }
                 // Na een tik altijd zelf bellen: een verbinding die al weg is telt
@@ -496,13 +511,15 @@ object Core {
                     lastDial = 0L
                     dialPhones(n)
                 }
-                runCatching { c.refresh() }.onFailure { Log.w(TAG, "verversen mislukt", it) }
+                val changed = runCatching { c.refresh() }
+                    .onFailure { Log.w(TAG, "verversen mislukt", it) }
+                    .getOrDefault(false)
                 lastRefresh = System.currentTimeMillis()
                 val after = c.eventCount()
                 val live = livePeers()
                 prefs(context).edit().putLong("synced", lastSyncedAt).commit()
                 report(context)
-                if (after != before) redraw(context)
+                if (changed || stored > 0) redraw(context)
                 Log.i(TAG, "sync ($why): $live live, ${after.toInt() - before.toInt()} nieuw, ${System.currentTimeMillis() - started} ms")
             }
         } finally {

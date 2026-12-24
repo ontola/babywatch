@@ -182,6 +182,36 @@ pub fn press(button: SmartButton, status: &BabyStatus, now_ms: Millis) -> Button
     }
 }
 
+/// Zo kort na elkaar telt dezelfde melding van twee toestellen als één.
+pub const SAME_REPORT: Millis = 5 * 60_000;
+
+/// Is deze tik op de slaapknop dezelfde melding die een ander toestel net al
+/// deed? Dan moet hij niets doen.
+///
+/// De slaapknop wisselt tussen slapen en wakker. Melden beide ouders ongeveer
+/// tegelijk dat hij wakker is en komt de eerste melding binnen vlak voor de
+/// tweede tik, dan zou die tik hem weer in slaap zetten (en andersom).
+///
+/// `own_last_tap` is de vorige tik op de slaapknop op dit toestel (ook een
+/// genegeerde), of het moment van een eigen aanpassing. Ligt die op of na de
+/// laatste wissel, dan kende deze ouder de stand al en telt de tik gewoon.
+/// Nog een keer tikken werkt dus altijd.
+pub fn already_reported(
+    button: SmartButton,
+    status: &BabyStatus,
+    own_last_tap: Option<Millis>,
+    now_ms: Millis,
+) -> bool {
+    let changed = match (button, status.sleep) {
+        (SmartButton::Sleep, SleepState::Asleep { since }) => since,
+        (SmartButton::Sleep, SleepState::Awake { since: Some(since) }) => since,
+        _ => return false,
+    };
+    // Absoluut: klokken lopen niet precies gelijk, en het horloge verwerkt een
+    // tik soms pas na de sync.
+    (now_ms - changed).abs() < SAME_REPORT && own_last_tap.is_none_or(|t| t < changed)
+}
+
 /// Past een actie lokaal toe, zodat de knop meteen klopt (optimistisch),
 /// nog voordat de server antwoordt.
 pub fn apply(events: &mut Vec<BabyEvent>, action: &ButtonAction) {
@@ -327,6 +357,32 @@ mod tests {
             derive_status(&events).sleep,
             SleepState::Awake { since: Some(now + 30 * MIN) }
         );
+    }
+
+    #[test]
+    fn second_parent_reporting_awake_does_not_start_a_sleep() {
+        // Anja meldde wakker om 58; dat is net gesynct als Joep ook tikt.
+        let s = derive_status(&[ev(EventKind::Sleep, "s1", 0, Some(58 * MIN))]);
+        let dup = |own, now| already_reported(SmartButton::Sleep, &s, own, now);
+        assert!(dup(None, 58 * MIN + 20_000));
+        assert!(dup(Some(0), 60 * MIN));
+        // Klok loopt iets achter, of een bewaarde tik van vlak ervoor.
+        assert!(dup(None, 58 * MIN - 20_000));
+        // Nog een tik na de genegeerde, of na een eigen melding: telt gewoon.
+        assert!(!dup(Some(58 * MIN + 20_000), 59 * MIN));
+        assert!(!dup(Some(58 * MIN), 59 * MIN));
+        // Later in slaap gevallen.
+        assert!(!dup(None, 63 * MIN));
+        // De andere knoppen wisselen niet.
+        assert!(!already_reported(SmartButton::Feed, &s, None, 59 * MIN));
+    }
+
+    #[test]
+    fn second_parent_reporting_asleep_does_not_wake_him() {
+        let s = derive_status(&[ev(EventKind::Sleep, "s1", 10 * MIN, None)]);
+        assert!(already_reported(SmartButton::Sleep, &s, None, 11 * MIN));
+        assert!(!already_reported(SmartButton::Sleep, &s, None, 40 * MIN));
+        assert!(!already_reported(SmartButton::Sleep, &derive_status(&[]), None, 0));
     }
 
     #[test]

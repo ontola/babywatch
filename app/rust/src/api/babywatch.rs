@@ -10,7 +10,7 @@ use babywatch_core::mapping::{day_page, event_to_entry, events_from_entries, leg
 use babywatch_core::needs::{Basis, Need, NeedLevel};
 use babywatch_core::ontology::{self, CLASSES, PROPERTIES};
 use babywatch_core::{
-    apply, button_faces, derive_status, insights, press, BabyEvent, ButtonAction, EventKind,
+    already_reported, apply, button_faces, derive_status, insights, press, BabyEvent, ButtonAction, EventKind,
     SmartButton,
 };
 use flutter_rust_bridge::frb;
@@ -233,6 +233,9 @@ struct Local {
     birth_ms: Option<i64>,
     /// Weggeswipete events, zodat "Ongedaan maken" ze terug kan zetten.
     removed: Vec<BabyEvent>,
+    /// Laatste keer dat deze ouder hier zelf slapen of wakker meldde, zie
+    /// [`already_reported`].
+    last_sleep_tap: Option<i64>,
 }
 
 /// De events van één baby en de rekenregels erop. Bewaart niets: de app leest
@@ -252,7 +255,7 @@ impl BabyModel {
     }
 
     fn with(config: Option<Config>, events: Vec<BabyEvent>, birth_ms: Option<i64>) -> Self {
-        BabyModel { config, local: Mutex::new(Local { events, birth_ms, removed: vec![] }) }
+        BabyModel { config, local: Mutex::new(Local { events, birth_ms, removed: vec![], last_sleep_tap: None }) }
     }
 
     fn config(&self) -> Result<&Config, String> {
@@ -391,12 +394,19 @@ impl BabyModel {
 
     /// Eén tik op een slimme knop. Het scherm ziet hem meteen; sla daarna op
     /// wat het plan zegt. De auteur vult Atomic zelf in (de agent van deze
-    /// ouder). `utc_offset_minutes` bepaalt de dagpagina.
+    /// ouder). `utc_offset_minutes` bepaalt de dagpagina. Een plan zonder
+    /// `create` en `update_id` (buiten de demo): een ander toestel meldde
+    /// hetzelfde net al, er verandert niets.
     #[frb(sync)]
     pub fn press(&self, button: Button, now_ms: i64, utc_offset_minutes: i32) -> Result<PressPlan, String> {
         let local_id = format!("local-{now_ms}");
         let mut l = self.local();
-        let mut action = press(button.into(), &derive_status(&l.events), now_ms);
+        let status = derive_status(&l.events);
+        let duplicate = already_reported(button.into(), &status, l.last_sleep_tap, now_ms);
+        if button == Button::Sleep {
+            l.last_sleep_tap = Some(now_ms);
+        }
+        let mut action = press(button.into(), &status, now_ms);
         let mut plan = PressPlan {
             local_id: local_id.clone(),
             create: None,
@@ -404,6 +414,9 @@ impl BabyModel {
             update_id: None,
             update: None,
         };
+        if duplicate {
+            return Ok(plan);
+        }
         if self.config.is_some() {
             match &action {
                 ButtonAction::Create { event } => plan.create = Some(event_to_entry(event).to_string()),
@@ -457,6 +470,10 @@ impl BabyModel {
         e.start_ms = start_ms;
         e.end_ms = end;
         let fields = event_to_entry(e).to_string();
+        if !instant {
+            // Zelf aangepast: deze ouder kent de stand, de volgende tik telt.
+            l.last_sleep_tap = l.last_sleep_tap.max(Some(end.unwrap_or(start_ms)));
+        }
         l.events.sort_by_key(|e| std::cmp::Reverse(e.start_ms));
         Ok(Some(fields))
     }
@@ -626,6 +643,31 @@ mod tests {
         assert_eq!(plan.update_id.as_deref(), Some("atomic:p#s"));
         let fields: Json = serde_json::from_str(&plan.update.unwrap()).unwrap();
         assert_eq!((fields["start"].as_i64(), fields["end"].as_i64()), (Some(1_000_000), Some(2_000_000)));
+    }
+
+    #[test]
+    fn both_parents_reporting_awake_stays_awake() {
+        const MIN: i64 = 60_000;
+        let m = family();
+        let entry = |end: Option<i64>| {
+            let mut e = serde_json::json!({"id": "atomic:p#s", "kind": "sleep", "start": 0});
+            if let Some(end) = end {
+                e["end"] = end.into();
+            }
+            serde_json::json!([e]).to_string()
+        };
+        m.set_entries(entry(None));
+        // De melding van de andere ouder komt binnen, daarna tikt deze ook.
+        m.set_entries(entry(Some(58 * MIN)));
+        let plan = m.press(Button::Sleep, 58 * MIN + 5_000, 0).unwrap();
+        assert!(plan.create.is_none() && plan.update_id.is_none());
+        let d = m.dashboard(59 * MIN);
+        assert_eq!((d.events.len(), d.events[0].end_ms), (1, Some(58 * MIN)));
+        // Toch weer in slaap: nog een tik telt gewoon.
+        assert!(m.press(Button::Sleep, 59 * MIN, 0).unwrap().create.is_some());
+        // En een eigen vergissing meteen terugdraaien ook.
+        assert!(m.press(Button::Sleep, 59 * MIN + 5_000, 0).is_ok());
+        assert!(m.dashboard(60 * MIN).events[0].end_ms.is_some());
     }
 
     #[test]

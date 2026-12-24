@@ -959,13 +959,15 @@ class BabyState extends ChangeNotifier {
     unawaited(WearSync.nudge());
   }
 
-  Future<void> press(Button button) async {
+  /// Eén tik op een slimme knop. Geeft een melding terug als de andere ouder
+  /// hetzelfde net al meldde en er dus niets veranderde.
+  Future<String?> press(Button button) async {
     // Een tik op de widget bij een koude start: wacht tot de kern er is.
     if (_model == null && phase != StartPhase.failed) {
       await _ready.future.timeout(const Duration(seconds: 30), onTimeout: () {});
     }
     final m = _model;
-    if (m == null || busy) return;
+    if (m == null || busy) return null;
     busy = true;
     notifyListeners();
     String? localId;
@@ -977,6 +979,7 @@ class BabyState extends ChangeNotifier {
       localId = plan.localId;
       _redraw();
       final f = family;
+      if (f != null && plan.create == null && plan.updateId == null) return _alreadyReported();
       final baby = m.baby();
       if (f != null && baby != null) {
         if (plan.create case final fields?) {
@@ -998,6 +1001,19 @@ class BabyState extends ChangeNotifier {
       busy = false;
       _redraw();
     }
+    return null;
+  }
+
+  String _alreadyReported() {
+    final sleeps = dashboard?.events.where((e) => e.kind == 'sleep') ?? const <EventDto>[];
+    final last = sleeps.firstOrNull;
+    if (last == null) return 'Dit was al gemeld.';
+    final end = last.endMs;
+    final t = DateTime.fromMillisecondsSinceEpoch(end ?? last.startMs);
+    final at = '${t.hour}:${t.minute.toString().padLeft(2, '0')}';
+    return end == null
+        ? 'Was om $at al slapend gemeld. Toch wakker? Tik nog een keer.'
+        : 'Was om $at al wakker gemeld. Slaapt je baby weer? Tik nog een keer.';
   }
 
   /// Nieuwe tijden voor een entry. `endMs` alleen bij slaap; zonder eind

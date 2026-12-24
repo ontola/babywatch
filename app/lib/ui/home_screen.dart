@@ -125,7 +125,14 @@ class _HomeBody extends StatelessWidget {
             d: d,
             hidden: state.hidden,
             busy: state.busy,
-            onPress: state.press,
+            onPress: (b) async {
+              final messenger = ScaffoldMessenger.of(context);
+              final note = await state.press(b);
+              if (note == null) return;
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(note)));
+            },
             cry: cry,
           ),
         ),
