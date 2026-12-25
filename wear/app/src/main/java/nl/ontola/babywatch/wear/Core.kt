@@ -313,6 +313,12 @@ object Core {
     /** Minstens zo lang tussen twee keer het proces stoppen. */
     private const val MIN_STOP_GAP_MS = 3 * 60_000L
 
+    /** Geen netwerk gehad: na zo lang mag het vangnet opnieuw. */
+    private const val NO_NETWORK_RETRY_MS = 10 * 60_000L
+
+    /** Nog bezig: na zo lang opnieuw proberen te stoppen. */
+    private const val STOP_RETRY_MS = 20_000L
+
     /** Vangnet: zonder seintje van de telefoon toch zo vaak syncen. */
     const val SAFETY_SYNC_MS = 30 * 60_000L
 
@@ -647,8 +653,9 @@ object Core {
                 // minuut voor niets bellen: tikken blijven staan en gaan mee zodra
                 // het horloge weer gebruikt wordt.
                 if (!awaitNetwork(context)) {
-                    // Dit telt niet als poging, zodat het vangnet hem snel overdoet.
-                    prefs(context).edit().putLong("attempt", 0L).commit()
+                    // Eerder overdoen dan het vangnet, maar niet elke 5 minuten
+                    // (zo vaak vraagt de wijzerplaat om nieuwe standen).
+                    prefs(context).edit().putLong("attempt", started - SAFETY_SYNC_MS + NO_NETWORK_RETRY_MS).commit()
                     if (stored > 0) redraw(context)
                     Log.i(TAG, "sync ($why): geen netwerk, overgeslagen")
                     return@withLock
@@ -690,6 +697,21 @@ object Core {
     /** Oude naam: na een tik meteen syncen. */
     suspend fun push(context: Context) = sync(context, "tik")
 
+    private var stopRetry: kotlinx.coroutines.Job? = null
+
+    /**
+     * Stoppen kan nu niet: straks nog eens proberen. Zonder dit bleef Iroh
+     * soms aan tot de volgende sync, tot een half uur later.
+     */
+    private fun stopLater(context: Context, waitMs: Long) = synchronized(this) {
+        if (stopRetry?.isActive == true) return@synchronized
+        stopRetry = scope.launch {
+            kotlinx.coroutines.delay(waitMs)
+            synchronized(this@Core) { stopRetry = null }
+            stopIfIdle(context.applicationContext)
+        }
+    }
+
     /**
      * Staat er niets meer open, dan het proces stoppen: dat is de enige manier
      * om Iroh (relay, keepalives, opnieuw bellen) uit te zetten. Android start
@@ -699,14 +721,19 @@ object Core {
         kotlinx.coroutines.delay(IDLE_TAIL_MS)
         if (!peerRunning) return
         val quiet = System.currentTimeMillis() - lastSessionEnd(context) >= IDLE_TAIL_MS - 500
-        if (busy.get() > 0 || drawing.get() > 0 || visible.get() > 0 || listening || !quiet) return
-        if (queuedTaps(context).isNotEmpty()) return
+        // Een open scherm en meeluisteren vragen hier zelf weer om als ze dichtgaan.
+        if (visible.get() > 0 || listening) return
+        if (busy.get() > 0 || drawing.get() > 0 || !quiet || queuedTaps(context).isNotEmpty()) {
+            stopLater(context, STOP_RETRY_MS)
+            return
+        }
         // Nooit in een lus stoppen en opnieuw starten: elke start laadt de
         // Rust-bibliotheek en de store. Kort geleden al gestopt: laten staan.
         val now = System.currentTimeMillis()
         val lastStop = prefs(context).getLong("stopped", 0L)
         if (now - lastStop in 0 until MIN_STOP_GAP_MS) {
-            Log.i(TAG, "niet stoppen: ${(now - lastStop) / 1000} s geleden ook al")
+            Log.i(TAG, "nog niet stoppen: ${(now - lastStop) / 1000} s geleden ook al")
+            stopLater(context, lastStop + MIN_STOP_GAP_MS - now)
             return
         }
         prefs(context).edit().putLong("stopped", now).commit()

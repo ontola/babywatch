@@ -55,23 +55,41 @@ class MainActivity : FlutterActivity() {
      * de sync-dienst zodra het vangnet de app weer start, en kan een telefoon
      * de app daarna bevriezen. Bij Weigeren blijft het vangnet het proberen.
      * Niet als iemand via een knop of melding iets anders komt doen, en niet
-     * samen met de vraag over meldingen.
+     * samen met de vraag over meldingen. Ook niet op Xiaomi: daar opent geen
+     * vraag maar een batterijpagina in de instellingen, en die vragen we niet
+     * van mensen.
      */
     private fun askBackgroundOnce() {
         if (!KeepAlive.configured(this) || intent.data != null) return
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) return
+        if (android.os.Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)) return
         val prefs = getSharedPreferences("babywatch_background", MODE_PRIVATE)
         if (prefs.getBoolean("asked", false)) return
         if (getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
         runCatching {
-            startActivity(
+            startActivityForResult(
                 android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                     .setData(android.net.Uri.parse("package:$packageName")),
+                ASK_BACKGROUND,
             )
+            askedAt = SystemClock.elapsedRealtime()
             prefs.edit().putBoolean("asked", true).apply()
         }.onFailure { Log.w("BabywatchStartup", "vraag over de achtergrond niet te tonen", it) }
+    }
+
+    private var askedAt = 0L
+
+    /**
+     * Te snel weg om gelezen te zijn (terug naar het beginscherm en de app
+     * opnieuw geopend sluit de vraag): dan telt hij niet als gesteld.
+     */
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != ASK_BACKGROUND || resultCode == RESULT_OK) return
+        if (SystemClock.elapsedRealtime() - askedAt > 2_000) return
+        getSharedPreferences("babywatch_background", MODE_PRIVATE).edit().remove("asked").apply()
     }
 
     private data class Traffic(val ms: Long, val rx: Long, val tx: Long) {
@@ -108,6 +126,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private var backgroundStart: Traffic? = null
         private const val MIC = 7
+        private const val ASK_BACKGROUND = 8
         private var current: MainActivity? = null
         private val micCallbacks = mutableListOf<(Boolean) -> Unit>()
 
