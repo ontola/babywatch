@@ -5,6 +5,7 @@ import 'package:atomic_sync/atomic_sync.dart';
 import 'package:atomic_sync_flutter/atomic_sync_flutter.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import 'drive_cleanup.dart';
 import '../family/members.dart' show shortDeviceId;
 import '../src/rust/api/babywatch.dart';
 
@@ -77,30 +78,15 @@ class FamilyStore {
     }
   }
 
-  /// Alleen het gezin (en de lijst met drives van deze ouder) op dit toestel.
-  /// Anders komen alle Atomic-drives van het account mee, met hun bestanden:
-  /// dat was op één telefoon 2 GB. Kopieën die er al staan gaan alleen hier
-  /// weg, niet op andere toestellen of servers.
-  Future<void> _keepOnly(String drive) async {
-    try {
-      final gone = await node.drives.keepOnly([drive]);
-      if (gone.drives > 0 || gone.skipped.isNotEmpty) {
-        debugPrint('Andere drives van dit toestel gehaald: ${gone.drives}, '
-            '${gone.resources} onderdelen, ${gone.files} bestanden '
-            '(${gone.fileKib ~/ 1024} MB); ${gone.skipped.length} gebleven');
-      }
-    } catch (e) {
-      debugPrint('Andere drives weghalen mislukt: $e');
-    }
-  }
+  DriveCleanup get _cleanup => DriveCleanup(node.drives);
 
-  /// Drives op dit toestel die niet bij het gezin horen en in geen enkele
-  /// lijst van deze ouder staan. Die kunnen de laatste kopie zijn, dus
-  /// [_keepOnly] laat ze staan en de ouder kiest zelf.
-  Future<List<DriveInfo>> otherDrives() => node.drives.unlisted();
+  Future<void> _keepOnly(String drive) => _cleanup.keepOnly(drive);
 
-  /// Haalt [subjects] van dit toestel, nergens anders.
-  Future<DroppedDrives> dropDrives(List<String> subjects) => node.drives.dropLocal(subjects);
+  /// Zie [DriveCleanup.unlisted].
+  Future<List<DriveInfo>> otherDrives() => _cleanup.unlisted();
+
+  /// Zie [DriveCleanup.drop].
+  Future<DroppedDrives> dropDrives(List<String> subjects) => _cleanup.drop(subjects);
 
   void _named() {
     if (node.peers.deviceName.isEmpty) node.peers.deviceName = _deviceName;
