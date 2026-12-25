@@ -8,7 +8,10 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'atomic/account_session.dart';
+import 'atomic/background_sync.dart';
 import 'atomic/family_store.dart';
+import 'atomic/family_vault.dart';
 import 'camera/cameras.dart';
 import 'camera/cry_watch.dart';
 import 'family/members.dart';
@@ -276,6 +279,7 @@ class BabyState extends ChangeNotifier {
     if (_background) {
       _tick = Timer.periodic(const Duration(minutes: 1), (_) => _redraw());
       _sync = Timer.periodic(const Duration(minutes: 15), (_) {
+        unawaited(backgroundSync?.run());
         refresh();
         checkWatch().catchError((_) {});
       });
@@ -285,6 +289,8 @@ class BabyState extends ChangeNotifier {
         checkCrying().catchError((_) {});
       });
       _sync = Timer.periodic(const Duration(minutes: 1), (_) {
+        // De andere telefoon heeft zijn verbinding misschien dicht.
+        unawaited(backgroundSync?.run());
         refresh();
         checkWatch().catchError((_) {});
       });
@@ -304,12 +310,73 @@ class BabyState extends ChangeNotifier {
     }
   }
 
+  /// Delen via atomic.place, en wanneer de rechtstreekse verbinding open is.
+  /// Allebei `null` zonder gezin.
+  FamilyVault? vault;
+  BackgroundSync? backgroundSync;
+  bool _peerNeeded = false;
+
+  void _startSharing(FamilyStore f, String drive) {
+    final v = vault = FamilyVault(f, drive, AccountSession(() => settings.agentSecret),
+        peerNeeded: () => _needsPeer, inView: () => inView);
+    final sync = backgroundSync = BackgroundSync(v);
+    v.onJoined = () => unawaited(sync.joined());
+    // Opnieuw koppelen nodig: ook op het hoofdscherm tonen.
+    v.addListener(notifyListeners);
+    // Gaat de babyfoon uit, dan mag de verbinding weer dicht.
+    _peerNeeded = _needsPeer;
+    MonitorHub.of(this).addListener(() {
+      if (_peerNeeded == _needsPeer) return;
+      _peerNeeded = _needsPeer;
+      unawaited(sync.run());
+    });
+    WearSync.onWake(() => unawaited(sync.wake()));
+    if (settings.sharing) v.listen();
+    sync.setInView(inView);
+  }
+
+  /// De babyfoon loopt over de rechtstreekse verbinding, en een horloge met
+  /// een oudere versie kan de telefoon niet wekken.
+  bool get _needsPeer {
+    final hub = MonitorHub.of(this);
+    return hub.own != null ||
+        hub.listeners.isNotEmpty ||
+        (settings.linkedWatch != null && !(watch.report?.wakes ?? false));
+  }
+
+  /// Delen via atomic.place aan of uit op deze telefoon.
+  Future<void> setSharing(bool on) async {
+    final v = vault;
+    if (v == null) return;
+    await (on ? v.join() : v.leave());
+    settings.sharing = on;
+    await settings.save();
+    notifyListeners();
+  }
+
+  /// De apparaten van het gezin die zich meldden.
+  List<FamilyDevice> get familyDeviceList => _devices.values.toList();
+
+  /// "Anja en Joep" voor deze agents, voor in een zin.
+  String parentNames(Iterable<String> agents) {
+    final names = [
+      for (final a in agents)
+        switch (members.where((m) => hasAgent([m.agent], a)).firstOrNull?.name ?? '') {
+          '' => 'een andere ouder',
+          final name => name,
+        },
+    ];
+    if (names.length < 2) return names.firstOrNull ?? '';
+    return '${names.take(names.length - 1).join(', ')} en ${names.last}';
+  }
+
   /// Weer in beeld: meteen alles bijwerken en terug naar het snelle ritme.
   void _onLifecycle() {
     if (_background == !inView) return;
     _startTimers();
     debugPrint('[babywatch] ${_background ? 'achtergrond: rustig aan' : 'in beeld: bijwerken'}');
-    family?.setForeground(!_background);
+    if (backgroundSync?.peerOpen ?? true) family?.setForeground(!_background);
+    backgroundSync?.setInView(!_background);
     if (_background) return;
     unawaited(checkBackgroundRestricted());
     _redraw();
@@ -376,6 +443,7 @@ class BabyState extends ChangeNotifier {
     _opening = null;
     _model = model;
     family = f;
+    _startSharing(f, model.drive()!);
     _redraw();
     await refresh();
     unawaited(WearSync.keepSyncing().catchError((_) {}));
@@ -478,6 +546,7 @@ class BabyState extends ChangeNotifier {
     _model = BabyModel.open(configJson: config, birthMs: settings.birthMs);
     family = f;
     if (!inView) f.setForeground(false);
+    _startSharing(f, _model!.drive()!);
     accountSecret = null;
     accountDrive = null;
     settings.browsing = false;
@@ -809,6 +878,7 @@ class BabyState extends ChangeNotifier {
         continue;
       }
       if (!changed || !identical(family, f)) continue;
+      backgroundSync?.changed();
       // Een commit raakt vaak meerdere resources; even laten landen.
       await Future<void>.delayed(const Duration(milliseconds: 250));
       await refresh();
@@ -1108,6 +1178,7 @@ class BabyState extends ChangeNotifier {
   @override
   void dispose() {
     unawaited(_cryWatch?.stop());
+    backgroundSync?.dispose();
     _tick?.cancel();
     _sync?.cancel();
     super.dispose();

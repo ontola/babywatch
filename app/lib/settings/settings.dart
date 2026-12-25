@@ -29,7 +29,11 @@ class Settings {
     this.browsing = false,
     this.localCamerasJson,
     this.stuckRestartAt,
+    this.sharing = false,
   });
+
+  /// Delen via atomic.place staat aan op dit toestel (zie FamilyVault).
+  bool sharing;
 
   /// Laatste keer dat de app zichzelf herstartte omdat de opslag vastzat.
   int? stuckRestartAt;
@@ -105,6 +109,7 @@ class Settings {
       browsing: prefs.getBool('browsing') ?? false,
       localCamerasJson: prefs.getString('localCameras'),
       stuckRestartAt: prefs.getInt('stuckRestartAt'),
+      sharing: prefs.getBool('sharing') ?? false,
       crop: cropJson == null
           ? CropRect.full
           : CropRect.fromJson(jsonDecode(cropJson) as Map<String, dynamic>),
@@ -127,6 +132,7 @@ class Settings {
     await put('crop', jsonEncode(crop.toJson()));
     await put('localCameras', localCamerasJson);
     await prefs.setBool('browsing', browsing);
+    await prefs.setBool('sharing', sharing);
     if (stuckRestartAt != null) await prefs.setInt('stuckRestartAt', stuckRestartAt!);
     if (birthMs == null) {
       await prefs.remove('birthMs');

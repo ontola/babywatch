@@ -4,11 +4,11 @@ import 'package:atomic_sync_ui/atomic_sync_ui.dart';
 // atomic_sync_ui bouwt op het Material uit de Flutter SDK; geef het dat als ouder.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as sdk;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../src/rust/api/babywatch.dart' show isInviteLink;
+import '../atomic/account_session.dart';
 import '../atomic/family_store.dart' show SearchCancelled;
 import '../state.dart';
 import '../ui/baby_icons.dart';
@@ -16,42 +16,6 @@ import '../ui/theme.dart';
 import 'atomic_screen.dart';
 import 'join_screen.dart';
 import 'secret_sign_in.dart';
-
-/// Waar het Atomic-account staat.
-final accountProvider = Uri.parse('https://atomic.place');
-
-/// De sessie bij het account, in de veilige opslag.
-class SecureSessionStore implements AtomicAccountSessionStore {
-  // Op macOS de gewone sleutelhanger: de data-protection-sleutelhanger vraagt
-  // een provisioning profile (keychain-access-groups).
-  static const _secure = FlutterSecureStorage(
-    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
-  );
-  static const _key = 'atomicAccountSession';
-
-  @override
-  Future<String?> read() async {
-    try {
-      return await _secure.read(key: _key);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  @override
-  Future<void> save(String session) async {
-    try {
-      await _secure.write(key: _key, value: session);
-    } catch (_) {}
-  }
-
-  @override
-  Future<void> clear() async {
-    try {
-      await _secure.delete(key: _key);
-    } catch (_) {}
-  }
-}
 
 /// Eerste start: inloggen met je Atomic-account (en zo je gezin terugkrijgen),
 /// een nieuw gezin beginnen, of een uitnodiging openen.

@@ -11,6 +11,7 @@ import '../ui/atomic_place_logo.dart';
 import '../ui/theme.dart';
 import '../src/rust/api/babywatch.dart' show isInviteLink;
 import 'atomic_screen.dart';
+import 'vault_screen.dart';
 import 'join_screen.dart';
 import 'settings.dart';
 
@@ -250,6 +251,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => AtomicScreen(state: widget.state))),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.battery_saver_outlined),
+          title: const Text('Delen via atomic.place'),
+          subtitle: Text(s.sharing ? 'Aan' : 'Uit. Spaart batterij op de achtergrond'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            await Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => VaultScreen(state: widget.state)));
+            if (mounted) setState(() {});
+          },
         ),
       ];
     }
