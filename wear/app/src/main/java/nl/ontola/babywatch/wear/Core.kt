@@ -214,6 +214,9 @@ object Core {
     /** Na de laatste sessie nog zo lang wachten voor het proces stopt. */
     private const val IDLE_TAIL_MS = 4_000L
 
+    /** Langer mag een sync-sessie niet duren: Android geeft een broadcast 60 s. */
+    const val SESSION_MAX_MS = 50_000L
+
     /** Minstens zo lang tussen twee keer het proces stoppen. */
     private const val MIN_STOP_GAP_MS = 3 * 60_000L
 
@@ -266,7 +269,8 @@ object Core {
         lastDial = now
         if (phoneIds.isEmpty()) dialError = "Geen telefoon in de koppeling"
         for (id in phoneIds) {
-            val r = withTimeoutOrNull(10_000) { runCatching { n.pair(id) } }
+            // Met het scherm uit komt de wifi langzaam op gang; 10 s was te kort.
+            val r = withTimeoutOrNull(20_000) { runCatching { n.pair(id) } }
             when {
                 r == null -> {
                     dialError = "Telefoon antwoordt niet"
@@ -492,6 +496,11 @@ object Core {
         busy.incrementAndGet()
         val started = System.currentTimeMillis()
         prefs(context).edit().putLong("attempt", started).commit()
+        // Zonder wakelock valt de processor met het scherm uit stil tijdens het bellen.
+        val awake = context.getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "babywatch:sync")
+        awake.setReferenceCounted(false)
+        awake.acquire(SESSION_MAX_MS)
         try {
             lock.withLock {
                 val c = get(context) ?: return@withLock
@@ -523,6 +532,7 @@ object Core {
                 Log.i(TAG, "sync ($why): $live live, ${after.toInt() - before.toInt()} nieuw, ${System.currentTimeMillis() - started} ms")
             }
         } finally {
+            awake.release()
             busy.decrementAndGet()
             prefs(context).edit().putLong("end", System.currentTimeMillis()).commit()
         }
