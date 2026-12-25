@@ -94,6 +94,14 @@ class FamilyStore {
     }
   }
 
+  /// Drives op dit toestel die niet bij het gezin horen en in geen enkele
+  /// lijst van deze ouder staan. Die kunnen de laatste kopie zijn, dus
+  /// [_keepOnly] laat ze staan en de ouder kiest zelf.
+  Future<List<DriveInfo>> otherDrives() => node.drives.unlisted();
+
+  /// Haalt [subjects] van dit toestel, nergens anders.
+  Future<DroppedDrives> dropDrives(List<String> subjects) => node.drives.dropLocal(subjects);
+
   void _named() {
     if (node.peers.deviceName.isEmpty) node.peers.deviceName = _deviceName;
   }
@@ -364,14 +372,18 @@ class FamilyStore {
   }
 
   /// Verbindt op de achtergrond met gezinsleden die nu niet verbonden zijn.
+  /// Geeft terug of iedereen er dan is.
   /// Daar zoekt de library zelf niet, dus zonder dit mist de andere ouder na
   /// een herstart door Android alles tot iemand de app opent.
-  Future<void> reconnectMissing() async {
+  Future<bool> reconnectMissing() async {
     try {
-      if (node.peers.known.every((p) => p.live)) return;
+      if (node.peers.known.every((p) => p.live)) return true;
       debugPrint('[babywatch] achtergrond: verbinden met het gezin');
-    } catch (_) {}
-    await syncNow();
+      await syncNow();
+      return node.peers.known.every((p) => p.live);
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> syncNow() async {

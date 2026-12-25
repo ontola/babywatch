@@ -253,9 +253,18 @@ class BabyState extends ChangeNotifier {
     // Bij een start zonder scherm komt er geen overgang naar de achtergrond.
     if (_background) {
       family?.setForeground(false);
-      unawaited(family?.reconnectMissing());
+      unawaited(_reconnectAfterStart());
     }
     notifyListeners();
+  }
+
+  /// Vlak na een start zonder scherm slaapt de andere telefoon vaak nog, en
+  /// het volgende vaste moment is pas een kwartier later.
+  Future<void> _reconnectAfterStart() async {
+    for (final wait in const [Duration.zero, Duration(minutes: 1), Duration(minutes: 2)]) {
+      await Future<void>.delayed(wait);
+      if (!_background || await (family?.reconnectMissing() ?? Future.value(true))) return;
+    }
   }
 
   /// Staat Babywatch nu in beeld? Zonder scherm (de engine blijft op de
