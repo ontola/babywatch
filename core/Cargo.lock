@@ -271,7 +271,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 [[package]]
 name = "atomic_kotlin"
 version = "0.1.0"
-source = "git+https://github.com/ontola/atomic-server?rev=8a691781e70e292e103c3f34ac3e175cdb46d000#8a691781e70e292e103c3f34ac3e175cdb46d000"
+source = "git+https://github.com/ontola/atomic-server?rev=370196b42753b287ff42ad9ea82687fb6e392b00#370196b42753b287ff42ad9ea82687fb6e392b00"
 dependencies = [
  "atomic_lib",
  "serde_json",
@@ -283,7 +283,7 @@ dependencies = [
 [[package]]
 name = "atomic_lib"
 version = "0.42.2"
-source = "git+https://github.com/ontola/atomic-server?rev=8a691781e70e292e103c3f34ac3e175cdb46d000#8a691781e70e292e103c3f34ac3e175cdb46d000"
+source = "git+https://github.com/ontola/atomic-server?rev=370196b42753b287ff42ad9ea82687fb6e392b00#370196b42753b287ff42ad9ea82687fb6e392b00"
 dependencies = [
  "anyhow",
  "argon2",
