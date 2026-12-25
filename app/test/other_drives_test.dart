@@ -22,6 +22,13 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('Zonder naam'), findsOneWidget);
+    // Niets staat vooraf aangevinkt.
+    await tester.tap(find.text('Verwijder'));
+    await tester.pump();
+    expect(chosen, isNull);
+    await tester.tap(find.text('Alles'));
+    await tester.pump();
+    expect(find.text('Verwijder 2'), findsOneWidget);
     await tester.tap(find.text('Werk'));
     await tester.pump();
     await tester.tap(find.text('Verwijder 1'));

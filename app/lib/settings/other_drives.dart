@@ -76,7 +76,7 @@ class OtherDrivesDialog extends StatefulWidget {
 }
 
 class _OtherDrivesDialogState extends State<OtherDrivesDialog> {
-  late final Set<String> _chosen = {for (final d in widget.drives) d.subject};
+  final Set<String> _chosen = {};
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +86,17 @@ class _OtherDrivesDialogState extends State<OtherDrivesDialog> {
         width: double.maxFinite,
         child: ListView(shrinkWrap: true, children: [
           const Text('Andere toestellen en servers houden hun eigen kopie. Babywatch kan '
-              'niet zien of die er is. Haal het vinkje weg bij wat je wilt houden.'),
+              'niet zien of die er is. Vink aan wat weg mag.'),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _chosen.length == widget.drives.length,
+            title: const Text('Alles'),
+            onChanged: (on) => setState(() {
+              _chosen.clear();
+              if (on == true) _chosen.addAll([for (final d in widget.drives) d.subject]);
+            }),
+          ),
+          const Divider(),
           for (final d in widget.drives)
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
@@ -102,7 +112,7 @@ class _OtherDrivesDialogState extends State<OtherDrivesDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuleren')),
         FilledButton(
           onPressed: _chosen.isEmpty ? null : () => Navigator.pop(context, _chosen.toList()),
-          child: Text('Verwijder ${_chosen.length}'),
+          child: Text(_chosen.isEmpty ? 'Verwijder' : 'Verwijder ${_chosen.length}'),
         ),
       ],
     );
