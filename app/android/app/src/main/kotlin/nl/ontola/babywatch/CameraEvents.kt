@@ -299,6 +299,9 @@ object CameraEvents {
         return ByteArrayOutputStream().also { square.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
     }
 
+    /** Een eigen nummer: 1 is de sync, 2 de babyfoon, 3 het alarm. */
+    private const val CRY_ID = 4
+
     private fun alertCry() {
         val now = System.currentTimeMillis()
         if (now - lastCryAlert < CRY_ALERT_GAP_MS) return
@@ -318,7 +321,7 @@ object CameraEvents {
             app, 1, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         nm.notify(
-            2,
+            CRY_ID,
             Notification.Builder(app, "huilen")
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("De baby huilt")

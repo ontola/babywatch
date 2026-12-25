@@ -17,8 +17,12 @@ import android.util.Log
  */
 object KeepAlive {
     private const val TAG = "BabywatchStartup"
-    private const val JOB = 41
-    private const val EVERY_MS = 15 * 60_000L
+    /** Het vangnet van oudere versies, dat elk kwartier keek. */
+    private const val OLD_JOB = 41
+    /** Twee taken om en om: een taak die zichzelf opnieuw plant, breekt zich af. */
+    private const val JOB_A = 42
+    private const val JOB_B = 43
+    private const val EVERY_MS = 5 * 60_000L
 
     /** Zit dit toestel in een gezin? Anders valt er niets te draaien. */
     fun configured(context: Context): Boolean =
@@ -44,13 +48,24 @@ object KeepAlive {
         return true
     }
 
-    /** Vangnet: elk kwartier kijken of alles nog draait. Kost niets als dat zo is. */
+    /**
+     * Vangnet: elke vijf minuten kijken of alles nog draait. Een vaste taak
+     * mag van Android hooguit elk kwartier, en zo lang mag een huilmelding
+     * niet wegblijven. Slaapt de telefoon, dan stelt Android hem uit.
+     */
     fun schedule(context: Context) {
         val js = context.getSystemService(JobScheduler::class.java)
-        if (js.getPendingJob(JOB) != null) return
-        js.schedule(
-            JobInfo.Builder(JOB, ComponentName(context, KeepAliveJob::class.java))
-                .setPeriodic(EVERY_MS)
+        js.cancel(OLD_JOB)
+        if (js.getPendingJob(JOB_A) == null && js.getPendingJob(JOB_B) == null) plan(context, JOB_A)
+    }
+
+    /** De volgende controle klaarzetten, voordat deze iets doet. */
+    fun next(context: Context, now: Int) = plan(context, if (now == JOB_A) JOB_B else JOB_A)
+
+    private fun plan(context: Context, id: Int) {
+        context.getSystemService(JobScheduler::class.java).schedule(
+            JobInfo.Builder(id, ComponentName(context, KeepAliveJob::class.java))
+                .setMinimumLatency(EVERY_MS)
                 .setPersisted(true)
                 .build(),
         )
@@ -61,6 +76,8 @@ class KeepAliveJob : JobService() {
     private val main = Handler(Looper.getMainLooper())
 
     override fun onStartJob(params: JobParameters): Boolean {
+        if (!KeepAlive.configured(applicationContext)) return false
+        KeepAlive.next(applicationContext, params.jobId)
         if (!KeepAlive.ensure(applicationContext, "vangnet")) return false
         // De job even openhouden: zo lang mag het proces zeker blijven draaien
         // en kan de node syncen, ook als de dienst niet mocht starten.
