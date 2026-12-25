@@ -404,6 +404,23 @@ object Core {
 
     const val STATUS_PATH = "/babywatch/watch"
 
+    /**
+     * De telefoon vragen om bereikbaar te zijn: Android kan de app daar gestopt
+     * hebben. Gaat via Bluetooth en kost bijna niets.
+     */
+    private suspend fun wakePhone(context: Context) = withContext(Dispatchers.IO) {
+        runCatching {
+            val wearable = com.google.android.gms.wearable.Wearable.getMessageClient(context)
+            val nodes = com.google.android.gms.tasks.Tasks.await(
+                com.google.android.gms.wearable.Wearable.getNodeClient(context).connectedNodes,
+                3, java.util.concurrent.TimeUnit.SECONDS,
+            )
+            for (n in nodes) wearable.sendMessage(n.id, WAKE_PATH, ByteArray(0))
+        }.onFailure { Log.w(TAG, "telefoon wekken mislukt", it) }
+    }
+
+    private const val WAKE_PATH = "/babywatch/wake"
+
     /** Nieuwe koppeling van de telefoon: de kern opnieuw opbouwen. De node blijft open. */
     fun reset(context: Context) {
         core = null
@@ -636,6 +653,7 @@ object Core {
                     Log.i(TAG, "sync ($why): geen netwerk, overgeslagen")
                     return@withLock
                 }
+                wakePhone(context)
                 runCatching { withTimeoutOrNull(15_000) { startPeer(n) } }
                     .onFailure { lastError = it.message; Log.w(TAG, "Iroh starten mislukt", it) }
                 // Na een tik altijd zelf bellen: een verbinding die al weg is telt
@@ -643,6 +661,13 @@ object Core {
                 if (tap || livePeers() == 0) {
                     lastDial = 0L
                     dialPhones(n)
+                    // De telefoon was misschien net wakker: nog één keer, als
+                    // er in deze sessie tijd voor is.
+                    if (dialError != null && System.currentTimeMillis() - started < 26_000) {
+                        kotlinx.coroutines.delay(2_000)
+                        lastDial = 0L
+                        dialPhones(n)
+                    }
                 }
                 val changed = runCatching { c.refresh() }
                     .onFailure { Log.w(TAG, "verversen mislukt", it) }

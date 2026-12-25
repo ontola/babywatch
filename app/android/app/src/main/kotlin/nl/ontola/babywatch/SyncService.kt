@@ -42,21 +42,25 @@ class SyncService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(ID, n)
-        }
+        // Zet Android de dienst zelf terug, dan kan het dit weigeren. Dat mag de
+        // app niet laten crashen: de node en de huilmeldingen starten dan toch.
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(ID, n)
+            }
+        }.onFailure { Log.w("BabywatchStartup", "melding op de voorgrond geweigerd", it) }
         // Luistert naar beweging en huilen van de babycamera.
         CameraEvents.start(this)
         startNode()
+        KeepAlive.schedule(this)
         return START_STICKY
     }
 
     /** Zonder engine leek alles te werken, maar synchroniseerde er niets. */
     private fun startNode() {
-        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        if (prefs.getString("flutter.atomicConfig", null).isNullOrEmpty()) return
+        if (!KeepAlive.configured(this)) return
         runCatching { BabyEngine.get(this) }
             .onFailure { Log.w("BabywatchStartup", "engine starten mislukt", it) }
     }
