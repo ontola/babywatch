@@ -18,6 +18,9 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Melding als de baby huilt. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Eén keer vragen of de app op de achtergrond mag draaien, zodat hij
+         zich weer kan aanzetten voor huilmeldingen (MainActivity). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <application
         android:label="${appLabel}"
         android:name="${applicationName}"

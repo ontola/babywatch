@@ -41,11 +41,37 @@ class MainActivity : FlutterActivity() {
             runCatching { SyncService.start(this) }
                 .onFailure { android.util.Log.w("BabywatchStartup", "sync-dienst starten mislukt", it) }
         }
+        askBackgroundOnce()
         val start = backgroundStart ?: return
         backgroundStart = null
         val end = Traffic.read() ?: return
         if (end.rx < start.rx || end.tx < start.tx) return
         Log.d("BabywatchTraffic", "background_ms=${end.ms - start.ms} rx=${end.rx - start.rx} tx=${end.tx - start.tx}")
+    }
+
+    /**
+     * Eén keer vragen of Babywatch op de achtergrond mag draaien (een venster
+     * van Android, Toestaan of Weigeren). Zonder toestemming weigert Android
+     * de sync-dienst zodra het vangnet de app weer start, en kan een telefoon
+     * de app daarna bevriezen. Bij Weigeren blijft het vangnet het proberen.
+     * Niet als iemand via een knop of melding iets anders komt doen, en niet
+     * samen met de vraag over meldingen.
+     */
+    private fun askBackgroundOnce() {
+        if (!KeepAlive.configured(this) || intent.data != null) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        val prefs = getSharedPreferences("babywatch_background", MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false)) return
+        if (getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
+        runCatching {
+            startActivity(
+                android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(android.net.Uri.parse("package:$packageName")),
+            )
+            prefs.edit().putBoolean("asked", true).apply()
+        }.onFailure { Log.w("BabywatchStartup", "vraag over de achtergrond niet te tonen", it) }
     }
 
     private data class Traffic(val ms: Long, val rx: Long, val tx: Long) {
