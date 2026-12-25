@@ -46,17 +46,17 @@ dependencies:
     git:
       url: https://github.com/ontola/atomic-server
       path: packages/atomic_sync_ui
-      ref: 58fa254dcafae013b9f62203ea5a897ecf571f96
+      ref: c2e464ccc368def1fa1e4c5bafa6a89e70aac34f
   atomic_sync:
     git:
       url: https://github.com/ontola/atomic-server
       path: packages/atomic_sync
-      ref: 58fa254dcafae013b9f62203ea5a897ecf571f96
+      ref: c2e464ccc368def1fa1e4c5bafa6a89e70aac34f
   atomic_sync_flutter:
     git:
       url: https://github.com/ontola/atomic-server
       path: packages/atomic_sync_flutter
-      ref: 58fa254dcafae013b9f62203ea5a897ecf571f96
+      ref: c2e464ccc368def1fa1e4c5bafa6a89e70aac34f
   shared_preferences: ^2.5.6
   flutter_secure_storage: ^11.2.0
   image: ^4.13.1

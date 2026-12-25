@@ -1,10 +1,10 @@
 import 'package:atomic_sync_flutter/atomic_sync_flutter.dart';
 import 'package:flutter/foundation.dart';
 
-/// Mogen drives die niet bij het gezin horen van dit toestel af? Uit: komt een
-/// weggehaalde drive later terug, dan kan een back-up ervan beschadigd raken.
-/// Pas aan met een atomic-server die dat oplost (PR 3252).
-const removeOtherDrives = false;
+/// Mogen drives die niet bij het gezin horen van dit toestel af? Vraagt een
+/// atomic-server met PR 3252 en 3264 (c2e464ccc of nieuwer): daarvoor kon een
+/// weggehaalde drive die terugkwam zijn back-up beschadigen.
+const removeOtherDrives = true;
 
 /// De enige plek die drives van dit toestel haalt. Staat het uit, dan gebeurt
 /// er niets: niet vanzelf, en de instellingen tonen geen lijst.

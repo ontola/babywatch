@@ -15,10 +15,9 @@ class _Drives implements Drives {
 }
 
 void main() {
-  test('zolang het uit staat gaat er geen drive van dit toestel', () async {
-    expect(removeOtherDrives, isFalse);
+  test('uitgezet gaat er geen drive van dit toestel', () async {
     final drives = _Drives();
-    final cleanup = DriveCleanup(drives);
+    final cleanup = DriveCleanup(drives, enabled: false);
     await cleanup.keepOnly('atomic:gezin');
     expect(await cleanup.unlisted(), isEmpty);
     expect(() => cleanup.drop(['atomic:werk']), throwsStateError);
@@ -26,6 +25,7 @@ void main() {
   });
 
   test('aan gebruikt hij de store wel', () async {
+    expect(removeOtherDrives, isTrue);
     final drives = _Drives();
     await DriveCleanup(drives, enabled: true).keepOnly('atomic:gezin');
     expect(drives.calls, [#keepOnly]);
