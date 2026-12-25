@@ -35,6 +35,12 @@ class MainActivity : FlutterActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Is de sync-dienst weg (door Android gestopt, of vanaf de achtergrond
+        // geweigerd), dan mag hij nu de app in beeld is weer starten.
+        if (KeepAlive.configured(this) && !SyncService.running) {
+            runCatching { SyncService.start(this) }
+                .onFailure { android.util.Log.w("BabywatchStartup", "sync-dienst starten mislukt", it) }
+        }
         val start = backgroundStart ?: return
         backgroundStart = null
         val end = Traffic.read() ?: return
@@ -96,18 +102,6 @@ class MainActivity : FlutterActivity() {
                 if (android.os.Build.VERSION.SDK_INT >= 33) perms += android.Manifest.permission.POST_NOTIFICATIONS
                 a.requestPermissions(perms.toTypedArray(), MIC)
             }
-        }
-    }
-
-    /**
-     * Is de sync-dienst weg (door Android gestopt, of vanaf de achtergrond
-     * geweigerd), dan mag hij nu de app in beeld is weer starten.
-     */
-    override fun onStart() {
-        super.onStart()
-        if (KeepAlive.configured(this) && !SyncService.running) {
-            runCatching { SyncService.start(this) }
-                .onFailure { android.util.Log.w("BabywatchStartup", "sync-dienst starten mislukt", it) }
         }
     }
 
