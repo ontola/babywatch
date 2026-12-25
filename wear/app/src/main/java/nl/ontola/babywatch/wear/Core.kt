@@ -4,6 +4,10 @@ import android.content.Context
 import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -14,7 +18,10 @@ import uniffi.atomic_kotlin.AtomicNode
 import uniffi.babywatch_core.WatchButton
 import uniffi.babywatch_core.WatchCore
 import uniffi.babywatch_core.WatchDashboard
+import uniffi.babywatch_core.WatchFace
+import uniffi.babywatch_core.WatchLevel
 import uniffi.babywatch_core.setUtcOffsetMinutes
+import uniffi.babywatch_core.sleepTapIgnored
 
 /** Configuratie die de telefoon via de Data Layer stuurt. De secret staat versleuteld. */
 class ConfigStore private constructor(context: Context) {
@@ -134,12 +141,16 @@ object Core {
     private var core: WatchCore? = null
     private var lastRefresh = 0L
 
-    /** Laatst getekende stand, voor een directe (optimistische) tik. */
-    @Volatile var cached: WatchDashboard? = null
-        private set
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Langer wachten we niet op de kern; dan eerst de bewaarde stand tekenen. */
+    private const val DRAW_WAIT_MS = 1_500L
+
+    /** Zo lang tekent een tik van dit proces zonder op de kern te wachten. */
+    private const val PENDING_MS = 60_000L
 
     /** Tikken die nog worden opgeslagen: knop en moment. De knop toont ze al. */
-    val pending = java.util.concurrent.ConcurrentHashMap<WatchButton, Long>()
+    private val pending = java.util.concurrent.ConcurrentHashMap<WatchButton, Long>()
 
     /**
      * Een tik staat eerst op schijf en dan pas op het scherm. Het proces kan op
@@ -161,10 +172,92 @@ object Core {
             WatchButton.entries.firstOrNull { it.name == name }?.let { it to at }
         }
 
+    private fun encodeTaps(taps: List<Pair<WatchButton, Long>>) =
+        taps.joinToString(";") { (b, at) -> "${b.name}:$at" }
+
     /** Meteen naar schijf (commit, niet apply): het proces kan hierna stoppen. */
     private fun saveTaps(context: Context, taps: List<Pair<WatchButton, Long>>) {
-        prefs(context).edit().putString("taps", taps.joinToString(";") { (b, at) -> "${b.name}:$at" }).commit()
+        prefs(context).edit().putString("taps", encodeTaps(taps)).commit()
     }
+
+    /**
+     * De stand om te tekenen, zonder lang te wachten. De kern is soms seconden
+     * bezet (starten, of een sync die de telefoon belt). Na een tik tekenen we
+     * daarom meteen de bewaarde stand met de tik erin; anders wachten we kort
+     * op de kern en tekenen we opnieuw als die later iets anders zegt.
+     */
+    suspend fun faces(context: Context): List<WatchFace> {
+        val quick = quickFaces(context) ?: return dashboard(context)?.faces.orEmpty()
+        val now = System.currentTimeMillis()
+        if (pending.values.any { now - it < PENDING_MS }) return quick
+        val job = scope.async { runCatching { dashboard(context) }.getOrNull()?.faces }
+        withTimeoutOrNull(DRAW_WAIT_MS) { job.join() }
+        if (job.isCompleted) return job.await() ?: quick
+        scope.launch {
+            val late = job.await() ?: return@launch
+            if (late.map { it.icon to it.sinceMs } != quick.map { it.icon to it.sinceMs }) redraw(context)
+        }
+        return quick
+    }
+
+    /**
+     * De bewaarde stand met de wachtende tikken erin; null als er nog niets
+     * bewaard is. Opent de store niet, dus ook snel in een net gestart proces.
+     */
+    fun quickFaces(context: Context): List<WatchFace>? = synchronized(pending) {
+        val faces = savedFaces(context)?.toMutableList() ?: return null
+        var ownSleepTap = prefs(context).getLong("sleepTap", -1L).takeIf { it >= 0 }
+        for ((button, at) in queuedTaps(context)) {
+            val i = faces.indexOfFirst { it.button == button }
+            if (i < 0) continue
+            val since = faces[i].sinceMs
+            // Staat al in de stand, alleen nog niet van de lijst.
+            if (since == at) continue
+            if (button == WatchButton.SLEEP) {
+                // Zelfde regel als bij het opslaan: meldde de andere ouder dit
+                // net al, dan verandert er niets.
+                val ignored = since != null && sleepTapIgnored(since, ownSleepTap, at)
+                ownSleepTap = at
+                if (ignored) continue
+            }
+            faces[i] = SmartButtonComplication.optimistic(button, faces[i], at)
+        }
+        faces
+    }
+
+    /** Op schijf, want het proces stopt na elke sync. */
+    private fun encodeFaces(faces: List<WatchFace>): String =
+        org.json.JSONArray(
+            faces.map { f ->
+                JSONObject()
+                    .put("button", f.button.name)
+                    .put("icon", f.icon)
+                    .put("description", f.description)
+                    .put("since", f.sinceMs ?: -1L)
+                    .put("score", f.needScore)
+                    .put("level", f.needLevel.name)
+            },
+        ).toString()
+
+    private fun savedFaces(context: Context): List<WatchFace>? = runCatching {
+        val arr = org.json.JSONArray(prefs(context).getString("faces", null) ?: return null)
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val since = o.getLong("since").takeIf { it >= 0 }
+            WatchFace(
+                button = WatchButton.valueOf(o.getString("button")),
+                icon = o.getString("icon"),
+                elapsed = since?.let {
+                    val min = (System.currentTimeMillis() - it).coerceAtLeast(0) / 60_000
+                    "%d:%02d".format(java.util.Locale.ROOT, min / 60, min % 60)
+                } ?: "--",
+                description = o.getString("description"),
+                sinceMs = since,
+                needScore = o.getDouble("score"),
+                needLevel = WatchLevel.valueOf(o.getString("level")),
+            )
+        }
+    }.getOrNull()
 
     /** Nieuwe stand: wijzerplaat en tegel opnieuw tekenen. */
     fun redraw(context: Context) {
@@ -312,8 +405,9 @@ object Core {
     const val STATUS_PATH = "/babywatch/watch"
 
     /** Nieuwe koppeling van de telefoon: de kern opnieuw opbouwen. De node blijft open. */
-    fun reset() {
+    fun reset(context: Context) {
         core = null
+        prefs(context).edit().remove("faces").commit()
         lastRefresh = 0L
     }
 
@@ -393,7 +487,9 @@ object Core {
             // Nieuwe data via de sync: laat de watchface de knoppen opnieuw ophalen.
             if (changed) redraw(context)
         }
-        c.dashboard(now).also { cached = it }
+        c.dashboard(now).also {
+            synchronized(pending) { prefs(context).edit().putString("faces", encodeFaces(it.faces)).apply() }
+        }
     }
 
     /** De Atomic-node van het horloge met Iroh aan; null als het nog niet gekoppeld is. */
@@ -472,14 +568,20 @@ object Core {
                     Log.e(TAG, "loggen mislukt, tik blijft bewaard", r.exceptionOrNull())
                     break
                 }
-                if (button == WatchButton.SLEEP) prefs(context).edit().putLong("sleepTap", at).commit()
                 if (r.getOrNull() == false) {
                     Log.i(TAG, "tik genegeerd: een ander toestel meldde dit net al")
                     sayAlreadyReported(context, c, at)
                 }
             }
+            // Alles in één keer: van de lijst, en de stand waar de tik in zit.
+            // Anders sprong de tegel heel even terug naar de oude tijd.
+            val faces = encodeFaces(c.dashboard(System.currentTimeMillis()).faces)
             synchronized(pending) {
-                saveTaps(context, queuedTaps(context) - tap)
+                prefs(context).edit().apply {
+                    putString("taps", encodeTaps(queuedTaps(context) - tap))
+                    putString("faces", faces)
+                    if (button == WatchButton.SLEEP) putLong("sleepTap", at)
+                }.commit()
                 pending.remove(button, at)
             }
             stored++
