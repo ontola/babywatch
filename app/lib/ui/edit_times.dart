@@ -227,7 +227,7 @@ class _EditTimesState extends State<_EditTimes> {
       return;
     }
     if (_saving) return;
-    _saving = true;
+    setState(() => _saving = true);
     final bool ok;
     try {
       ok = await widget.state.setTimes(
@@ -236,7 +236,7 @@ class _EditTimesState extends State<_EditTimes> {
         _isSleep ? _end?.millisecondsSinceEpoch : null,
       );
     } finally {
-      _saving = false;
+      if (mounted) setState(() => _saving = false);
     }
     if (!mounted) return;
     if (ok) {
@@ -414,7 +414,7 @@ class _EditTimesState extends State<_EditTimes> {
               ),
             ],
             const Spacer(),
-            FilledButton(onPressed: _save, child: const Text('Opslaan')),
+            FilledButton(onPressed: _saving ? null : _save, child: const Text('Opslaan')),
           ]),
           // Per ongeluk gestopt en daarna opnieuw gestart: zeg hoe het goed komt.
           if (_editingEnd && _laterSleeps.length == 1 && _laterSleeps.single.endMs == null)
