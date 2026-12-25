@@ -8,7 +8,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 flutter_rust_bridge = "=2.12.0"
-# Puur: de opslag en sync doet atomic_store_flutter (in Dart), zodat de app
+# Puur: de opslag en sync doet atomic_sync_flutter (in Dart), zodat de app
 # één atomic_lib heeft.
 babywatch_core = { path = "../../core", default-features = false }
 serde_json = "1"

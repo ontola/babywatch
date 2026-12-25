@@ -37,26 +37,26 @@ dependencies:
   cupertino_icons: ^1.0.8
   babywatch_bridge:
     path: rust_builder
-  flutter_rust_bridge: 2.12.0 # gelijk aan app/rust/Cargo.toml en atomic_store_flutter
+  flutter_rust_bridge: 2.12.0 # gelijk aan app/rust/Cargo.toml en atomic_sync_flutter
   http: ^1.6.0
   # Atomic: de lokale store, agent, peer-to-peer sync en uitnodigingen
-  # (atomic_store_flutter), en de gedeelde instellingen (atomic_flutter), zoals
+  # (atomic_sync_flutter), en de gedeelde instellingen (atomic_sync_ui), zoals
   # in de andere Atomic-apps. Alle drie uit dezelfde commit van atomic-server.
-  atomic_flutter:
+  atomic_sync_ui:
     git:
       url: https://github.com/ontola/atomic-server
-      path: packages/atomic_flutter
-      ref: 7588358a1a9643c00ddc8049c1416e97648648e9
-  atomic_store:
+      path: packages/atomic_sync_ui
+      ref: d23af6803fc850fd79dd5762fbe6832200a55b5c
+  atomic_sync:
     git:
       url: https://github.com/ontola/atomic-server
-      path: packages/atomic_store
-      ref: 7588358a1a9643c00ddc8049c1416e97648648e9
-  atomic_store_flutter:
+      path: packages/atomic_sync
+      ref: d23af6803fc850fd79dd5762fbe6832200a55b5c
+  atomic_sync_flutter:
     git:
       url: https://github.com/ontola/atomic-server
-      path: packages/atomic_store_flutter
-      ref: 7588358a1a9643c00ddc8049c1416e97648648e9
+      path: packages/atomic_sync_flutter
+      ref: d23af6803fc850fd79dd5762fbe6832200a55b5c
   shared_preferences: ^2.5.6
   flutter_secure_storage: ^11.2.0
   image: ^4.13.1
