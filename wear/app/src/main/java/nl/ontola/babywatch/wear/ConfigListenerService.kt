@@ -40,7 +40,7 @@ class ConfigListenerService : WearableListenerService() {
             store.cameraEntity = map.getString("cameraEntity")
             store.cryEntity = map.getString("cryEntity")
             map.getFloatArray("crop")?.takeIf { it.size == 4 }?.let { store.crop = it }
-            Core.reset()
+            Core.reset(this)
             SmartButtonComplication.requestUpdateAll(this)
             CameraComplicationService.requestUpdate(this)
             SyncReceiver.send(this, "nieuwe koppeling")

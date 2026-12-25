@@ -199,3 +199,10 @@ pub fn dashboard_for(events: &[BabyEvent], birth_ms: Option<i64>, now_ms: i64) -
 pub fn set_utc_offset_minutes(minutes: i32) {
     crate::backend::set_utc_offset_minutes(minutes);
 }
+
+/// Zou [`WatchCore::press`] deze slaaptik negeren, omdat een ander toestel de
+/// wissel op `changed_ms` net al meldde? Werkt zonder geopend logboek.
+#[uniffi::export]
+pub fn sleep_tap_ignored(changed_ms: i64, last_sleep_tap: Option<i64>, now_ms: i64) -> bool {
+    crate::model::same_report(changed_ms, last_sleep_tap, now_ms)
+}

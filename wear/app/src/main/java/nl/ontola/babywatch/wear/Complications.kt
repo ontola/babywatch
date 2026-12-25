@@ -30,12 +30,7 @@ abstract class SmartButtonComplication(private val button: WatchButton) :
     SuspendingComplicationDataSourceService() {
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
-        // Net getikt: meteen de nieuwe stand tonen, zonder op de kern te wachten.
-        Core.pending[button]?.let { at ->
-            val old = Core.cached?.faces?.firstOrNull { it.button == button }
-            return build(this, button, optimistic(button, old, at), request.complicationType)
-        }
-        val face = Core.dashboard(this)?.faces?.firstOrNull { it.button == button }
+        val face = Core.faces(this).firstOrNull { it.button == button }
         // Vangnet voor als een seintje van de telefoon niet aankwam.
         SyncReceiver.ifStale(this, "vangnet")
         return build(this, button, face, request.complicationType)
