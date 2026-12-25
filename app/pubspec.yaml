@@ -46,17 +46,17 @@ dependencies:
     git:
       url: https://github.com/ontola/atomic-server
       path: packages/atomic_sync_ui
-      ref: 8d0a07f08908407e152709f0d45f078df3edddba
+      ref: d23af6803fc850fd79dd5762fbe6832200a55b5c
   atomic_sync:
     git:
       url: https://github.com/ontola/atomic-server
       path: packages/atomic_sync
-      ref: 8d0a07f08908407e152709f0d45f078df3edddba
+      ref: d23af6803fc850fd79dd5762fbe6832200a55b5c
   atomic_sync_flutter:
     git:
       url: https://github.com/ontola/atomic-server
       path: packages/atomic_sync_flutter
-      ref: 8d0a07f08908407e152709f0d45f078df3edddba
+      ref: d23af6803fc850fd79dd5762fbe6832200a55b5c
   shared_preferences: ^2.5.6
   flutter_secure_storage: ^11.2.0
   image: ^4.13.1
@@ -72,6 +72,8 @@ dependencies:
   # Scherm aan laten bij het camerabeeld.
   wakelock_plus: ^1.8.2
   pointycastle: ^4.0.0
+  # Appversie bij feedback en foutmeldingen.
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   flutter_test:

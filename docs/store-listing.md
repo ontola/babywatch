@@ -124,24 +124,33 @@ het horloge komen, en dat de wijzerplaat zonder die app alleen de tijd toont.
 Uitgangspunt: Play telt alleen gegevens die van het apparaat naar de
 ontwikkelaar of een derde gaan. Sync gaat end-to-end versleuteld tussen de
 eigen apparaten van de gebruiker; dat valt onder de uitzondering voor
-end-to-end versleutelde overdracht. Ontola ontvangt niets.
+end-to-end versleutelde overdracht. Ontola ontvangt alleen feedback die de
+gebruiker zelf verstuurt en, als de gebruiker dat aanzet, foutmeldingen
+(zie [diagnostiek.md](diagnostiek.md)). Beide gaan via Sentry in de VS.
 
 | Vraag | Antwoord |
 | --- | --- |
-| Verzamelt of deelt de app gegevens van de vereiste typen? | Nee |
+| Verzamelt of deelt de app gegevens van de vereiste typen? | Ja, verzamelt; deelt niet (Sentry is verwerker) |
+| Crashlogboeken | Verzameld, optioneel (staat standaard uit), doel: app-functionaliteit |
+| E-mailadres | Verzameld, optioneel (veld bij feedback), doel: communicatie met de gebruiker |
+| Andere door gebruikers gemaakte content | Verzameld, optioneel (feedbackbericht), doel: app-functionaliteit |
 | Worden gegevens versleuteld tijdens overdracht? | Ja (QUIC/TLS via Iroh, HTTPS waar mogelijk) |
-| Kunnen gebruikers vragen om verwijdering? | Ja, in de app: Instellingen, Alles wissen op deze telefoon |
+| Kunnen gebruikers vragen om verwijdering? | Ja, in de app: Instellingen, Alles wissen op deze telefoon; feedback via het contactadres |
 | Onafhankelijk beveiligingsonderzoek | Nee |
 
 Kanttekeningen om eerlijk te benoemen in het privacybeleid (staat er al):
 de Iroh-relay en pkarr-discovery zien IP-adressen en publieke node-ID's,
 geen inhoud. Home Assistant- en Reolink-gegevens blijven op het toestel.
-Verandert er iets (crashrapportage, eigen server, analytics), dan moet dit
+Verandert er iets (wat er meegaat, eigen server, analytics), dan moet dit
 formulier opnieuw.
 
 ## App Store: privacylabel
 
-"Data Not Collected". Zelfde redenering als hierboven.
+Geen tracking. Wel aan te geven, allemaal optioneel:
+
+- Crashgegevens (Diagnostics): app-functionaliteit, niet aan de gebruiker gekoppeld.
+- E-mailadres en klantenservice (Contact Info, User Content): app-functionaliteit,
+  gekoppeld aan de gebruiker als die een adres invult.
 
 ## Inhoudsclassificatie (IARC)
 
