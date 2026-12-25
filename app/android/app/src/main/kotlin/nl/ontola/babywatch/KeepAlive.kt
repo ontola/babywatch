@@ -27,11 +27,11 @@ object KeepAlive {
 
     /**
      * Node en sync-dienst starten als ze niet draaien. Geeft terug of de node
-     * nog gestart moest worden.
+     * of de dienst nog gestart moest worden.
      */
     fun ensure(context: Context, why: String): Boolean {
-        if (!configured(context) || BabyEngine.running) return false
-        Log.i(TAG, "app was gestopt, weer starten ($why)")
+        if (!configured(context) || (BabyEngine.running && SyncService.running)) return false
+        Log.i(TAG, "node of dienst draait niet, starten ($why)")
         Handler(Looper.getMainLooper()).post {
             runCatching { BabyEngine.get(context) }.onFailure { Log.w(TAG, "engine starten mislukt", it) }
             // Vanaf de achtergrond mag dit niet altijd. De node draait dan wel,

@@ -99,6 +99,18 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /**
+     * Is de sync-dienst weg (door Android gestopt, of vanaf de achtergrond
+     * geweigerd), dan mag hij nu de app in beeld is weer starten.
+     */
+    override fun onStart() {
+        super.onStart()
+        if (KeepAlive.configured(this) && !SyncService.running) {
+            runCatching { SyncService.start(this) }
+                .onFailure { android.util.Log.w("BabywatchStartup", "sync-dienst starten mislukt", it) }
+        }
+    }
+
     /** De gedeelde engine: blijft draaien als de app dicht gaat (widget). */
     override fun provideFlutterEngine(context: Context): FlutterEngine = BabyEngine.get(context)
 

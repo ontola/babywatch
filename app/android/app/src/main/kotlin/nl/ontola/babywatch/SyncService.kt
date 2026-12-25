@@ -50,12 +50,18 @@ class SyncService : Service() {
             } else {
                 startForeground(ID, n)
             }
-        }.onFailure { Log.w("BabywatchStartup", "melding op de voorgrond geweigerd", it) }
+        }.onSuccess { running = true }
+            .onFailure { Log.w("BabywatchStartup", "melding op de voorgrond geweigerd", it) }
         // Luistert naar beweging en huilen van de babycamera.
         CameraEvents.start(this)
         startNode()
         KeepAlive.schedule(this)
         return START_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        super.onDestroy()
     }
 
     /** Zonder engine leek alles te werken, maar synchroniseerde er niets. */
@@ -68,6 +74,11 @@ class SyncService : Service() {
     companion object {
         private const val CHANNEL = "sync"
         private const val ID = 1
+
+        /** Draait de dienst op de voorgrond? Anders kan Android de app bevriezen. */
+        @Volatile
+        var running = false
+            private set
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, SyncService::class.java))
