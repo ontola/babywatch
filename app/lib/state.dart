@@ -251,7 +251,10 @@ class BabyState extends ChangeNotifier {
     _life ??= AppLifecycleListener(onStateChange: (_) => _onLifecycle());
     _startTimers();
     // Bij een start zonder scherm komt er geen overgang naar de achtergrond.
-    if (_background) family?.setForeground(false);
+    if (_background) {
+      family?.setForeground(false);
+      unawaited(family?.reconnectMissing());
+    }
     notifyListeners();
   }
 
@@ -276,6 +279,7 @@ class BabyState extends ChangeNotifier {
     if (_background) {
       _tick = Timer.periodic(const Duration(minutes: 1), (_) => _redraw());
       _sync = Timer.periodic(const Duration(minutes: 15), (_) {
+        unawaited(family?.reconnectMissing());
         refresh();
         checkWatch().catchError((_) {});
       });

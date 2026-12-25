@@ -27,8 +27,8 @@ thiserror = "2"
 log = "0.4"
 # Uit atomic-server zelf, zodat de kern, atomic_kotlin (horloge) en
 # atomic_sync_flutter (telefoon) dezelfde atomic_lib delen.
-atomic_lib = { git = "https://github.com/ontola/atomic-server", rev = "7632bf387c6e0c36335339d2de446526cf0336e5", optional = true, features = ["db-redb", "iroh", "discovery"] }
-atomic_kotlin = { git = "https://github.com/ontola/atomic-server", rev = "7632bf387c6e0c36335339d2de446526cf0336e5", optional = true }
+atomic_lib = { git = "https://github.com/ontola/atomic-server", rev = "8a691781e70e292e103c3f34ac3e175cdb46d000", optional = true, features = ["db-redb", "iroh", "discovery"] }
+atomic_kotlin = { git = "https://github.com/ontola/atomic-server", rev = "8a691781e70e292e103c3f34ac3e175cdb46d000", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"], optional = true }
 uniffi = { version = "0.33", features = ["tokio"], optional = true }
 

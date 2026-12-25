@@ -363,6 +363,17 @@ class FamilyStore {
     } catch (_) {}
   }
 
+  /// Verbindt op de achtergrond met gezinsleden die nu niet verbonden zijn.
+  /// Daar zoekt de library zelf niet, dus zonder dit mist de andere ouder na
+  /// een herstart door Android alles tot iemand de app opent.
+  Future<void> reconnectMissing() async {
+    try {
+      if (node.peers.known.every((p) => p.live)) return;
+      debugPrint('[babywatch] achtergrond: verbinden met het gezin');
+    } catch (_) {}
+    await syncNow();
+  }
+
   Future<void> syncNow() async {
     try {
       await node.peers.syncNow();
