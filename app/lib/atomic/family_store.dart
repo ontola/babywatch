@@ -63,6 +63,7 @@ class FamilyStore {
   Future<void> _settleOn(String drive, Iterable<String> peers) async {
     try {
       await node.drives.switchTo(drive);
+      unawaited(_keepOnly(drive));
     } catch (_) {
       node.store.drive = drive;
     }
@@ -73,6 +74,23 @@ class FamilyStore {
       try {
         node.peers.add(id);
       } catch (_) {}
+    }
+  }
+
+  /// Alleen het gezin (en de lijst met drives van deze ouder) op dit toestel.
+  /// Anders komen alle Atomic-drives van het account mee, met hun bestanden:
+  /// dat was op één telefoon 2 GB. Kopieën die er al staan gaan alleen hier
+  /// weg, niet op andere toestellen of servers.
+  Future<void> _keepOnly(String drive) async {
+    try {
+      final gone = await node.drives.keepOnly([drive]);
+      if (gone.drives > 0 || gone.skipped.isNotEmpty) {
+        debugPrint('Andere drives van dit toestel gehaald: ${gone.drives}, '
+            '${gone.resources} onderdelen, ${gone.files} bestanden '
+            '(${gone.fileKib ~/ 1024} MB); ${gone.skipped.length} gebleven');
+      }
+    } catch (e) {
+      debugPrint('Andere drives weghalen mislukt: $e');
     }
   }
 
@@ -152,6 +170,7 @@ class FamilyStore {
           final config = await store.discoverConfig(drive);
           await node.drives.switchTo(drive);
           node.store.drive = drive;
+          unawaited(store._keepOnly(drive));
           return (store, config);
         } catch (_) {
           // Nog niet compleet binnen, of geen Babywatch-drive.
@@ -390,6 +409,7 @@ class FamilyStore {
         const []);
     await node.drives.switchTo(drive);
     node.store.drive = drive;
+    unawaited(_keepOnly(drive));
 
     final plan = ontologyPlan();
     final ontology = await _backend.createResource({
