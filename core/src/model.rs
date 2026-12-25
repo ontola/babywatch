@@ -207,6 +207,13 @@ pub fn already_reported(
         (SmartButton::Sleep, SleepState::Awake { since: Some(since) }) => since,
         _ => return false,
     };
+    same_report(changed, own_last_tap, now_ms)
+}
+
+/// Het tijdsdeel van [`already_reported`]: hoort een tik op `now_ms` bij de
+/// slaapwissel op `changed`? Los, zodat het horloge een tik kan tekenen
+/// voordat het logboek open is.
+pub fn same_report(changed: Millis, own_last_tap: Option<Millis>, now_ms: Millis) -> bool {
     // Absoluut: klokken lopen niet precies gelijk, en het horloge verwerkt een
     // tik soms pas na de sync.
     (now_ms - changed).abs() < SAME_REPORT && own_last_tap.is_none_or(|t| t < changed)

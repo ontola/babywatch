@@ -64,20 +64,17 @@ class BabyTileService : TileService() {
 
     private suspend fun tile(requestParams: RequestBuilders.TileRequest): TileBuilders.Tile {
         val ctx = applicationContext
-        // Tik op een rij: loggen, daarna de nieuwe stand tekenen.
+        // Tik op een rij: meteen de nieuwe stand tekenen, met wat er al op het
+        // horloge staat. Niet wachten op opslaan, telefoon of camera.
         val clicked = requestParams.currentState.lastClickableId
-        runCatching { WatchButton.valueOf(clicked) }.getOrNull()?.let { b ->
-            Core.busy.incrementAndGet()
-            try {
-                Core.queueTap(ctx, b)
-                if (Core.storeTaps(ctx)) SyncReceiver.send(ctx, "tik op tegel")
-            } finally {
-                Core.busy.decrementAndGet()
-            }
-            SmartButtonComplication.requestUpdateAll(ctx)
-        } ?: SyncReceiver.ifStale(ctx, "tegel", 5 * 60_000L)
-        val faces = Core.dashboard(ctx)?.faces.orEmpty()
-        val frame = cameraFrame(ctx)
+        val tapped = runCatching { WatchButton.valueOf(clicked) }.getOrNull()
+        if (tapped != null) {
+            LogReceiver.tapFromTile(ctx, tapped)
+        } else {
+            SyncReceiver.ifStale(ctx, "tegel", 5 * 60_000L)
+        }
+        val faces = tapped?.let { Core.quickFaces(ctx) } ?: Core.faces(ctx)
+        val frame = if (tapped != null) CameraComplicationService.newestSaved(ctx) else cameraFrame(ctx)
         return TileBuilders.Tile.Builder()
             .setResourcesVersion(version(frame))
             .setFreshnessIntervalMillis(5 * 60_000)
