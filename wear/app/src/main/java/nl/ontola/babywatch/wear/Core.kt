@@ -489,6 +489,18 @@ object Core {
     }
 
     /**
+     * Wacht even op een netwerk dat deze app mag gebruiken. Android geeft er
+     * geen als het de app blokkeert, ook al is de wifi zelf verbonden.
+     */
+    private suspend fun awaitNetwork(context: Context): Boolean {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        return withTimeoutOrNull(5_000) {
+            while (cm.activeNetwork == null) kotlinx.coroutines.delay(250)
+            true
+        } ?: false
+    }
+
+    /**
      * Een korte sync-sessie: Iroh starten, de telefoon bellen (die synct dan in
      * beide richtingen) en de lokale stand opnieuw lezen. Daarna [stopIfIdle].
      */
@@ -512,6 +524,16 @@ object Core {
                 ) return@withLock
                 val before = c.eventCount()
                 val stored = drainTaps(context, c)
+                // In de diepe slaapstand krijgt de app geen netwerk. Dan niet een
+                // minuut voor niets bellen: tikken blijven staan en gaan mee zodra
+                // het horloge weer gebruikt wordt.
+                if (!awaitNetwork(context)) {
+                    // Dit telt niet als poging, zodat het vangnet hem snel overdoet.
+                    prefs(context).edit().putLong("attempt", 0L).commit()
+                    if (stored > 0) redraw(context)
+                    Log.i(TAG, "sync ($why): geen netwerk, overgeslagen")
+                    return@withLock
+                }
                 runCatching { withTimeoutOrNull(15_000) { startPeer(n) } }
                     .onFailure { lastError = it.message; Log.w(TAG, "Iroh starten mislukt", it) }
                 // Na een tik altijd zelf bellen: een verbinding die al weg is telt
