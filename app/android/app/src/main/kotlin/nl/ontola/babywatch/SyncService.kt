@@ -10,12 +10,15 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 
 /**
  * Houdt het app-proces in leven als Babywatch naar de achtergrond gaat, zodat
  * de p2p-node (Rust, Iroh) blijft draaien en het horloge altijd kan syncen.
- * Doet zelf niets: de node draait al in dit proces. Een kleine, stille melding
- * is de prijs die Android daarvoor vraagt.
+ * Normaal draait de node al in dit proces. Heeft Android het proces gestopt
+ * (bijvoorbeeld bij te weinig geheugen) en deze dienst daarna teruggezet, dan
+ * start de dienst de node zelf. Een kleine, stille melding is de prijs die
+ * Android hiervoor vraagt.
  */
 class SyncService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
@@ -46,7 +49,16 @@ class SyncService : Service() {
         }
         // Luistert naar beweging en huilen van de babycamera.
         CameraEvents.start(this)
+        startNode()
         return START_STICKY
+    }
+
+    /** Zonder engine leek alles te werken, maar synchroniseerde er niets. */
+    private fun startNode() {
+        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        if (prefs.getString("flutter.atomicConfig", null).isNullOrEmpty()) return
+        runCatching { BabyEngine.get(this) }
+            .onFailure { Log.w("BabywatchStartup", "engine starten mislukt", it) }
     }
 
     companion object {
