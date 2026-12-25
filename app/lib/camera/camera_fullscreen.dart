@@ -13,7 +13,8 @@ import 'reolink.dart';
 
 /// Camerabeeld over het hele scherm, met geluid aan. Begint ingezoomd op het
 /// bedje, zo ver dat het scherm gevuld is. Knijpen zoomt, slepen schuift,
-/// dubbeltikken wisselt tussen de baby en het hele camerabeeld. Tik om de
+/// dubbeltikken wisselt tussen de baby en het hele camerabeeld. Uitzoomen
+/// kan verder dan schermvullend, tot het hele beeld met zwarte randen. Tik om de
 /// knoppen te tonen of te verbergen.
 class CameraFullscreen extends StatefulWidget {
   const CameraFullscreen({super.key, required this.state, required this.camera, this.initialFrame, this.initialAspect});
@@ -39,14 +40,10 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
   late bool _live = livePlaying(_camera);
   late double _aspect = widget.initialAspect ?? 16 / 9;
 
-  /// Het hele camerabeeld (met zwarte randen) in plaats van ingezoomd.
-  bool _whole = false;
-
   /// Zelf gezoomd of geschoven; null is de standaard: de baby, schermvullend.
   CropRect? _view;
   CropRect? _gestureStart;
   Offset _focalStart = Offset.zero;
-  double _scaleBase = 1;
 
   bool _controls = true;
   Timer? _hide;
@@ -127,7 +124,6 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
       _error = null;
       _live = livePlaying(src);
       _view = null;
-      _whole = false;
     });
     // Luister je mee, dan naar de nieuwe camera.
     if (BackgroundAudio.camera.value != null) unawaited(BackgroundAudio.start(src));
@@ -156,7 +152,6 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
       setState(() {
         _spec = _spec.copyWith(crop: result);
         _view = null;
-        _whole = false;
       });
       await widget.state.saveCamera(_spec);
     }
@@ -173,10 +168,13 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
             final crying = widget.state.crying == true;
             final size = c.biggest;
             final viewAspect = size.width / size.height;
-            CropRect fill(double aspect) => (_view ?? _spec.crop).fillIn(aspect, viewAspect);
-            CropRect crop(double aspect) => _whole ? CropRect.full : fill(aspect);
+            // Standaard de baby, schermvullend; knijpen zoomt verder in of
+            // uit, tot het hele camerabeeld met zwarte randen.
+            CropRect crop(double aspect) => (_view ?? _spec.crop.fillIn(aspect, viewAspect)).viewIn(aspect, viewAspect);
+            final whole = crop(_aspect).height >= CropRect.containHeight(_aspect, viewAspect) - 1e-6;
+            void toggleWhole() => setState(() => _view = whole ? null : CropRect.everything);
 
-            Widget video = LiveVideo(
+            final video = LiveVideo(
               camera: _camera,
               crop: crop,
               onAspect: (a) => setState(() => _aspect = a),
@@ -191,11 +189,6 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
                       child: Text(_error ?? 'Camera laden...', style: const TextStyle(color: Colors.white70)),
                     ),
             );
-            if (_whole) {
-              video = Center(
-                child: AspectRatio(aspectRatio: _aspect, child: video),
-              );
-            }
 
             return Stack(
               fit: StackFit.expand,
@@ -203,34 +196,20 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _toggleControls,
-                  onDoubleTap: () => setState(() {
-                    _whole = !_whole;
-                    _view = null;
-                  }),
+                  onDoubleTap: toggleWhole,
                   onScaleStart: (d) {
-                    _gestureStart = _whole ? null : fill(_aspect);
+                    _gestureStart = crop(_aspect);
                     _focalStart = d.localFocalPoint;
-                    _scaleBase = 1;
                   },
                   onScaleUpdate: (d) {
-                    var start = _gestureStart;
-                    if (start == null) {
-                      // Vanuit het hele beeld inzoomen: verder vanaf schermvullend.
-                      if (d.scale < 1.1) return;
-                      start = CropRect.full.fillIn(_aspect, viewAspect);
-                      _gestureStart = start;
-                      _scaleBase = d.scale;
-                      _focalStart = d.localFocalPoint;
-                      setState(() => _whole = false);
-                    }
-                    final scale = d.scale / _scaleBase;
+                    final start = _gestureStart ?? crop(_aspect);
                     final moved = d.localFocalPoint - _focalStart;
-                    final w = start.width / scale;
-                    final h = start.height / scale;
+                    final w = start.width / d.scale;
+                    final h = start.height / d.scale;
                     // Slepen schuift het beeld mee met je vinger.
                     final cx = start.x + start.width / 2 - moved.dx / size.width * start.width;
                     final cy = start.y + start.height / 2 - moved.dy / size.height * start.height;
-                    setState(() => _view = CropRect(cx - w / 2, cy - h / 2, w, h).fillIn(_aspect, viewAspect));
+                    setState(() => _view = CropRect(cx - w / 2, cy - h / 2, w, h).viewIn(_aspect, viewAspect));
                   },
                   child: video,
                 ),
@@ -265,12 +244,9 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
                                   ),
                                 ),
                                 OverlayButton(
-                                  tooltip: _whole ? 'Inzoomen op de baby' : 'Hele camerabeeld',
-                                  icon: _whole ? Icons.center_focus_strong : Icons.zoom_out_map,
-                                  onPressed: () => setState(() {
-                                    _whole = !_whole;
-                                    _view = null;
-                                  }),
+                                  tooltip: whole ? 'Inzoomen op de baby' : 'Hele camerabeeld',
+                                  icon: whole ? Icons.center_focus_strong : Icons.zoom_out_map,
+                                  onPressed: toggleWhole,
                                 ),
                                 const SizedBox(width: 8),
                                 OverlayButton(tooltip: 'Uitsnede aanpassen', icon: Icons.crop, onPressed: _editCrop),
