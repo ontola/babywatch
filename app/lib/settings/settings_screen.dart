@@ -8,6 +8,7 @@ import '../feedback/feedback_screen.dart';
 import '../feedback/reporter.dart';
 import '../state.dart';
 import '../ui/atomic_place_logo.dart';
+import '../ui/close_screen.dart';
 import '../ui/theme.dart';
 import '../src/rust/api/babywatch.dart' show isInviteLink;
 import 'atomic_screen.dart';
@@ -40,7 +41,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     s.birthMs = _birth?.millisecondsSinceEpoch;
     await s.save();
     await widget.state.sendToWatch();
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) closeScreen<void>(context);
   }
 
   Future<void> _run(Future<void> Function() job, String done) async {
