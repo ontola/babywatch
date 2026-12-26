@@ -35,6 +35,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onStart() {
         super.onStart()
+        MonitorGuard.opened(this)
         // Is de sync-dienst weg (door Android gestopt, of vanaf de achtergrond
         // geweigerd), dan mag hij nu de app in beeld is weer starten.
         if (KeepAlive.configured(this) && !SyncService.running) {

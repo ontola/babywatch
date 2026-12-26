@@ -1,11 +1,16 @@
 package nl.ontola.babywatch
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -22,6 +27,8 @@ object KeepAlive {
     /** Twee taken om en om: een taak die zichzelf opnieuw plant, breekt zich af. */
     private const val JOB_A = 42
     private const val JOB_B = 43
+    private const val PAUSED_CHANNEL = "cry_paused"
+    private const val PAUSED_ID = 6
     private const val EVERY_MS = 5 * 60_000L
 
     /** Zit dit toestel in een gezin? Anders valt er niets te draaien. */
@@ -34,6 +41,7 @@ object KeepAlive {
      * of de dienst nog gestart moest worden.
      */
     fun ensure(context: Context, why: String): Boolean {
+        MonitorGuard.check(context, why)
         if (!configured(context) || (BabyEngine.running && SyncService.running)) return false
         Log.i(TAG, "node of dienst draait niet, starten ($why)")
         Handler(Looper.getMainLooper()).post {
@@ -43,9 +51,49 @@ object KeepAlive {
             runCatching { SyncService.start(context) }.onFailure {
                 Log.w(TAG, "sync-dienst starten mislukt", it)
                 CameraEvents.start(context)
+                paused(context)
             }
         }
         return true
+    }
+
+    /**
+     * De dienst mag niet op de voorgrond, en dan kan de telefoon de app elk
+     * moment stilzetten: huilmeldingen komen te laat of niet. Dat moet iemand
+     * weten. Eén stille melding per keer; een tik opent de app en dan mag de
+     * dienst weer starten.
+     */
+    fun paused(context: Context) {
+        val camera = context.getSharedPreferences("babywatch_camera", Context.MODE_PRIVATE)
+            .getString("snapUrl", "").orEmpty()
+        val prefs = context.getSharedPreferences("babywatch_background", Context.MODE_PRIVATE)
+        if (camera.isEmpty() || prefs.getBoolean("paused", false)) return
+        prefs.edit().putBoolean("paused", true).apply()
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(PAUSED_CHANNEL, "Huilmeldingen onderbroken", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(null, null)
+            },
+        )
+        val open = PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        nm.notify(
+            PAUSED_ID,
+            Notification.Builder(context, PAUSED_CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Huilmeldingen kunnen te laat komen")
+                .setContentText("Je telefoon heeft Babywatch gestopt. Tik om het weer goed aan te zetten.")
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    /** De dienst draait weer op de voorgrond. */
+    fun resumed(context: Context) {
+        context.getSharedPreferences("babywatch_background", Context.MODE_PRIVATE).edit().remove("paused").apply()
+        context.getSystemService(NotificationManager::class.java).cancel(PAUSED_ID)
     }
 
     /**

@@ -11,6 +11,7 @@ import 'feedback/feedback_screen.dart';
 import 'feedback/reporter.dart';
 import 'home_widget.dart';
 import 'monitor/monitor_hub.dart';
+import 'monitor/resume_lost.dart';
 import 'monitor/monitor_screen.dart';
 import 'settings/join_screen.dart';
 import 'settings/settings.dart';
@@ -111,6 +112,28 @@ class _BabywatchAppState extends State<BabywatchApp> {
   void initState() {
     super.initState();
     _links = AppLinks().uriLinkStream.listen(_open);
+    _life = AppLifecycleListener(onResume: () => unawaited(_resumeLost()));
+    if (BabyState.inView) unawaited(_resumeLost());
+  }
+
+  late final AppLifecycleListener _life;
+  bool _resuming = false;
+
+  /// Stopte de telefoon de babyfoon of het meeluisteren, dan nu weer aan.
+  Future<void> _resumeLost() async {
+    if (_resuming) return;
+    _resuming = true;
+    try {
+      final message = await resumeLost(LostTargets.of(widget.state));
+      final ctx = _navigator.currentContext;
+      if (message != null && ctx != null && ctx.mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (e) {
+      debugPrint('babyfoon of meeluisteren weer aanzetten mislukt: $e');
+    } finally {
+      _resuming = false;
+    }
   }
 
   void _open(Uri uri) {
@@ -138,6 +161,7 @@ class _BabywatchAppState extends State<BabywatchApp> {
   @override
   void dispose() {
     _links?.cancel();
+    _life.dispose();
     super.dispose();
   }
 

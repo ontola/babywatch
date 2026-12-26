@@ -50,8 +50,14 @@ class SyncService : Service() {
             } else {
                 startForeground(ID, n)
             }
-        }.onSuccess { running = true }
-            .onFailure { Log.w("BabywatchStartup", "melding op de voorgrond geweigerd", it) }
+        }.onSuccess {
+            running = true
+            KeepAlive.resumed(this)
+        }.onFailure {
+            Log.w("BabywatchStartup", "melding op de voorgrond geweigerd", it)
+            KeepAlive.paused(this)
+        }
+        MonitorGuard.check(this, "dienst gestart")
         // Luistert naar beweging en huilen van de babycamera.
         CameraEvents.start(this)
         startNode()

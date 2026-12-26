@@ -75,7 +75,7 @@ class MonitorListener extends ChangeNotifier {
     if (listening == on) return;
     listening = on;
     if (on) {
-      await MonitorPlatform.startPlayback();
+      await MonitorPlatform.startPlayback(spec.node);
     } else {
       await MonitorPlatform.stopPlayback();
     }
