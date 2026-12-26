@@ -10,12 +10,15 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 
 /**
  * Houdt het app-proces in leven als Babywatch naar de achtergrond gaat, zodat
  * de p2p-node (Rust, Iroh) blijft draaien en het horloge altijd kan syncen.
- * Doet zelf niets: de node draait al in dit proces. Een kleine, stille melding
- * is de prijs die Android daarvoor vraagt.
+ * Normaal draait de node al in dit proces. Heeft Android het proces gestopt
+ * (bijvoorbeeld bij te weinig geheugen) en deze dienst daarna teruggezet, dan
+ * start de dienst de node zelf. Een kleine, stille melding is de prijs die
+ * Android hiervoor vraagt.
  */
 class SyncService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
@@ -39,19 +42,49 @@ class SyncService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(ID, n)
+        // Zet Android de dienst zelf terug, dan kan het dit weigeren. Dat mag de
+        // app niet laten crashen: de node en de huilmeldingen starten dan toch.
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(ID, n)
+            }
+        }.onSuccess {
+            running = true
+            KeepAlive.resumed(this)
+        }.onFailure {
+            Log.w("BabywatchStartup", "melding op de voorgrond geweigerd", it)
+            KeepAlive.paused(this)
         }
+        MonitorGuard.check(this, "dienst gestart")
         // Luistert naar beweging en huilen van de babycamera.
         CameraEvents.start(this)
+        startNode()
+        KeepAlive.schedule(this)
         return START_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        super.onDestroy()
+    }
+
+    /** Zonder engine leek alles te werken, maar synchroniseerde er niets. */
+    private fun startNode() {
+        if (!KeepAlive.configured(this)) return
+        runCatching { BabyEngine.get(this) }
+            .onFailure { Log.w("BabywatchStartup", "engine starten mislukt", it) }
     }
 
     companion object {
         private const val CHANNEL = "sync"
         private const val ID = 1
+
+        /** Draait de dienst op de voorgrond? Anders kan Android de app bevriezen. */
+        @Volatile
+        var running = false
+            private set
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, SyncService::class.java))

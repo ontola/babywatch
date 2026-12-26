@@ -88,7 +88,7 @@ class BackgroundAudio {
     try {
       // De dienst nu starten, nu de app op de voorgrond staat: vanaf de
       // achtergrond mag Android dat niet meer.
-      await MonitorPlatform.startCameraAudio(cam.spec.name);
+      await MonitorPlatform.startCameraAudio(cam.spec.name, cam.spec.key);
     } catch (e) {
       debugPrint('camerageluid op de achtergrond niet te starten: $e');
     }

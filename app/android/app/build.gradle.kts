@@ -54,7 +54,10 @@ android {
     // Onder hetzelfde ID weigert Android een app met een andere sleutel, en
     // kan Play de winkelversie daarna niet meer bijwerken. De horloge-app
     // (wear/) volgt dezelfde regel, zodat de Wear Data Layer blijft koppelen.
-    val lokaleBuilds = buildSet {
+    // Met de Gradle-property echtId=true houdt een lokale build het echte ID,
+    // om een app bij te werken die al met deze debugsleutel is geïnstalleerd.
+    val echtId = providers.gradleProperty("echtId").orNull == "true"
+    val lokaleBuilds = if (echtId) emptySet() else buildSet {
         add("debug")
         add("profile")
         if (keyProps.isEmpty()) add("release")

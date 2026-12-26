@@ -1,6 +1,7 @@
 import 'package:babywatch/settings/settings.dart';
 import 'package:babywatch/src/rust/api/babywatch.dart';
 import 'package:babywatch/state.dart';
+import 'package:babywatch/ui/close_screen.dart';
 import 'package:babywatch/ui/edit_times.dart';
 import 'package:babywatch/ui/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,8 @@ class _FakeState extends BabyState {
   _FakeState(this.events) : super(Settings());
   final List<EventDto> events;
   (String, int, int?)? saved;
+  int saves = 0;
+  Duration savingTakes = Duration.zero;
 
   @override
   List<EventDto> get visibleEvents => events;
@@ -17,6 +20,8 @@ class _FakeState extends BabyState {
   @override
   Future<bool> setTimes(String id, int startMs, int? endMs) async {
     saved = (id, startMs, endMs);
+    saves++;
+    await Future<void>.delayed(savingTakes);
     return true;
   }
 }
@@ -78,6 +83,44 @@ void main() {
       await tester.pumpAndSettle();
       return state;
     }
+
+    testWidgets('twee keer Opslaan sluit alleen dit venster', (tester) async {
+      final state = await open(tester, [sleep('a', 120, 60)]);
+      state.savingTakes = const Duration(milliseconds: 100);
+      await tester.tap(find.text('Opslaan'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('Opslaan'));
+      await tester.pumpAndSettle();
+      expect(state.saves, 1);
+      expect(find.text('Opslaan'), findsNothing);
+      expect(find.text('open'), findsOneWidget);
+    });
+
+    testWidgets('sluiten na wachten laat het scherm eronder staan', (tester) async {
+      late BuildContext sheet;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              builder: (c) {
+                sheet = c;
+                return const Text('venster');
+              },
+            ),
+            child: const Text('hoofdscherm'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('hoofdscherm'));
+      await tester.pumpAndSettle();
+      closeScreen<void>(sheet);
+      await tester.pump(const Duration(milliseconds: 50));
+      closeScreen<void>(sheet);
+      await tester.pumpAndSettle();
+      expect(find.text('venster'), findsNothing);
+      expect(find.text('hoofdscherm'), findsOneWidget);
+    });
 
     Future<void> save(WidgetTester tester) async {
       await tester.tap(find.text('Opslaan'));

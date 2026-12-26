@@ -266,6 +266,12 @@ object CameraEvents {
     }
 
     private fun sendFrame(cam: Cam) {
+        // Een beeld is alleen voor het horloge. Haal geen grote JPEG op
+        // als niemand hem kan ontvangen. Huilmeldingen werken onafhankelijk.
+        val connected = runCatching {
+            Tasks.await(Wearable.getNodeClient(app).connectedNodes, 2, TimeUnit.SECONDS).isNotEmpty()
+        }.getOrDefault(false)
+        if (!connected) return
         val jpeg = runCatching { snapshot(cam) }
             .onFailure { Log.w(TAG, "snapshot mislukt: ${it.message}") }
             .getOrNull() ?: return
@@ -293,6 +299,9 @@ object CameraEvents {
         return ByteArrayOutputStream().also { square.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
     }
 
+    /** Een eigen nummer: 1 is de sync, 2 de babyfoon, 3 het alarm. */
+    private const val CRY_ID = 4
+
     private fun alertCry() {
         val now = System.currentTimeMillis()
         if (now - lastCryAlert < CRY_ALERT_GAP_MS) return
@@ -312,7 +321,7 @@ object CameraEvents {
             app, 1, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         nm.notify(
-            2,
+            CRY_ID,
             Notification.Builder(app, "huilen")
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("De baby huilt")

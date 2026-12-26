@@ -87,7 +87,9 @@ android {
         // dit nl.ontola.babywatch, anders nl.ontola.babywatch.debug met
         // "(debug)" in de naam. Telefoon en horloge krijgen zo samen hetzelfde
         // ID, dus de Data Layer koppelt een debug-telefoon aan een debug-horloge.
-        matching { it.name == "debug" || (it.name == "release" && bwKeyProps.isEmpty()) }
+        // echtId=true: zie app/android/app/build.gradle.kts.
+        val echtId = providers.gradleProperty("echtId").orNull == "true"
+        matching { !echtId && (it.name == "debug" || (it.name == "release" && bwKeyProps.isEmpty())) }
             .configureEach {
                 applicationIdSuffix = ".debug"
                 manifestPlaceholders["appLabel"] = "Babywatch (debug)"

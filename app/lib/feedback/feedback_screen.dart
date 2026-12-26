@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../ui/close_screen.dart';
 import '../ui/theme.dart';
 import 'reporter.dart';
 
@@ -50,7 +51,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     }
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    Navigator.of(context).pop();
+    closeScreen<void>(context);
     messenger?.showSnackBar(const SnackBar(content: Text('Verstuurd. Dank je wel!')));
   }
 

@@ -3,8 +3,8 @@ import 'package:babywatch/camera/crop.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 List<List<int>> grid(int w, int h, int Function(int x, int y) f) => [
-      for (var y = 0; y < h; y++) [for (var x = 0; x < w; x++) f(x, y)]
-    ];
+  for (var y = 0; y < h; y++) [for (var x = 0; x < w; x++) f(x, y)],
+];
 
 void main() {
   group('CropRect', () {
@@ -26,6 +26,21 @@ void main() {
       expect(CropRect.full.scale(0.01).width, CropRect.minSize);
     });
 
+    test('verder uitzoomen dan schermvullend, tot het hele beeld', () {
+      // 16:9-beeld op een staande telefoon: het hele beeld past in de breedte.
+      final all = CropRect.everything.viewIn(16 / 9, 9 / 20);
+      expect(all.width, closeTo(1, 1e-9));
+      expect(all.x, closeTo(0, 1e-9));
+      expect(all.height, greaterThan(1));
+      expect(all.y + all.height / 2, closeTo(0.5, 1e-9));
+      // Ingezoomd blijft het kader binnen het beeld, net als fillIn.
+      const baby = CropRect(0.4, 0.3, 0.2, 0.355);
+      final f = baby.fillIn(16 / 9, 9 / 20);
+      final v = baby.fillIn(16 / 9, 9 / 20).viewIn(16 / 9, 9 / 20);
+      expect(v.x, closeTo(f.x, 1e-9));
+      expect(v.height, closeTo(f.height, 1e-9));
+    });
+
     test('json heen en terug', () {
       const c = CropRect(0.1, 0.2, 0.3, 0.4);
       expect(CropRect.fromJson(c.toJson()), c);
@@ -40,7 +55,7 @@ void main() {
           grid(64, 36, (x, y) {
             final inBaby = x >= 40 && x < 48 && y >= 20 && y < 26;
             return inBaby ? (i.isEven ? 80 : 140) : 100;
-          })
+          }),
       ];
       final c = suggestCropFromGrids(frames)!;
       final cx = c.x + c.width / 2;

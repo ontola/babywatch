@@ -250,7 +250,21 @@ class BabyState extends ChangeNotifier {
     unawaited(loadCameras(push: true).catchError((_) {}));
     _life ??= AppLifecycleListener(onStateChange: (_) => _onLifecycle());
     _startTimers();
+    // Bij een start zonder scherm komt er geen overgang naar de achtergrond.
+    if (_background) {
+      family?.setForeground(false);
+      unawaited(_reconnectAfterStart());
+    }
     notifyListeners();
+  }
+
+  /// Vlak na een start zonder scherm slaapt de andere telefoon vaak nog, en
+  /// het volgende vaste moment is pas een kwartier later.
+  Future<void> _reconnectAfterStart() async {
+    for (final wait in const [Duration.zero, Duration(minutes: 1), Duration(minutes: 2)]) {
+      await Future<void>.delayed(wait);
+      if (!_background || await (family?.reconnectMissing() ?? Future.value(true))) return;
+    }
   }
 
   /// Staat Babywatch nu in beeld? Zonder scherm (de engine blijft op de
@@ -274,6 +288,7 @@ class BabyState extends ChangeNotifier {
     if (_background) {
       _tick = Timer.periodic(const Duration(minutes: 1), (_) => _redraw());
       _sync = Timer.periodic(const Duration(minutes: 15), (_) {
+        unawaited(family?.reconnectMissing());
         refresh();
         checkWatch().catchError((_) {});
       });
@@ -475,6 +490,7 @@ class BabyState extends ChangeNotifier {
   Future<void> _adopt(FamilyStore f, String config) async {
     _model = BabyModel.open(configJson: config, birthMs: settings.birthMs);
     family = f;
+    if (!inView) f.setForeground(false);
     accountSecret = null;
     accountDrive = null;
     settings.browsing = false;

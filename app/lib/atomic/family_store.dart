@@ -5,6 +5,7 @@ import 'package:atomic_sync/atomic_sync.dart';
 import 'package:atomic_sync_flutter/atomic_sync_flutter.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import 'drive_cleanup.dart';
 import '../family/members.dart' show shortDeviceId;
 import '../src/rust/api/babywatch.dart';
 
@@ -63,6 +64,7 @@ class FamilyStore {
   Future<void> _settleOn(String drive, Iterable<String> peers) async {
     try {
       await node.drives.switchTo(drive);
+      unawaited(_keepOnly(drive));
     } catch (_) {
       node.store.drive = drive;
     }
@@ -75,6 +77,16 @@ class FamilyStore {
       } catch (_) {}
     }
   }
+
+  DriveCleanup get _cleanup => DriveCleanup(node.drives);
+
+  Future<void> _keepOnly(String drive) => _cleanup.keepOnly(drive);
+
+  /// Zie [DriveCleanup.unlisted].
+  Future<List<DriveInfo>> otherDrives() => _cleanup.unlisted();
+
+  /// Zie [DriveCleanup.drop].
+  Future<DroppedDrives> dropDrives(List<String> subjects) => _cleanup.drop(subjects);
 
   void _named() {
     if (node.peers.deviceName.isEmpty) node.peers.deviceName = _deviceName;
@@ -152,6 +164,7 @@ class FamilyStore {
           final config = await store.discoverConfig(drive);
           await node.drives.switchTo(drive);
           node.store.drive = drive;
+          unawaited(store._keepOnly(drive));
           return (store, config);
         } catch (_) {
           // Nog niet compleet binnen, of geen Babywatch-drive.
@@ -344,6 +357,21 @@ class FamilyStore {
     } catch (_) {}
   }
 
+  /// Verbindt op de achtergrond met gezinsleden die nu niet verbonden zijn.
+  /// Geeft terug of iedereen er dan is.
+  /// Daar zoekt de library zelf niet, dus zonder dit mist de andere ouder na
+  /// een herstart door Android alles tot iemand de app opent.
+  Future<bool> reconnectMissing() async {
+    try {
+      if (node.peers.known.every((p) => p.live)) return true;
+      debugPrint('[babywatch] achtergrond: verbinden met het gezin');
+      await syncNow();
+      return node.peers.known.every((p) => p.live);
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> syncNow() async {
     try {
       await node.peers.syncNow();
@@ -390,6 +418,7 @@ class FamilyStore {
         const []);
     await node.drives.switchTo(drive);
     node.store.drive = drive;
+    unawaited(_keepOnly(drive));
 
     final plan = ontologyPlan();
     final ontology = await _backend.createResource({

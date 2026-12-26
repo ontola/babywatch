@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/babywatch.dart';
 import '../state.dart';
+import 'close_screen.dart';
 import 'theme.dart';
 
 /// Tik op een entry: meteen een draaiwiel met tijden. Eén veeg naar de juiste
@@ -217,20 +218,29 @@ class _EditTimesState extends State<_EditTimes> {
         duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
   }
 
+  bool _saving = false;
+
   Future<void> _save() async {
     if (_typing && !_applyTyped()) return;
     if (_isSleep && _end != null && _end!.isBefore(_start)) {
       setState(() => _error = 'Het eind ligt voor het begin.');
       return;
     }
-    final ok = await widget.state.setTimes(
-      widget.event.id,
-      _start.millisecondsSinceEpoch,
-      _isSleep ? _end?.millisecondsSinceEpoch : null,
-    );
+    if (_saving) return;
+    setState(() => _saving = true);
+    final bool ok;
+    try {
+      ok = await widget.state.setTimes(
+        widget.event.id,
+        _start.millisecondsSinceEpoch,
+        _isSleep ? _end?.millisecondsSinceEpoch : null,
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
     if (!mounted) return;
     if (ok) {
-      Navigator.of(context).pop();
+      closeScreen<void>(context);
     } else {
       setState(() => _error = widget.state.error);
     }
@@ -404,7 +414,7 @@ class _EditTimesState extends State<_EditTimes> {
               ),
             ],
             const Spacer(),
-            FilledButton(onPressed: _save, child: const Text('Opslaan')),
+            FilledButton(onPressed: _saving ? null : _save, child: const Text('Opslaan')),
           ]),
           // Per ongeluk gestopt en daarna opnieuw gestart: zeg hoe het goed komt.
           if (_editingEnd && _laterSleeps.length == 1 && _laterSleeps.single.endMs == null)

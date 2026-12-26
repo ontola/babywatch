@@ -47,7 +47,7 @@ class BabyMonitor extends ChangeNotifier {
     running = true;
     micError = null;
     _incoming = node.apps.listen(monitorChannel).listen(_accept);
-    _mic = MonitorPlatform.capture().listen(_frame, onError: (Object e) {
+    _mic = MonitorPlatform.capture(name).listen(_frame, onError: (Object e) {
       micError = e.toString();
       notifyListeners();
     });

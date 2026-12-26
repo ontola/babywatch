@@ -4,6 +4,10 @@ import android.content.Context
 import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -14,7 +18,10 @@ import uniffi.atomic_kotlin.AtomicNode
 import uniffi.babywatch_core.WatchButton
 import uniffi.babywatch_core.WatchCore
 import uniffi.babywatch_core.WatchDashboard
+import uniffi.babywatch_core.WatchFace
+import uniffi.babywatch_core.WatchLevel
 import uniffi.babywatch_core.setUtcOffsetMinutes
+import uniffi.babywatch_core.sleepTapIgnored
 
 /** Configuratie die de telefoon via de Data Layer stuurt. De secret staat versleuteld. */
 class ConfigStore private constructor(context: Context) {
@@ -134,12 +141,16 @@ object Core {
     private var core: WatchCore? = null
     private var lastRefresh = 0L
 
-    /** Laatst getekende stand, voor een directe (optimistische) tik. */
-    @Volatile var cached: WatchDashboard? = null
-        private set
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Langer wachten we niet op de kern; dan eerst de bewaarde stand tekenen. */
+    private const val DRAW_WAIT_MS = 1_500L
+
+    /** Zo lang tekent een tik van dit proces zonder op de kern te wachten. */
+    private const val PENDING_MS = 60_000L
 
     /** Tikken die nog worden opgeslagen: knop en moment. De knop toont ze al. */
-    val pending = java.util.concurrent.ConcurrentHashMap<WatchButton, Long>()
+    private val pending = java.util.concurrent.ConcurrentHashMap<WatchButton, Long>()
 
     /**
      * Een tik staat eerst op schijf en dan pas op het scherm. Het proces kan op
@@ -161,10 +172,92 @@ object Core {
             WatchButton.entries.firstOrNull { it.name == name }?.let { it to at }
         }
 
+    private fun encodeTaps(taps: List<Pair<WatchButton, Long>>) =
+        taps.joinToString(";") { (b, at) -> "${b.name}:$at" }
+
     /** Meteen naar schijf (commit, niet apply): het proces kan hierna stoppen. */
     private fun saveTaps(context: Context, taps: List<Pair<WatchButton, Long>>) {
-        prefs(context).edit().putString("taps", taps.joinToString(";") { (b, at) -> "${b.name}:$at" }).commit()
+        prefs(context).edit().putString("taps", encodeTaps(taps)).commit()
     }
+
+    /**
+     * De stand om te tekenen, zonder lang te wachten. De kern is soms seconden
+     * bezet (starten, of een sync die de telefoon belt). Na een tik tekenen we
+     * daarom meteen de bewaarde stand met de tik erin; anders wachten we kort
+     * op de kern en tekenen we opnieuw als die later iets anders zegt.
+     */
+    suspend fun faces(context: Context): List<WatchFace> {
+        val quick = quickFaces(context) ?: return dashboard(context)?.faces.orEmpty()
+        val now = System.currentTimeMillis()
+        if (pending.values.any { now - it < PENDING_MS }) return quick
+        val job = scope.async { runCatching { dashboard(context) }.getOrNull()?.faces }
+        withTimeoutOrNull(DRAW_WAIT_MS) { job.join() }
+        if (job.isCompleted) return job.await() ?: quick
+        scope.launch {
+            val late = job.await() ?: return@launch
+            if (late.map { it.icon to it.sinceMs } != quick.map { it.icon to it.sinceMs }) redraw(context)
+        }
+        return quick
+    }
+
+    /**
+     * De bewaarde stand met de wachtende tikken erin; null als er nog niets
+     * bewaard is. Opent de store niet, dus ook snel in een net gestart proces.
+     */
+    fun quickFaces(context: Context): List<WatchFace>? = synchronized(pending) {
+        val faces = savedFaces(context)?.toMutableList() ?: return null
+        var ownSleepTap = prefs(context).getLong("sleepTap", -1L).takeIf { it >= 0 }
+        for ((button, at) in queuedTaps(context)) {
+            val i = faces.indexOfFirst { it.button == button }
+            if (i < 0) continue
+            val since = faces[i].sinceMs
+            // Staat al in de stand, alleen nog niet van de lijst.
+            if (since == at) continue
+            if (button == WatchButton.SLEEP) {
+                // Zelfde regel als bij het opslaan: meldde de andere ouder dit
+                // net al, dan verandert er niets.
+                val ignored = since != null && sleepTapIgnored(since, ownSleepTap, at)
+                ownSleepTap = at
+                if (ignored) continue
+            }
+            faces[i] = SmartButtonComplication.optimistic(button, faces[i], at)
+        }
+        faces
+    }
+
+    /** Op schijf, want het proces stopt na elke sync. */
+    private fun encodeFaces(faces: List<WatchFace>): String =
+        org.json.JSONArray(
+            faces.map { f ->
+                JSONObject()
+                    .put("button", f.button.name)
+                    .put("icon", f.icon)
+                    .put("description", f.description)
+                    .put("since", f.sinceMs ?: -1L)
+                    .put("score", f.needScore)
+                    .put("level", f.needLevel.name)
+            },
+        ).toString()
+
+    private fun savedFaces(context: Context): List<WatchFace>? = runCatching {
+        val arr = org.json.JSONArray(prefs(context).getString("faces", null) ?: return null)
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val since = o.getLong("since").takeIf { it >= 0 }
+            WatchFace(
+                button = WatchButton.valueOf(o.getString("button")),
+                icon = o.getString("icon"),
+                elapsed = since?.let {
+                    val min = (System.currentTimeMillis() - it).coerceAtLeast(0) / 60_000
+                    "%d:%02d".format(java.util.Locale.ROOT, min / 60, min % 60)
+                } ?: "--",
+                description = o.getString("description"),
+                sinceMs = since,
+                needScore = o.getDouble("score"),
+                needLevel = WatchLevel.valueOf(o.getString("level")),
+            )
+        }
+    }.getOrNull()
 
     /** Nieuwe stand: wijzerplaat en tegel opnieuw tekenen. */
     fun redraw(context: Context) {
@@ -214,8 +307,17 @@ object Core {
     /** Na de laatste sessie nog zo lang wachten voor het proces stopt. */
     private const val IDLE_TAIL_MS = 4_000L
 
+    /** Langer mag een sync-sessie niet duren: Android geeft een broadcast 60 s. */
+    const val SESSION_MAX_MS = 50_000L
+
     /** Minstens zo lang tussen twee keer het proces stoppen. */
     private const val MIN_STOP_GAP_MS = 3 * 60_000L
+
+    /** Geen netwerk gehad: na zo lang mag het vangnet opnieuw. */
+    private const val NO_NETWORK_RETRY_MS = 10 * 60_000L
+
+    /** Nog bezig: na zo lang opnieuw proberen te stoppen. */
+    private const val STOP_RETRY_MS = 20_000L
 
     /** Vangnet: zonder seintje van de telefoon toch zo vaak syncen. */
     const val SAFETY_SYNC_MS = 30 * 60_000L
@@ -266,7 +368,8 @@ object Core {
         lastDial = now
         if (phoneIds.isEmpty()) dialError = "Geen telefoon in de koppeling"
         for (id in phoneIds) {
-            val r = withTimeoutOrNull(10_000) { runCatching { n.pair(id) } }
+            // Met het scherm uit komt de wifi langzaam op gang; 10 s was te kort.
+            val r = withTimeoutOrNull(20_000) { runCatching { n.pair(id) } }
             when {
                 r == null -> {
                     dialError = "Telefoon antwoordt niet"
@@ -307,9 +410,27 @@ object Core {
 
     const val STATUS_PATH = "/babywatch/watch"
 
+    /**
+     * De telefoon vragen om bereikbaar te zijn: Android kan de app daar gestopt
+     * hebben. Gaat via Bluetooth en kost bijna niets.
+     */
+    private suspend fun wakePhone(context: Context) = withContext(Dispatchers.IO) {
+        runCatching {
+            val wearable = com.google.android.gms.wearable.Wearable.getMessageClient(context)
+            val nodes = com.google.android.gms.tasks.Tasks.await(
+                com.google.android.gms.wearable.Wearable.getNodeClient(context).connectedNodes,
+                3, java.util.concurrent.TimeUnit.SECONDS,
+            )
+            for (n in nodes) wearable.sendMessage(n.id, WAKE_PATH, ByteArray(0))
+        }.onFailure { Log.w(TAG, "telefoon wekken mislukt", it) }
+    }
+
+    private const val WAKE_PATH = "/babywatch/wake"
+
     /** Nieuwe koppeling van de telefoon: de kern opnieuw opbouwen. De node blijft open. */
-    fun reset() {
+    fun reset(context: Context) {
         core = null
+        prefs(context).edit().remove("faces").commit()
         lastRefresh = 0L
     }
 
@@ -389,7 +510,9 @@ object Core {
             // Nieuwe data via de sync: laat de watchface de knoppen opnieuw ophalen.
             if (changed) redraw(context)
         }
-        c.dashboard(now).also { cached = it }
+        c.dashboard(now).also {
+            synchronized(pending) { prefs(context).edit().putString("faces", encodeFaces(it.faces)).apply() }
+        }
     }
 
     /** De Atomic-node van het horloge met Iroh aan; null als het nog niet gekoppeld is. */
@@ -468,20 +591,38 @@ object Core {
                     Log.e(TAG, "loggen mislukt, tik blijft bewaard", r.exceptionOrNull())
                     break
                 }
-                if (button == WatchButton.SLEEP) prefs(context).edit().putLong("sleepTap", at).commit()
                 if (r.getOrNull() == false) {
                     Log.i(TAG, "tik genegeerd: een ander toestel meldde dit net al")
                     sayAlreadyReported(context, c, at)
                 }
             }
+            // Alles in één keer: van de lijst, en de stand waar de tik in zit.
+            // Anders sprong de tegel heel even terug naar de oude tijd.
+            val faces = encodeFaces(c.dashboard(System.currentTimeMillis()).faces)
             synchronized(pending) {
-                saveTaps(context, queuedTaps(context) - tap)
+                prefs(context).edit().apply {
+                    putString("taps", encodeTaps(queuedTaps(context) - tap))
+                    putString("faces", faces)
+                    if (button == WatchButton.SLEEP) putLong("sleepTap", at)
+                }.commit()
                 pending.remove(button, at)
             }
             stored++
             Log.i(TAG, "tik opgeslagen: $button, ${System.currentTimeMillis() - at} ms na de tik")
         }
         return stored
+    }
+
+    /**
+     * Wacht even op een netwerk dat deze app mag gebruiken. Android geeft er
+     * geen als het de app blokkeert, ook al is de wifi zelf verbonden.
+     */
+    private suspend fun awaitNetwork(context: Context): Boolean {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        return withTimeoutOrNull(5_000) {
+            while (cm.activeNetwork == null) kotlinx.coroutines.delay(250)
+            true
+        } ?: false
     }
 
     /**
@@ -492,6 +633,11 @@ object Core {
         busy.incrementAndGet()
         val started = System.currentTimeMillis()
         prefs(context).edit().putLong("attempt", started).commit()
+        // Zonder wakelock valt de processor met het scherm uit stil tijdens het bellen.
+        val awake = context.getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "babywatch:sync")
+        awake.setReferenceCounted(false)
+        awake.acquire(SESSION_MAX_MS)
         try {
             lock.withLock {
                 val c = get(context) ?: return@withLock
@@ -503,6 +649,18 @@ object Core {
                 ) return@withLock
                 val before = c.eventCount()
                 val stored = drainTaps(context, c)
+                // In de diepe slaapstand krijgt de app geen netwerk. Dan niet een
+                // minuut voor niets bellen: tikken blijven staan en gaan mee zodra
+                // het horloge weer gebruikt wordt.
+                if (!awaitNetwork(context)) {
+                    // Eerder overdoen dan het vangnet, maar niet elke 5 minuten
+                    // (zo vaak vraagt de wijzerplaat om nieuwe standen).
+                    prefs(context).edit().putLong("attempt", started - SAFETY_SYNC_MS + NO_NETWORK_RETRY_MS).commit()
+                    if (stored > 0) redraw(context)
+                    Log.i(TAG, "sync ($why): geen netwerk, overgeslagen")
+                    return@withLock
+                }
+                wakePhone(context)
                 runCatching { withTimeoutOrNull(15_000) { startPeer(n) } }
                     .onFailure { lastError = it.message; Log.w(TAG, "Iroh starten mislukt", it) }
                 // Na een tik altijd zelf bellen: een verbinding die al weg is telt
@@ -510,6 +668,13 @@ object Core {
                 if (tap || livePeers() == 0) {
                     lastDial = 0L
                     dialPhones(n)
+                    // De telefoon was misschien net wakker: nog één keer, als
+                    // er in deze sessie tijd voor is.
+                    if (dialError != null && System.currentTimeMillis() - started < 26_000) {
+                        kotlinx.coroutines.delay(2_000)
+                        lastDial = 0L
+                        dialPhones(n)
+                    }
                 }
                 val changed = runCatching { c.refresh() }
                     .onFailure { Log.w(TAG, "verversen mislukt", it) }
@@ -523,6 +688,7 @@ object Core {
                 Log.i(TAG, "sync ($why): $live live, ${after.toInt() - before.toInt()} nieuw, ${System.currentTimeMillis() - started} ms")
             }
         } finally {
+            awake.release()
             busy.decrementAndGet()
             prefs(context).edit().putLong("end", System.currentTimeMillis()).commit()
         }
@@ -530,6 +696,21 @@ object Core {
 
     /** Oude naam: na een tik meteen syncen. */
     suspend fun push(context: Context) = sync(context, "tik")
+
+    private var stopRetry: kotlinx.coroutines.Job? = null
+
+    /**
+     * Stoppen kan nu niet: straks nog eens proberen. Zonder dit bleef Iroh
+     * soms aan tot de volgende sync, tot een half uur later.
+     */
+    private fun stopLater(context: Context, waitMs: Long) = synchronized(this) {
+        if (stopRetry?.isActive == true) return@synchronized
+        stopRetry = scope.launch {
+            kotlinx.coroutines.delay(waitMs)
+            synchronized(this@Core) { stopRetry = null }
+            stopIfIdle(context.applicationContext)
+        }
+    }
 
     /**
      * Staat er niets meer open, dan het proces stoppen: dat is de enige manier
@@ -540,14 +721,19 @@ object Core {
         kotlinx.coroutines.delay(IDLE_TAIL_MS)
         if (!peerRunning) return
         val quiet = System.currentTimeMillis() - lastSessionEnd(context) >= IDLE_TAIL_MS - 500
-        if (busy.get() > 0 || drawing.get() > 0 || visible.get() > 0 || listening || !quiet) return
-        if (queuedTaps(context).isNotEmpty()) return
+        // Een open scherm en meeluisteren vragen hier zelf weer om als ze dichtgaan.
+        if (visible.get() > 0 || listening) return
+        if (busy.get() > 0 || drawing.get() > 0 || !quiet || queuedTaps(context).isNotEmpty()) {
+            stopLater(context, STOP_RETRY_MS)
+            return
+        }
         // Nooit in een lus stoppen en opnieuw starten: elke start laadt de
         // Rust-bibliotheek en de store. Kort geleden al gestopt: laten staan.
         val now = System.currentTimeMillis()
         val lastStop = prefs(context).getLong("stopped", 0L)
         if (now - lastStop in 0 until MIN_STOP_GAP_MS) {
-            Log.i(TAG, "niet stoppen: ${(now - lastStop) / 1000} s geleden ook al")
+            Log.i(TAG, "nog niet stoppen: ${(now - lastStop) / 1000} s geleden ook al")
+            stopLater(context, lastStop + MIN_STOP_GAP_MS - now)
             return
         }
         prefs(context).edit().putLong("stopped", now).commit()

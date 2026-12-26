@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
+import '../ui/close_screen.dart';
 import '../ui/theme.dart';
 
 /// Geopend vanuit een uitnodigingslink: alleen je naam invullen en meedoen.
@@ -33,7 +34,7 @@ class _JoinScreenState extends State<JoinScreen> {
     });
     try {
       await widget.state.acceptInvite(_name.text.trim(), widget.link);
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) closeScreen(context, true);
     } on RestartNeeded {
       setState(() => _restart = true);
     } catch (e) {

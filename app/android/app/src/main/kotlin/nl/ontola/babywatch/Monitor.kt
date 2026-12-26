@@ -107,7 +107,7 @@ object Monitor {
                     if (!hasMic()) {
                         result.error("mic", "Geen toegang tot de microfoon", null)
                     } else {
-                        MonitorService.start(app, MonitorService.MODE_MONITOR)
+                        MonitorService.start(app, MonitorService.MODE_MONITOR, call.argument<String>("id") ?: "")
                         result.success(true)
                     }
                 }
@@ -116,7 +116,7 @@ object Monitor {
                     result.success(true)
                 }
                 "startPlayback" -> {
-                    MonitorService.start(app, MonitorService.MODE_LISTEN)
+                    MonitorService.start(app, MonitorService.MODE_LISTEN, call.argument<String>("id") ?: "")
                     Player.start()
                     result.success(true)
                 }
@@ -131,7 +131,7 @@ object Monitor {
                 }
                 "startCameraAudio" -> {
                     MonitorService.cameraName = call.argument<String>("name") ?: "de camera"
-                    MonitorService.start(app, MonitorService.MODE_CAMERA)
+                    MonitorService.start(app, MonitorService.MODE_CAMERA, call.argument<String>("id") ?: "")
                     result.success(true)
                 }
                 "playCameraAudio" -> {
@@ -149,6 +149,12 @@ object Monitor {
                 }
                 "alarm" -> {
                     Alarm.set(app, call.argument<Boolean>("on") ?: false, call.argument<String>("text") ?: "")
+                    result.success(true)
+                }
+                // Wat stopte zonder dat iemand dat vroeg, en weer aan moet.
+                "lost" -> result.success(MonitorGuard.lost(app))
+                "forgetLost" -> {
+                    MonitorGuard.dismiss(app)
                     result.success(true)
                 }
                 "battery" -> result.success(battery())
@@ -371,13 +377,23 @@ class MonitorService : Service() {
         private val modes = mutableSetOf<String>()
         private var current: MonitorService? = null
 
-        fun start(ctx: Context, mode: String) {
+        /** Staat [mode] aan in dit proces? */
+        fun isOn(mode: String) = mode in modes
+
+        fun start(ctx: Context, mode: String, id: String) {
             modes += mode
-            ctx.startForegroundService(Intent(ctx, MonitorService::class.java))
+            try {
+                ctx.startForegroundService(Intent(ctx, MonitorService::class.java))
+            } catch (e: Exception) {
+                modes -= mode
+                throw e
+            }
+            MonitorGuard.started(ctx, mode, id)
         }
 
         fun stop(ctx: Context, mode: String) {
             modes -= mode
+            MonitorGuard.stopped(ctx, mode)
             if (modes.isEmpty()) {
                 ctx.stopService(Intent(ctx, MonitorService::class.java))
             } else if (mode == MODE_MONITOR) {
@@ -557,6 +573,7 @@ class AlarmStopReceiver : android.content.BroadcastReceiver() {
     companion object {
         fun stop(context: Context) {
             Alarm.set(context, false, "")
+            MonitorGuard.dismiss(context)
             Handler(Looper.getMainLooper()).post {
                 runCatching { Monitor.channel?.invokeMethod("alarmStopped", null) }
             }

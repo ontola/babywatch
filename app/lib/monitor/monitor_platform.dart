@@ -58,7 +58,8 @@ class MonitorPlatform {
       supported && (await _ch.invokeMethod<bool>('requestMic') ?? false);
 
   /// Start de opname (voorgrondservice met melding) en geeft de frames.
-  static Stream<MicFrame> capture() {
+  /// [name] is de naam van deze babyfoon (zie [lost]).
+  static Stream<MicFrame> capture(String name) {
     late StreamController<MicFrame> out;
     StreamSubscription<dynamic>? sub;
     out = StreamController<MicFrame>(
@@ -70,7 +71,7 @@ class MonitorPlatform {
               Uint8List.sublistView(b, 1)));
         }, onError: out.addError);
         try {
-          await _ch.invokeMethod<bool>('startCapture');
+          await _ch.invokeMethod<bool>('startCapture', {'id': name});
         } on PlatformException catch (e) {
           out.addError(e.message ?? 'Microfoon niet te starten');
         }
@@ -83,7 +84,8 @@ class MonitorPlatform {
     return out.stream;
   }
 
-  static Future<void> startPlayback() => _ch.invokeMethod<bool>('startPlayback');
+  static Future<void> startPlayback(String node) =>
+      _ch.invokeMethod<bool>('startPlayback', {'id': node});
   static Future<void> stopPlayback() => _ch.invokeMethod<bool>('stopPlayback');
 
   /// Eén frame µ-law naar de luidspreker (met jitterbuffer).
@@ -107,8 +109,8 @@ class MonitorPlatform {
 
   /// Camerageluid op de achtergrond: voorgrondservice met melding, zodat
   /// Android het geluid laat doorspelen met de app dicht of het scherm uit.
-  static Future<void> startCameraAudio(String name) async {
-    if (supported) await _ch.invokeMethod<bool>('startCameraAudio', {'name': name});
+  static Future<void> startCameraAudio(String name, String id) async {
+    if (supported) await _ch.invokeMethod<bool>('startCameraAudio', {'name': name, 'id': id});
   }
 
   /// Op de achtergrond: alleen het geluid van [url] afspelen, zonder beeld.
@@ -127,6 +129,16 @@ class MonitorPlatform {
 
   /// Wordt aangeroepen als het camerageluid via de melding is gestopt.
   static void onCameraAudioStopped(void Function() f) => _on('cameraAudioStopped', f);
+
+  /// Wat stopte zonder dat iemand dat vroeg (de telefoon sloot de app) en weer
+  /// aan moet: `monitor` (naam), `listen` (node) en `camera` (sleutel). Wat
+  /// weer aan gaat, verdwijnt er vanzelf uit.
+  static Future<Map<String, String>> lost() async =>
+      supported ? await _ch.invokeMapMethod<String, String>('lost') ?? const {} : const {};
+
+  static Future<void> forgetLost() async {
+    if (supported) await _ch.invokeMethod<bool>('forgetLost');
+  }
 
   static Future<void> alarm(bool on, {String text = ''}) async {
     if (!supported) return;

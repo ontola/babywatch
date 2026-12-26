@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../state.dart';
+import '../ui/close_screen.dart';
 import '../ui/day_strip.dart';
 import '../ui/theme.dart';
 import 'baby_monitor.dart';
@@ -212,7 +213,7 @@ class BabyMonitorScreen extends StatelessWidget {
     );
     if (ok != true) return;
     await hub.stopOwn();
-    if (context.mounted) Navigator.of(context).pop();
+    if (context.mounted) closeScreen<void>(context);
   }
 
   @override
@@ -281,7 +282,7 @@ class MonitorListenScreen extends StatelessWidget {
         TextButton(
           onPressed: () async {
             await hub.stopListening(spec.node);
-            if (context.mounted) Navigator.of(context).pop();
+            if (context.mounted) closeScreen<void>(context);
           },
           child: const Text('Niet meer volgen'),
         ),
