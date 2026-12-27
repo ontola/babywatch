@@ -126,7 +126,7 @@ ontwikkelaar of een derde gaan. Sync gaat end-to-end versleuteld tussen de
 eigen apparaten van de gebruiker; dat valt onder de uitzondering voor
 end-to-end versleutelde overdracht. Ontola ontvangt alleen feedback die de
 gebruiker zelf verstuurt en, als de gebruiker dat aanzet, foutmeldingen
-(zie [diagnostiek.md](diagnostiek.md)). Beide gaan via Sentry in de VS.
+(zie [diagnostiek.md](diagnostiek.md)). Beide gaan via Sentry in de EU.
 
 | Vraag | Antwoord |
 | --- | --- |
