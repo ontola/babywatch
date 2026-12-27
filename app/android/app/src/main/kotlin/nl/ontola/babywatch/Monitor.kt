@@ -630,6 +630,29 @@ object CameraAudio {
         p.setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
         p.prepare()
         p.play()
+        watch(p)
+    }
+
+    /**
+     * Blijft de camera stil zonder fout (een antwoord dat niet komt), dan
+     * probeert de speler zelf niets meer: opnieuw verbinden.
+     */
+    private fun watch(p: androidx.media3.exoplayer.ExoPlayer) {
+        var silent = 0
+        main.postDelayed(object : Runnable {
+            override fun run() {
+                if (player !== p) return
+                silent = if (p.isPlaying) 0 else silent + 1
+                if (silent >= 3) {
+                    silent = 0
+                    android.util.Log.w("BabywatchCamAudio", "geen camerageluid, opnieuw verbinden")
+                    p.stop()
+                    p.prepare()
+                    p.play()
+                }
+                main.postDelayed(this, 5_000)
+            }
+        }, 5_000)
     }
 
     fun stop() {

@@ -1,4 +1,14 @@
+import com.android.build.api.instrumentation.AsmClassVisitorFactory
+import com.android.build.api.instrumentation.ClassContext
+import com.android.build.api.instrumentation.ClassData
+import com.android.build.api.instrumentation.FramesComputationMode
+import com.android.build.api.instrumentation.InstrumentationParameters
+import com.android.build.api.instrumentation.InstrumentationScope
 import org.gradle.api.tasks.Exec
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.Label
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
 
 plugins {
     id("com.android.application")
@@ -111,6 +121,67 @@ kotlin {
 
 tasks.named("preBuild") {
     dependsOn(buildRustAndroid, generateBindings)
+}
+
+// Zelfde aanpassing als in app/android/app/build.gradle.kts: een RTSP-bericht
+// dat media3 niet kan lezen overslaan, in plaats van de app te laten crashen.
+abstract class SkipBadRtspMessage : AsmClassVisitorFactory<InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: ClassData) =
+        classData.className == "androidx.media3.exoplayer.rtsp.RtspClient\$MessageListener"
+
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor =
+        object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+            private var found = false
+
+            override fun visitMethod(
+                access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?,
+            ): MethodVisitor {
+                val next = super.visitMethod(access, name, descriptor, signature, exceptions)
+                if (name != "handleRtspMessage") return next
+                found = true
+                // try { ... } catch (RuntimeException e) { Log.w("BabywatchRtsp", e) }
+                return object : MethodVisitor(Opcodes.ASM9, next) {
+                    private val start = Label()
+                    private val end = Label()
+                    private val handler = Label()
+
+                    override fun visitCode() {
+                        super.visitCode()
+                        visitTryCatchBlock(start, end, handler, "java/lang/RuntimeException")
+                        visitLabel(start)
+                    }
+
+                    override fun visitMaxs(maxStack: Int, maxLocals: Int) {
+                        visitLabel(end)
+                        visitLabel(handler)
+                        visitLdcInsn("BabywatchRtsp")
+                        visitInsn(Opcodes.SWAP)
+                        visitMethodInsn(
+                            Opcodes.INVOKESTATIC, "android/util/Log", "w",
+                            "(Ljava/lang/String;Ljava/lang/Throwable;)I", false,
+                        )
+                        visitInsn(Opcodes.POP)
+                        visitInsn(Opcodes.RETURN)
+                        super.visitMaxs(maxStack, maxLocals)
+                    }
+                }
+            }
+
+            // Heet de methode anders na een update van media3, dan stopt de build.
+            override fun visitEnd() {
+                check(found) { "media3: RtspClient.MessageListener.handleRtspMessage bestaat niet meer" }
+                super.visitEnd()
+            }
+        }
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.instrumentation.transformClassesWith(SkipBadRtspMessage::class.java, InstrumentationScope.ALL) {}
+        variant.instrumentation.setAsmFramesComputationMode(
+            FramesComputationMode.COMPUTE_FRAMES_FOR_INSTRUMENTED_METHODS,
+        )
+    }
 }
 
 dependencies {
