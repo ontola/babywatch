@@ -41,6 +41,3 @@ Op 27 december 2026 is de app overgestapt van `ontola/babywatch` (VS) naar
 `ontola-eu/babywatch` (EU), met opnieuw een geslaagde testfout en testmelding.
 Versies van daarvoor blijven naar het oude project sturen. Kijk daar dus ook
 zolang die nog op toestellen staan.
-
-De privacytekst op de website noemt de VS tot de eerste versie met het nieuwe
-adres live gaat. Pas `privacy.errors-sentry` in `website/i18n/` dan aan.
