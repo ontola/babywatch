@@ -7,12 +7,12 @@ import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Het adres van ons Sentry-project. Geen geheim: je kunt er alleen meldingen
-/// heen sturen, niets lezen. Leeg (`--dart-define=MOBILE_SENTRY_DSN=`) zet
-/// foutmeldingen en feedback uit.
+/// Het adres van ons Sentry-project, met opslag in de EU. Geen geheim: je kunt
+/// er alleen meldingen heen sturen, niets lezen. Leeg
+/// (`--dart-define=MOBILE_SENTRY_DSN=`) zet foutmeldingen en feedback uit.
 const _dsn = String.fromEnvironment(
   'MOBILE_SENTRY_DSN',
-  defaultValue: 'https://fbbeb53f72c3c5e017d8fc293e9e5bee@o1378995.ingest.us.sentry.io/4512657943560192',
+  defaultValue: 'https://4e8a39cb95ea4cb02463bf1e54f99232@o4512674942418944.ingest.de.sentry.io/4512674946089041',
 );
 
 /// Wat er behalve de melding zelf meegaat. Dit is alles; het feedbackscherm
