@@ -1,6 +1,6 @@
 # Foutmeldingen en feedback
 
-Beide komen aan in het Sentry-project `ontola/babywatch` (opslag in de VS).
+Beide komen aan in het Sentry-project `ontola-eu/babywatch` (opslag in de EU).
 De code staat in `app/lib/feedback/`. We gebruiken bewust geen Sentry-SDK: die
 verzamelt uit zichzelf toestelgegevens, logregels en schermnamen.
 
@@ -36,3 +36,11 @@ Op 24 december 2026 zijn een testfout en een testmelding aangekomen, zonder
 fouttekst, IP-adres of land. Sentry zette één testmelding automatisch bij spam:
 kijk bij Feedback dus ook in de map Spam, of zet het spamfilter uit in de
 projectinstellingen.
+
+Op 27 december 2026 is de app overgestapt van `ontola/babywatch` (VS) naar
+`ontola-eu/babywatch` (EU), met opnieuw een geslaagde testfout en testmelding.
+Versies van daarvoor blijven naar het oude project sturen. Kijk daar dus ook
+zolang die nog op toestellen staan.
+
+De privacytekst op de website noemt de VS tot de eerste versie met het nieuwe
+adres live gaat. Pas `privacy.errors-sentry` in `website/i18n/` dan aan.
