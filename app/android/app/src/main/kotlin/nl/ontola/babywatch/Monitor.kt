@@ -601,9 +601,15 @@ object CameraAudio {
     private val main = Handler(Looper.getMainLooper())
     private var player: androidx.media3.exoplayer.ExoPlayer? = null
 
+    private lateinit var app: Context
+
+    /** Er klinkt een alarm omdat de camera stil blijft. */
+    private var alarmed = false
+
     fun play(ctx: Context, url: String) {
         stop()
-        val p = androidx.media3.exoplayer.ExoPlayer.Builder(ctx.applicationContext).build()
+        app = ctx.applicationContext
+        val p = androidx.media3.exoplayer.ExoPlayer.Builder(app).build()
         player = p
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
@@ -635,14 +641,30 @@ object CameraAudio {
 
     /**
      * Blijft de camera stil zonder fout (een antwoord dat niet komt), dan
-     * probeert de speler zelf niets meer: opnieuw verbinden.
+     * probeert de speler zelf niets meer: opnieuw verbinden. Na een minuut
+     * zonder geluid gaat één keer het alarm, want wie slaapt merkt stilte niet.
      */
     private fun watch(p: androidx.media3.exoplayer.ExoPlayer) {
         var silent = 0
+        var total = 0
         main.postDelayed(object : Runnable {
             override fun run() {
                 if (player !== p) return
-                silent = if (p.isPlaying) 0 else silent + 1
+                if (p.isPlaying) {
+                    silent = 0
+                    total = 0
+                    if (alarmed) {
+                        alarmed = false
+                        Alarm.set(app, false, "")
+                    }
+                } else {
+                    silent++
+                    total++
+                }
+                if (total == 12) {
+                    alarmed = true
+                    Alarm.set(app, true, "Al een minuut geen geluid van ${MonitorService.cameraName}.")
+                }
                 if (silent >= 3) {
                     silent = 0
                     android.util.Log.w("BabywatchCamAudio", "geen camerageluid, opnieuw verbinden")
@@ -659,5 +681,9 @@ object CameraAudio {
         val p = player ?: return
         player = null
         p.release()
+        if (alarmed) {
+            alarmed = false
+            Alarm.set(app, false, "")
+        }
     }
 }

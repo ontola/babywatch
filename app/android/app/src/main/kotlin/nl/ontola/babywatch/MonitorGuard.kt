@@ -35,8 +35,8 @@ object MonitorGuard {
     private const val SEEN = "seen"
     private const val CHANNEL = "monitor_lost"
     private const val ID = 5
-    private const val BEAT_MS = 60_000L
-    private const val WAKE_AFTER_MS = 2 * 60_000L
+    private const val BEAT_MS = 30_000L
+    private const val WAKE_AFTER_MS = 60_000L
 
     /** Zo lang geleden (telefoon uit geweest): geen alarm meer waard. */
     private const val FORGET_MS = 12 * 60 * 60_000L
