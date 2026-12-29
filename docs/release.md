@@ -57,6 +57,34 @@ app. Testers (max. 100, toegevoegd in Play Console) krijgen updates vanzelf.
 De versionCode is `<run-nummer>00` (horloge 2.000.000 hoger), dus altijd
 hoger dan een handmatige build.
 
+Eerst een keuze die je daarna lastig terugdraait: **welke app-ondertekeningssleutel
+krijgt Play?** Bij een nieuwe app kun je in Play Console, vóór de eerste
+release naar open test of productie, met "Change key" je eigen sleutel geven
+in plaats van er een door Google te laten maken. Een eigen sleutel moet RSA
+2048 bits of meer zijn; raak je hem kwijt, dan kan Google hem niet resetten
+([Play Console Help](https://support.google.com/googleplay/android-developer/answer/9842756?hl=en)).
+
+| Keuze | Opnieuw installeren nu? | Mancave daarna over Play heen? | Nadelen |
+| --- | --- | --- | --- |
+| A. Google maakt de sleutel (aanbevolen) | Ja, één keer per toestel | Nee | Dev-builds van Mancave en Play-builds sluiten elkaar uit |
+| B. Nieuwe eigen sleutel, ook voor Mancave-builds | Ja, één keer per toestel | Ja | Sleutel op Mancave moet je goed bewaren en back-uppen |
+| C. De huidige Mancave-debugsleutel | Nee | Ja | Zie hieronder; niet doen |
+
+Waarom niet C, hoewel het het opnieuw installeren zou besparen:
+
+- Play weigert bundles die met de debugsleutel getekend zijn. Of Play de
+  debugsleutel als app-ondertekeningssleutel accepteert staat nergens; de kans
+  is groot dat hij om dezelfde reden wordt geweigerd.
+- Ook als het lukt: de debugsleutel staat in `.android/debug.keystore` op
+  Mancave met het standaardwachtwoord `android`, zonder back-up. Wie dat
+  bestand heeft, kan updates maken die Android als echte Babywatch-update
+  accepteert. Gaat het verloren, dan kan de app nooit meer bijgewerkt worden.
+- Een sleutelwissel achteraf (key upgrade) geldt alleen voor installaties op
+  Android 17 en nieuwer; oudere toestellen blijven op de oude sleutel.
+
+Opnieuw installeren kost per toestel een paar minuten en geen data (zie
+"Overstappen" hieronder). Kies A, of B als je wilt blijven sideloaden.
+
 Eenmalig in Play Console:
 
 1. Maak de apps `nl.ontola.babywatch` en `nl.ontola.babywatch.watchface` aan
