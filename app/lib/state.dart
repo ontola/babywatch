@@ -236,6 +236,7 @@ class BabyState extends ChangeNotifier {
       await _acceptPending();
       if (_model == null) await connect();
       phase = StartPhase.ready;
+      _startedAt = DateTime.now();
       _explainRestart();
       if (!_ready.isCompleted) _ready.complete();
     } catch (e, stack) {
@@ -276,6 +277,7 @@ class BabyState extends ChangeNotifier {
 
   AppLifecycleListener? _life;
   bool _background = false;
+  DateTime? _startedAt;
 
   /// Op de achtergrond doet de app zo weinig mogelijk: nieuwe data van het
   /// horloge of de andere telefoon komt toch binnen via [_watchChanges], en
@@ -323,7 +325,15 @@ class BabyState extends ChangeNotifier {
     _startTimers();
     debugPrint('[babywatch] ${_background ? 'achtergrond: rustig aan' : 'in beeld: bijwerken'}');
     family?.setForeground(!_background);
-    if (_background) return;
+    if (_background) {
+      // Kort geopend vlak na de start: dan heeft de andere telefoon misschien
+      // nog niet geantwoord, en het vaste moment is pas een kwartier later.
+      final started = _startedAt;
+      if (started != null && DateTime.now().difference(started) < const Duration(minutes: 5)) {
+        unawaited(_reconnectAfterStart());
+      }
+      return;
+    }
     unawaited(checkBackgroundRestricted());
     _redraw();
     unawaited(refresh());
