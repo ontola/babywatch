@@ -23,6 +23,9 @@ import org.json.JSONArray
 class BabyWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         render(context)
+        // Na een update laat Android het startsignaal soms vallen, maar de
+        // widget wordt dan wel bijgewerkt. Draait er niets, dan hier starten.
+        KeepAlive.ensure(context.applicationContext, "widget")
     }
 
     companion object {

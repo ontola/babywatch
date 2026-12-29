@@ -44,6 +44,8 @@ object KeepAlive {
         MonitorGuard.check(context, why)
         if (!configured(context) || (BabyEngine.running && SyncService.running)) return false
         Log.i(TAG, "node of dienst draait niet, starten ($why)")
+        // Ook als de dienst straks niet mag starten, moet het vangnet er staan.
+        schedule(context)
         Handler(Looper.getMainLooper()).post {
             runCatching { BabyEngine.get(context) }.onFailure { Log.w(TAG, "engine starten mislukt", it) }
             // Vanaf de achtergrond mag dit niet altijd. De node draait dan wel,
