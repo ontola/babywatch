@@ -24,10 +24,23 @@ void main() {
     expect(drives.calls, isEmpty);
   });
 
-  test('aan gebruikt hij de store wel', () async {
+  test('vanzelf gaat er niets weg, ook niet na een update', () async {
+    expect(removeOtherDrivesByItself, isFalse);
+    final drives = _Drives();
+    await DriveCleanup(drives).keepOnly('atomic:gezin');
+    expect(drives.calls, isEmpty);
+  });
+
+  test('wie zelf kiest kan drives wel weghalen', () async {
     expect(removeOtherDrives, isTrue);
     final drives = _Drives();
-    await DriveCleanup(drives, enabled: true).keepOnly('atomic:gezin');
+    await expectLater(() => DriveCleanup(drives).drop(['atomic:werk']), throwsUnimplementedError);
+    expect(drives.calls, [#dropLocal]);
+  });
+
+  test('vanzelf aan gebruikt hij de store wel', () async {
+    final drives = _Drives();
+    await DriveCleanup(drives, byItself: true).keepOnly('atomic:gezin');
     expect(drives.calls, [#keepOnly]);
   });
 

@@ -6,19 +6,25 @@ import 'package:flutter/foundation.dart';
 /// weggehaalde drive die terugkwam zijn back-up beschadigen.
 const removeOtherDrives = true;
 
+/// Mag dat ook vanzelf, zonder dat iemand kiest? Uit: niemand hoort bij een
+/// update kopieën kwijt te raken, ook niet als ze ergens anders nog staan.
+/// De app kan dat laatste niet nakijken.
+const removeOtherDrivesByItself = false;
+
 /// De enige plek die drives van dit toestel haalt. Staat het uit, dan gebeurt
 /// er niets: niet vanzelf, en de instellingen tonen geen lijst.
 class DriveCleanup {
-  const DriveCleanup(this._drives, {this.enabled = removeOtherDrives});
+  const DriveCleanup(this._drives, {this.enabled = removeOtherDrives, this.byItself = removeOtherDrivesByItself});
   final Drives _drives;
   final bool enabled;
+  final bool byItself;
 
   /// Alleen het gezin (en de lijst met drives van deze ouder) op dit toestel.
   /// Anders komen alle Atomic-drives van het account mee, met hun bestanden:
   /// dat was op één telefoon 2 GB. Kopieën die er al staan gaan alleen hier
   /// weg, niet op andere toestellen of servers.
   Future<void> keepOnly(String drive) async {
-    if (!enabled) return;
+    if (!enabled || !byItself) return;
     try {
       final gone = await _drives.keepOnly([drive]);
       if (gone.drives > 0 || gone.skipped.isNotEmpty) {
