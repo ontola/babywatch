@@ -79,9 +79,9 @@ verwijderen. Daarmee verdwijnt de lokale opslag van dat toestel. Zo raak je
 niets kwijt:
 
 1. Doe één toestel tegelijk; de andere blijven online en hebben alles.
-2. Kopieer op dat toestel eerst de secret (Instellingen, Atomic Sync).
+2. Kopieer op dat toestel eerst de geheime sleutel (Instellingen, Atomic Sync, Copy secret key) naar je wachtwoordmanager.
 3. Verwijder de app, installeer hem via de testlink uit Play, kies
-   "Inloggen met secret". Het gezin komt via sync terug, met dezelfde ouder.
+   "Inloggen met geheime sleutel". Het gezin komt via sync terug, met dezelfde ouder.
 4. Horloge: app verwijderen, via Play installeren, op de telefoon opnieuw
    *Horloge koppelen*. Telefoon en horloge moeten allebei van Play komen,
    anders praten ze niet met elkaar (andere handtekening).
