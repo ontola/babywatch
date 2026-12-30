@@ -50,7 +50,17 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("upload")
-                ?: signingConfigs.getByName("debug")
+                ?: if (System.getenv("BW_REQUIRE_UPLOAD_KEY") == "1") {
+                    throw GradleException("Geen key.properties: een winkelbuild tekent nooit met de debugsleutel.")
+                } else {
+                    signingConfigs.getByName("debug")
+                }
+        }
+        // Lokale builds hebben een andere handtekening dan de Play-versie en
+        // krijgen daarom een eigen identiteit: ze staan ernaast in plaats van
+        // eroverheen. Naam "(debug)" komt uit src/debug en src/profile.
+        configureEach {
+            if (name != "release") applicationIdSuffix = ".debug"
         }
     }
 }

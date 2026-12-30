@@ -20,3 +20,7 @@ val keyProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 extra["bwKeyProps"] = keyProps
+
+// Release zonder uploadsleutel: lokaal de debugsleutel, in CI
+// (BW_REQUIRE_UPLOAD_KEY=1) een harde fout.
+extra["bwRequireUploadKey"] = System.getenv("BW_REQUIRE_UPLOAD_KEY") == "1"

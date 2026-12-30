@@ -19,7 +19,7 @@
     <!-- Melding als de baby huilt. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
-        android:label="Babywatch"
+        android:label="@string/app_name"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">
@@ -80,7 +80,7 @@
         <receiver
             android:name=".BabyWidget"
             android:exported="true"
-            android:label="Babywatch">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

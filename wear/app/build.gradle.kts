@@ -46,6 +46,7 @@ apply(from = rootProject.file("release.gradle.kts"))
 val bwVersionName: String by extra
 val bwBuildNumber: Int by extra
 val bwKeyProps: java.util.Properties by extra
+val bwRequireUploadKey: Boolean by extra
 
 android {
     namespace = "nl.ontola.babywatch.wear"
@@ -75,9 +76,18 @@ android {
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("upload")
-                ?: signingConfigs.getByName("debug")
+                ?: if (bwRequireUploadKey) {
+                    throw GradleException("Geen key.properties: een winkelbuild tekent nooit met de debugsleutel.")
+                } else {
+                    signingConfigs.getByName("debug")
+                }
+            manifestPlaceholders["watchfacePackage"] = "nl.ontola.babywatch.watchface"
         }
         debug {
+            // Lokale build naast de Play-versie (docs/release.md); praat met
+            // de lokale telefoon-app en de lokale wijzerplaat.
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["watchfacePackage"] = "nl.ontola.babywatch.watchface.debug"
             // Ontwikkelen tegen de Galaxy Watch (32-bit): de helft kleiner,
             // dus sneller installeren over wifi.
             ndk { abiFilters += "armeabi-v7a" }

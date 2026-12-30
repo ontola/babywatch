@@ -4,7 +4,8 @@ name: Google Play interne test
 # bundles en zet ze op de interne testtrack van Google Play. Testers krijgen
 # de update dan vanzelf via de Play Store.
 #
-# Doet niets zolang deze repository-secrets ontbreken (zie docs/release.md):
+# Geheimen staan in de GitHub Environment `play` (alleen vanaf main), niet op
+# repo-niveau. Doet niets zolang ze ontbreken (zie docs/release.md):
 #   PLAY_UPLOAD_KEYSTORE_BASE64  uploadsleutel (.jks), base64
 #   PLAY_UPLOAD_KEY_PROPERTIES   inhoud van key.properties, zonder storeFile-regel
 #   PLAY_SERVICE_ACCOUNT_JSON    serviceaccount met toegang tot de app in Play Console
@@ -20,7 +21,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  HAS_SECRETS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 != '' && secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+  # Een release zonder uploadsleutel faalt in plaats van met de debugsleutel te tekenen.
+  BW_REQUIRE_UPLOAD_KEY: "1"
   # Oplopend en altijd hoger dan de handmatige builds (pubspec +1..+99).
   BUILD_NUMBER: ${{ github.run_number }}00
 
@@ -28,6 +30,9 @@ jobs:
   phone:
     name: Telefoon en tablet
     runs-on: ubuntu-latest
+    environment: play
+    env:
+      HAS_SECRETS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 != '' && secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
     steps:
       - name: Geheimen aanwezig?
         if: env.HAS_SECRETS != 'true'
@@ -64,6 +69,18 @@ jobs:
         if: env.HAS_SECRETS == 'true'
         run: flutter build appbundle --release --target-platform android-arm64 --build-number "$BUILD_NUMBER"
         working-directory: app
+      - name: 16 KB-pagina's controleren
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          set -e
+          for aab in app/build/app/outputs/bundle/release/app-release.aab; do
+            d=$(mktemp -d); unzip -q "$aab" '*.so' -d "$d" || true
+            for so in $(find "$d" -name '*.so'); do
+              for a in $(readelf -lW "$so" | awk '$1=="LOAD" {print $NF}'); do
+                if [ $((a)) -lt 16384 ]; then echo "::error::$so niet 16 KB-uitgelijnd ($a)"; exit 1; fi
+              done
+            done
+          done
       - uses: r0adkll/upload-google-play@v1
         if: env.HAS_SECRETS == 'true'
         with:
@@ -73,9 +90,18 @@ jobs:
           track: internal
           status: completed
 
+      - name: Releasegegevens
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          v=$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')
+          echo "| Telefoon | $v | $BUILD_NUMBER | ${GITHUB_SHA::7} | internal |" >> "$GITHUB_STEP_SUMMARY"
+          echo "Geüpload is nog niet beschikbaar: controleer Play Console en installeer op een toestel (docs/release.md)." >> "$GITHUB_STEP_SUMMARY"
   wear:
     name: Horloge en wijzerplaat
     runs-on: ubuntu-latest
+    environment: play
+    env:
+      HAS_SECRETS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 != '' && secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
     steps:
       - name: Geheimen aanwezig?
         if: env.HAS_SECRETS != 'true'
@@ -115,6 +141,18 @@ jobs:
         if: env.HAS_SECRETS == 'true'
         run: ./gradlew --no-daemon :app:bundleRelease :watchface:bundleRelease -PbwBuildNumber="$BUILD_NUMBER"
         working-directory: wear
+      - name: 16 KB-pagina's controleren
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          set -e
+          for aab in wear/app/build/outputs/bundle/release/app-release.aab; do
+            d=$(mktemp -d); unzip -q "$aab" '*.so' -d "$d" || true
+            for so in $(find "$d" -name '*.so'); do
+              for a in $(readelf -lW "$so" | awk '$1=="LOAD" {print $NF}'); do
+                if [ $((a)) -lt 16384 ]; then echo "::error::$so niet 16 KB-uitgelijnd ($a)"; exit 1; fi
+              done
+            done
+          done
       # Zelfde package als de telefoon, maar een eigen Wear OS-track.
       - uses: r0adkll/upload-google-play@v1
         if: env.HAS_SECRETS == 'true'
@@ -132,3 +170,9 @@ jobs:
           releaseFiles: wear/watchface/build/outputs/bundle/release/watchface-release.aab
           track: internal
           status: completed
+      - name: Releasegegevens
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          v=$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')
+          echo "| Horloge en wijzerplaat | $v | 2000000+$BUILD_NUMBER | ${GITHUB_SHA::7} | wear:qa, internal |" >> "$GITHUB_STEP_SUMMARY"
+          echo "Geüpload is nog niet beschikbaar: controleer Play Console en installeer op een toestel (docs/release.md)." >> "$GITHUB_STEP_SUMMARY"
