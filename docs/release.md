@@ -187,9 +187,13 @@ en horloge met `ORG_GRADLE_PROJECT_echtId=true`, controleer met
 ## Overstappen van de oude handmatige installaties
 
 Toestellen met een handmatig geïnstalleerde `nl.ontola.babywatch` (debugsleutel)
-kunnen niet door Play worden bijgewerkt. Per toestel één keer, zonder dataverlies:
+kunnen niet door Play worden bijgewerkt. Per toestel één keer. Sla geen stap over, anders raak je het gezin op dat toestel kwijt:
 
-1. Doe één toestel tegelijk; de andere blijven online en hebben alles.
+0. Controleer eerst dat de Play-versie dezelfde Iroh-versie heeft als de
+   toestellen (`core/Cargo.lock`). Oude en nieuwe versies syncen niet met elkaar.
+1. Doe één toestel tegelijk. De geheime sleutel haalt het gezin alleen terug als
+   een ander toestel van *dezelfde* ouder het gezin heeft en online is. Heeft de
+   ouder geen tweede toestel, dan is een nieuwe uitnodiging van de andere ouder nodig.
 2. Kopieer eerst de geheime sleutel (Instellingen, Atomic Sync, Copy secret key)
    naar Proton Pass.
 3. Verwijder de app, installeer hem via de opt-in-link uit Play en kies
