@@ -21,7 +21,7 @@ class SyncReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                if (sync) withTimeoutOrNull(40_000) { Core.sync(app, why) }
+                if (sync) withTimeoutOrNull(Core.SESSION_MAX_MS) { Core.sync(app, why) }
                 Core.stopIfIdle(app)
             } finally {
                 pending.finish()

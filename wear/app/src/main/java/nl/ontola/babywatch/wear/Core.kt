@@ -307,8 +307,17 @@ object Core {
     /** Na de laatste sessie nog zo lang wachten voor het proces stopt. */
     private const val IDLE_TAIL_MS = 4_000L
 
+    /** Langer mag een sync-sessie niet duren: Android geeft een broadcast 60 s. */
+    const val SESSION_MAX_MS = 50_000L
+
     /** Minstens zo lang tussen twee keer het proces stoppen. */
     private const val MIN_STOP_GAP_MS = 3 * 60_000L
+
+    /** Geen netwerk gehad: na zo lang mag het vangnet opnieuw. */
+    private const val NO_NETWORK_RETRY_MS = 10 * 60_000L
+
+    /** Nog bezig: na zo lang opnieuw proberen te stoppen. */
+    private const val STOP_RETRY_MS = 20_000L
 
     /** Vangnet: zonder seintje van de telefoon toch zo vaak syncen. */
     const val SAFETY_SYNC_MS = 30 * 60_000L
@@ -359,7 +368,8 @@ object Core {
         lastDial = now
         if (phoneIds.isEmpty()) dialError = "Geen telefoon in de koppeling"
         for (id in phoneIds) {
-            val r = withTimeoutOrNull(10_000) { runCatching { n.pair(id) } }
+            // Met het scherm uit komt de wifi langzaam op gang; 10 s was te kort.
+            val r = withTimeoutOrNull(20_000) { runCatching { n.pair(id) } }
             when {
                 r == null -> {
                     dialError = "Telefoon antwoordt niet"
@@ -399,6 +409,23 @@ object Core {
     }
 
     const val STATUS_PATH = "/babywatch/watch"
+
+    /**
+     * De telefoon vragen om bereikbaar te zijn: Android kan de app daar gestopt
+     * hebben. Gaat via Bluetooth en kost bijna niets.
+     */
+    private suspend fun wakePhone(context: Context) = withContext(Dispatchers.IO) {
+        runCatching {
+            val wearable = com.google.android.gms.wearable.Wearable.getMessageClient(context)
+            val nodes = com.google.android.gms.tasks.Tasks.await(
+                com.google.android.gms.wearable.Wearable.getNodeClient(context).connectedNodes,
+                3, java.util.concurrent.TimeUnit.SECONDS,
+            )
+            for (n in nodes) wearable.sendMessage(n.id, WAKE_PATH, ByteArray(0))
+        }.onFailure { Log.w(TAG, "telefoon wekken mislukt", it) }
+    }
+
+    private const val WAKE_PATH = "/babywatch/wake"
 
     /** Nieuwe koppeling van de telefoon: de kern opnieuw opbouwen. De node blijft open. */
     fun reset(context: Context) {
@@ -587,6 +614,18 @@ object Core {
     }
 
     /**
+     * Wacht even op een netwerk dat deze app mag gebruiken. Android geeft er
+     * geen als het de app blokkeert, ook al is de wifi zelf verbonden.
+     */
+    private suspend fun awaitNetwork(context: Context): Boolean {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        return withTimeoutOrNull(5_000) {
+            while (cm.activeNetwork == null) kotlinx.coroutines.delay(250)
+            true
+        } ?: false
+    }
+
+    /**
      * Een korte sync-sessie: Iroh starten, de telefoon bellen (die synct dan in
      * beide richtingen) en de lokale stand opnieuw lezen. Daarna [stopIfIdle].
      */
@@ -594,6 +633,11 @@ object Core {
         busy.incrementAndGet()
         val started = System.currentTimeMillis()
         prefs(context).edit().putLong("attempt", started).commit()
+        // Zonder wakelock valt de processor met het scherm uit stil tijdens het bellen.
+        val awake = context.getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "babywatch:sync")
+        awake.setReferenceCounted(false)
+        awake.acquire(SESSION_MAX_MS)
         try {
             lock.withLock {
                 val c = get(context) ?: return@withLock
@@ -605,6 +649,18 @@ object Core {
                 ) return@withLock
                 val before = c.eventCount()
                 val stored = drainTaps(context, c)
+                // In de diepe slaapstand krijgt de app geen netwerk. Dan niet een
+                // minuut voor niets bellen: tikken blijven staan en gaan mee zodra
+                // het horloge weer gebruikt wordt.
+                if (!awaitNetwork(context)) {
+                    // Eerder overdoen dan het vangnet, maar niet elke 5 minuten
+                    // (zo vaak vraagt de wijzerplaat om nieuwe standen).
+                    prefs(context).edit().putLong("attempt", started - SAFETY_SYNC_MS + NO_NETWORK_RETRY_MS).commit()
+                    if (stored > 0) redraw(context)
+                    Log.i(TAG, "sync ($why): geen netwerk, overgeslagen")
+                    return@withLock
+                }
+                wakePhone(context)
                 runCatching { withTimeoutOrNull(15_000) { startPeer(n) } }
                     .onFailure { lastError = it.message; Log.w(TAG, "Iroh starten mislukt", it) }
                 // Na een tik altijd zelf bellen: een verbinding die al weg is telt
@@ -612,6 +668,13 @@ object Core {
                 if (tap || livePeers() == 0) {
                     lastDial = 0L
                     dialPhones(n)
+                    // De telefoon was misschien net wakker: nog één keer, als
+                    // er in deze sessie tijd voor is.
+                    if (dialError != null && System.currentTimeMillis() - started < 26_000) {
+                        kotlinx.coroutines.delay(2_000)
+                        lastDial = 0L
+                        dialPhones(n)
+                    }
                 }
                 val changed = runCatching { c.refresh() }
                     .onFailure { Log.w(TAG, "verversen mislukt", it) }
@@ -625,6 +688,7 @@ object Core {
                 Log.i(TAG, "sync ($why): $live live, ${after.toInt() - before.toInt()} nieuw, ${System.currentTimeMillis() - started} ms")
             }
         } finally {
+            awake.release()
             busy.decrementAndGet()
             prefs(context).edit().putLong("end", System.currentTimeMillis()).commit()
         }
@@ -632,6 +696,21 @@ object Core {
 
     /** Oude naam: na een tik meteen syncen. */
     suspend fun push(context: Context) = sync(context, "tik")
+
+    private var stopRetry: kotlinx.coroutines.Job? = null
+
+    /**
+     * Stoppen kan nu niet: straks nog eens proberen. Zonder dit bleef Iroh
+     * soms aan tot de volgende sync, tot een half uur later.
+     */
+    private fun stopLater(context: Context, waitMs: Long) = synchronized(this) {
+        if (stopRetry?.isActive == true) return@synchronized
+        stopRetry = scope.launch {
+            kotlinx.coroutines.delay(waitMs)
+            synchronized(this@Core) { stopRetry = null }
+            stopIfIdle(context.applicationContext)
+        }
+    }
 
     /**
      * Staat er niets meer open, dan het proces stoppen: dat is de enige manier
@@ -642,14 +721,19 @@ object Core {
         kotlinx.coroutines.delay(IDLE_TAIL_MS)
         if (!peerRunning) return
         val quiet = System.currentTimeMillis() - lastSessionEnd(context) >= IDLE_TAIL_MS - 500
-        if (busy.get() > 0 || drawing.get() > 0 || visible.get() > 0 || listening || !quiet) return
-        if (queuedTaps(context).isNotEmpty()) return
+        // Een open scherm en meeluisteren vragen hier zelf weer om als ze dichtgaan.
+        if (visible.get() > 0 || listening) return
+        if (busy.get() > 0 || drawing.get() > 0 || !quiet || queuedTaps(context).isNotEmpty()) {
+            stopLater(context, STOP_RETRY_MS)
+            return
+        }
         // Nooit in een lus stoppen en opnieuw starten: elke start laadt de
         // Rust-bibliotheek en de store. Kort geleden al gestopt: laten staan.
         val now = System.currentTimeMillis()
         val lastStop = prefs(context).getLong("stopped", 0L)
         if (now - lastStop in 0 until MIN_STOP_GAP_MS) {
-            Log.i(TAG, "niet stoppen: ${(now - lastStop) / 1000} s geleden ook al")
+            Log.i(TAG, "nog niet stoppen: ${(now - lastStop) / 1000} s geleden ook al")
+            stopLater(context, lastStop + MIN_STOP_GAP_MS - now)
             return
         }
         prefs(context).edit().putLong("stopped", now).commit()

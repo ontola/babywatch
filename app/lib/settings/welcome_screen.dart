@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:atomic_flutter/atomic_flutter.dart';
-// atomic_flutter bouwt op het Material uit de Flutter SDK; geef het dat als ouder.
+import 'package:atomic_sync_ui/atomic_sync_ui.dart';
+// atomic_sync_ui bouwt op het Material uit de Flutter SDK; geef het dat als ouder.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as sdk;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';

@@ -1,7 +1,7 @@
 //! Wat een gezin deelt en hoe je het terugvindt, zonder opslag: de config,
 //! de uitnodiging en het teruglezen van de config uit de resources van een
 //! gesynchroniseerde drive. Puur, zodat de telefoon (die zijn store via
-//! atomic_store_flutter in Dart heeft) en het horloge hetzelfde doen.
+//! atomic_sync_flutter in Dart heeft) en het horloge hetzelfde doen.
 
 use crate::mapping::IS_A;
 use crate::ontology::{OntologyUrls, ONTOLOGY_SHORTNAME};

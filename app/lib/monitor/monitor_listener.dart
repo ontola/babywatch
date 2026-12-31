@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:atomic_store_flutter/atomic_store_flutter.dart';
+import 'package:atomic_sync_flutter/atomic_sync_flutter.dart';
 import 'package:flutter/foundation.dart';
 
 import 'monitor_platform.dart';
@@ -75,7 +75,7 @@ class MonitorListener extends ChangeNotifier {
     if (listening == on) return;
     listening = on;
     if (on) {
-      await MonitorPlatform.startPlayback();
+      await MonitorPlatform.startPlayback(spec.node);
     } else {
       await MonitorPlatform.stopPlayback();
     }

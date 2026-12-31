@@ -36,6 +36,7 @@ void main() {
     final key = Uint8List.fromList(utf8.encode(md5Modern('$nonce-$password').substring(0, 16)));
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     String? loginUser;
+    var pings = 0;
     server.listen((s) {
       var buf = Uint8List(0);
       s.listen((data) {
@@ -54,7 +55,12 @@ void main() {
             s.add(encodeMessage(1, ch, id, '<?xml version="1.0"?><body><DeviceInfo/></body>'));
           } else if (m.cmd == 31) {
             s.add(encodeMessage(31, ch, id, '', aesKey: key));
-            // En dan huilt de baby.
+          } else if (m.cmd == 93) {
+            expect(ch, 250);
+            pings++;
+            s.add(encodeMessage(93, ch, id, '', aesKey: key));
+            if (pings != 2) continue;
+            // Ook na twee keepalives komen meldingen nog aan.
             s.add(encodeMessage(33, 0, 0,
                 '<?xml version="1.0"?><body><AlarmEventList><AlarmEvent version="1.1"><channelId>0</channelId>'
                 '<status>none</status><AItype>cry</AItype></AlarmEvent></AlarmEventList></body>',
@@ -65,7 +71,7 @@ void main() {
     });
     final c = BaichuanClient('127.0.0.1', 'babywatch', password, port: server.port);
     final cry = c.messages.map(BaichuanClient.cryingIn).firstWhere((v) => v != null);
-    await c.connect();
+    await c.connect(keepAliveInterval: const Duration(milliseconds: 25));
     expect(loginUser, md5Modern('babywatch$nonce'));
     expect(await cry.timeout(const Duration(seconds: 2)), isTrue);
     await c.close();

@@ -1,9 +1,9 @@
 //! De API die de Flutter-app ziet. Dunne laag over `babywatch_core`: alle
 //! logica (slimme knoppen, behoefte-score, ontologie, uitnodiging) zit in de
-//! kern. Puur: opslag en sync doet atomic_store_flutter in Dart. Deze laag
+//! kern. Puur: opslag en sync doet atomic_sync_flutter in Dart. Deze laag
 //! zegt wat er opgeslagen moet worden en rekent met wat de store teruggeeft.
 //! Events zijn entries in het log van de baby (een ChatLog-pagina per dag,
-//! `node.log` in atomic_store_flutter), als plat JSON-object.
+//! `node.log` in atomic_sync_flutter), als plat JSON-object.
 
 use babywatch_core::family::{self, Config, Invite};
 use babywatch_core::mapping::{day_page, event_to_entry, events_from_entries, legacy_entry};

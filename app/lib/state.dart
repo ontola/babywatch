@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show PlatformDispatcher;
 
-import 'package:atomic_store_flutter/atomic_store_flutter.dart' show ShareRole, Sharing;
+import 'package:atomic_sync_flutter/atomic_sync_flutter.dart' show ShareRole, Sharing;
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -23,7 +23,7 @@ import 'src/rust/api/babywatch.dart';
 
 int nowMs() => DateTime.now().millisecondsSinceEpoch;
 
-/// Houdt het babymodel (Rust) en de Atomic-store (atomic_store_flutter) vast en
+/// Houdt het babymodel (Rust) en de Atomic-store (atomic_sync_flutter) vast en
 /// tikt elke 20 seconden, zodat de tellers ("2:10") meelopen. De data staat in
 /// een lokale Atomic-store en synct peer-to-peer met de andere apparaten; elke
 /// minuut lezen we hem opnieuw.
@@ -236,6 +236,7 @@ class BabyState extends ChangeNotifier {
       await _acceptPending();
       if (_model == null) await connect();
       phase = StartPhase.ready;
+      _startedAt = DateTime.now();
       _explainRestart();
       if (!_ready.isCompleted) _ready.complete();
     } catch (e, stack) {
@@ -250,7 +251,21 @@ class BabyState extends ChangeNotifier {
     unawaited(loadCameras(push: true).catchError((_) {}));
     _life ??= AppLifecycleListener(onStateChange: (_) => _onLifecycle());
     _startTimers();
+    // Bij een start zonder scherm komt er geen overgang naar de achtergrond.
+    if (_background) {
+      family?.setForeground(false);
+      unawaited(_reconnectAfterStart());
+    }
     notifyListeners();
+  }
+
+  /// Vlak na een start zonder scherm slaapt de andere telefoon vaak nog, en
+  /// het volgende vaste moment is pas een kwartier later.
+  Future<void> _reconnectAfterStart() async {
+    for (final wait in const [Duration.zero, Duration(minutes: 1), Duration(minutes: 2)]) {
+      await Future<void>.delayed(wait);
+      if (!_background || await (family?.reconnectMissing() ?? Future.value(true))) return;
+    }
   }
 
   /// Staat Babywatch nu in beeld? Zonder scherm (de engine blijft op de
@@ -262,6 +277,7 @@ class BabyState extends ChangeNotifier {
 
   AppLifecycleListener? _life;
   bool _background = false;
+  DateTime? _startedAt;
 
   /// Op de achtergrond doet de app zo weinig mogelijk: nieuwe data van het
   /// horloge of de andere telefoon komt toch binnen via [_watchChanges], en
@@ -274,6 +290,7 @@ class BabyState extends ChangeNotifier {
     if (_background) {
       _tick = Timer.periodic(const Duration(minutes: 1), (_) => _redraw());
       _sync = Timer.periodic(const Duration(minutes: 15), (_) {
+        unawaited(family?.reconnectMissing());
         refresh();
         checkWatch().catchError((_) {});
       });
@@ -308,7 +325,15 @@ class BabyState extends ChangeNotifier {
     _startTimers();
     debugPrint('[babywatch] ${_background ? 'achtergrond: rustig aan' : 'in beeld: bijwerken'}');
     family?.setForeground(!_background);
-    if (_background) return;
+    if (_background) {
+      // Kort geopend vlak na de start: dan heeft de andere telefoon misschien
+      // nog niet geantwoord, en het vaste moment is pas een kwartier later.
+      final started = _startedAt;
+      if (started != null && DateTime.now().difference(started) < const Duration(minutes: 5)) {
+        unawaited(_reconnectAfterStart());
+      }
+      return;
+    }
     unawaited(checkBackgroundRestricted());
     _redraw();
     unawaited(refresh());
@@ -475,6 +500,7 @@ class BabyState extends ChangeNotifier {
   Future<void> _adopt(FamilyStore f, String config) async {
     _model = BabyModel.open(configJson: config, birthMs: settings.birthMs);
     family = f;
+    if (!inView) f.setForeground(false);
     accountSecret = null;
     accountDrive = null;
     settings.browsing = false;

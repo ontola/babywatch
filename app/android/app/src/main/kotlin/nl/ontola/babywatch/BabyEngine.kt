@@ -14,6 +14,8 @@ import io.flutter.embedding.engine.dart.DartExecutor
 object BabyEngine {
     private const val ID = "babywatch"
 
+    val running get() = FlutterEngineCache.getInstance().get(ID) != null
+
     /** Moet op de main thread. */
     fun get(context: Context): FlutterEngine {
         FlutterEngineCache.getInstance().get(ID)?.let { return it }
