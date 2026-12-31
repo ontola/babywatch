@@ -119,7 +119,7 @@ getekend is en stopt dan.
 | --- | --- | --- |
 | Telefoon en tablet | `nl.ontola.babywatch` | `internal` |
 | Horloge | `nl.ontola.babywatch` | `wear:internal` (interne test van de Wear OS-track) |
-| Wijzerplaat | `nl.ontola.babywatch.watchface` | `internal` |
+| Wijzerplaat | `nl.ontola.babywatch.watchface` | `wear:internal` |
 
 De workflow controleert ook dat geen bundle met de debugsleutel getekend is,
 dat alle 64-bit bibliotheken 16 KB-pagina's ondersteunen (verplicht in Play) en zet versie, commit en kanaal in de
