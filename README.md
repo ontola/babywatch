@@ -178,12 +178,13 @@ in `app/`.
 Elke build zonder `key.properties` krijgt het ID `nl.ontola.babywatch.debug` en
 "(debug)" in de naam. Zo'n build staat naast de echte app en heeft eigen
 gegevens. Bouw de telefoon- en horloge-app op dezelfde computer: met
-verschillende sleutels koppelen ze niet. De wijzerplaat toont alleen de
-gegevens van de echte app.
+verschillende sleutels koppelen ze niet. De wijzerplaat volgt dezelfde regel en
+toont de gegevens van de lokale horloge-app.
 
 Staat op een toestel al een build van deze computer als `nl.ontola.babywatch`,
 werk die dan bij met `ORG_GRADLE_PROJECT_echtId=true` in de omgeving, voor
-zowel de telefoon- als de horloge-app. Controleer het ID voor je installeert:
+de telefoon, het horloge en de wijzerplaat. Niet meer doen als het toestel de
+Play-versie heeft. Controleer het ID voor je installeert:
 `aapt dump badging <apk>`.
 
 ### Let op: lockfile van atomic-server

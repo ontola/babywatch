@@ -167,22 +167,24 @@ Play kan een versie niet terugzetten naar een lagere versionCode. Herstel is:
 
 Een build van een ontwikkelmachine heeft een andere handtekening dan de
 Play-versie. Daarom krijgt elke build zonder `key.properties` een eigen
-identiteit (komt met PR 17):
+identiteit:
 
 | | Play | Lokaal |
 | --- | --- | --- |
 | Telefoon en horloge | `nl.ontola.babywatch` | `nl.ontola.babywatch.debug`, "Babywatch (debug)" |
-| iPhone | `nl.ontola.babywatch` | `nl.ontola.babywatch.debug` (Debug en Profile) |
+| Wijzerplaat | `nl.ontola.babywatch.watchface` | `nl.ontola.babywatch.watchface.debug`, "Babywatch (debug)" |
+| iPhone | `nl.ontola.babywatch` | `nl.ontola.babywatch.debug`, "Babywatch (debug)" (Debug en Profile) |
 
 Beide staan naast elkaar op een toestel. Een lokale telefoon-app praat alleen
-met een lokale horloge-app. De wijzerplaat haalt zijn knoppen nog uit
-`nl.ontola.babywatch` en werkt dus alleen met de echte app.
+met een lokale horloge-app, en de lokale wijzerplaat haalt zijn knoppen uit die
+lokale horloge-app.
 
 Tot de overstap naar Play draaien de gezinstoestellen nog een handmatige
 `nl.ontola.babywatch`. Bijwerken zonder een tweede, lege app: bouw telefoon
 en horloge met `ORG_GRADLE_PROJECT_echtId=true`, controleer met
 `aapt dump badging` dat het ID `nl.ontola.babywatch` is en installeer met
-`adb install -r`.
+`adb install -r`. Heeft een toestel eenmaal de Play-versie, gebruik `echtId`
+daar dan niet meer: Android weigert zo'n build, en andersom.
 
 ## Overstappen van de oude handmatige installaties
 
