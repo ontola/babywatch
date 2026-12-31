@@ -69,6 +69,11 @@ jobs:
       - name: Horloge-app en watchface
         run: ./gradlew --no-daemon :app:assembleDebug :watchface:assembleDebug
         working-directory: wear
+      - name: Lokale builds hebben een eigen ID en "(debug)" in de naam
+        run: |
+          .github/check-lokale-id.sh \
+            wear/app/build/outputs/apk/debug/app-debug.apk \
+            wear/watchface/build/outputs/apk/debug/watchface-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: wear-apks
