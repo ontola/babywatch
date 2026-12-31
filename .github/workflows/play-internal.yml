@@ -75,13 +75,14 @@ jobs:
               echo "::error::$aab is met de debugsleutel getekend"; exit 1
             fi
           done
+      # Alleen 64-bit: toestellen met 16 KB-pagina's draaien geen 32-bit code.
       - name: 16 KB-pagina's controleren
         if: env.HAS_SECRETS == 'true'
         run: |
           set -e
           for aab in app/build/app/outputs/bundle/release/app-release.aab; do
             d=$(mktemp -d); unzip -q "$aab" '*.so' -d "$d" || true
-            for so in $(find "$d" -name '*.so'); do
+            for so in $(find "$d" \( -path '*/arm64-v8a/*' -o -path '*/x86_64/*' \) -name '*.so'); do
               for a in $(readelf -lW "$so" | awk '$1=="LOAD" {print $NF}'); do
                 if [ $((a)) -lt 16384 ]; then echo "::error::$so niet 16 KB-uitgelijnd ($a)"; exit 1; fi
               done
@@ -155,13 +156,14 @@ jobs:
               echo "::error::$aab is met de debugsleutel getekend"; exit 1
             fi
           done
+      # Alleen 64-bit: toestellen met 16 KB-pagina's draaien geen 32-bit code.
       - name: 16 KB-pagina's controleren
         if: env.HAS_SECRETS == 'true'
         run: |
           set -e
           for aab in wear/app/build/outputs/bundle/release/app-release.aab; do
             d=$(mktemp -d); unzip -q "$aab" '*.so' -d "$d" || true
-            for so in $(find "$d" -name '*.so'); do
+            for so in $(find "$d" \( -path '*/arm64-v8a/*' -o -path '*/x86_64/*' \) -name '*.so'); do
               for a in $(readelf -lW "$so" | awk '$1=="LOAD" {print $NF}'); do
                 if [ $((a)) -lt 16384 ]; then echo "::error::$so niet 16 KB-uitgelijnd ($a)"; exit 1; fi
               done

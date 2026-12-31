@@ -103,7 +103,7 @@ getekend is en stopt dan.
    and permissions) toegang tot beide apps, met "Release to testing tracks".
 2. Maak in GitHub (Settings, Environments) de environment `play` aan, met
    als deployment branch alleen `main`, en zet daarin:
-   - `PLAY_UPLOAD_KEYSTORE_BASE64`: `base64 -w0 babywatch-upload.jks`
+   - `PLAY_UPLOAD_KEYSTORE_BASE64`: `base64 -w0 babywatch-upload.jks` (Mac: `base64 -i babywatch-upload.jks`)
    - `PLAY_UPLOAD_KEY_PROPERTIES`: de inhoud van key.properties (de regel
      `storeFile` mag weg)
    - `PLAY_SERVICE_ACCOUNT_JSON`
@@ -122,7 +122,7 @@ getekend is en stopt dan.
 | Wijzerplaat | `nl.ontola.babywatch.watchface` | `internal` |
 
 De workflow controleert ook dat geen bundle met de debugsleutel getekend is,
-dat alle native bibliotheken 16 KB-pagina's ondersteunen (verplicht in Play) en zet versie, commit en kanaal in de
+dat alle 64-bit bibliotheken 16 KB-pagina's ondersteunen (verplicht in Play) en zet versie, commit en kanaal in de
 samenvatting van de run. Testers krijgen updates vanzelf via de Play Store.
 
 ## Versienummers
