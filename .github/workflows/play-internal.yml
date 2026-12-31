@@ -176,7 +176,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: nl.ontola.babywatch
           releaseFiles: wear/app/build/outputs/bundle/release/app-release.aab
-          track: wear:qa  # interne test van de Wear OS-track (API-naam)
+          track: wear:internal  # interne test van de Wear OS-track (API-naam)
           status: completed
       - uses: r0adkll/upload-google-play@v1
         if: env.HAS_SECRETS == 'true'
@@ -190,5 +190,5 @@ jobs:
         if: env.HAS_SECRETS == 'true'
         run: |
           v=$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')
-          echo "| Horloge en wijzerplaat | $v | 2000000+$BUILD_NUMBER | ${GITHUB_SHA::7} | wear:qa, internal |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Horloge en wijzerplaat | $v | 2000000+$BUILD_NUMBER | ${GITHUB_SHA::7} | wear:internal, internal |" >> "$GITHUB_STEP_SUMMARY"
           echo "Geüpload is nog niet beschikbaar: controleer Play Console en installeer op een toestel (docs/release.md)." >> "$GITHUB_STEP_SUMMARY"

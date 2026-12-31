@@ -118,7 +118,7 @@ getekend is en stopt dan.
 | Bundle | Package | Track |
 | --- | --- | --- |
 | Telefoon en tablet | `nl.ontola.babywatch` | `internal` |
-| Horloge | `nl.ontola.babywatch` | `wear:qa` (interne test van de Wear OS-track) |
+| Horloge | `nl.ontola.babywatch` | `wear:internal` (interne test van de Wear OS-track) |
 | Wijzerplaat | `nl.ontola.babywatch.watchface` | `internal` |
 
 De workflow controleert ook dat geen bundle met de debugsleutel getekend is,
