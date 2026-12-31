@@ -103,8 +103,12 @@ jobs:
           v=$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')
           echo "| Telefoon | $v | $BUILD_NUMBER | ${GITHUB_SHA::7} | internal |" >> "$GITHUB_STEP_SUMMARY"
           echo "Geüpload is nog niet beschikbaar: controleer Play Console en installeer op een toestel (docs/release.md)." >> "$GITHUB_STEP_SUMMARY"
+  # Na de telefoon, niet tegelijk: Play laat per app maar één wijziging tegelijk
+  # toe, en telefoon en horloge zijn dezelfde app. Loopt ook als de telefoon faalt.
   wear:
     name: Horloge en wijzerplaat
+    needs: phone
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     environment: play
     env:
@@ -184,11 +188,11 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: nl.ontola.babywatch.watchface
           releaseFiles: wear/watchface/build/outputs/bundle/release/watchface-release.aab
-          track: internal
+          track: wear:internal
           status: completed
       - name: Releasegegevens
         if: env.HAS_SECRETS == 'true'
         run: |
           v=$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')
-          echo "| Horloge en wijzerplaat | $v | 2000000+$BUILD_NUMBER | ${GITHUB_SHA::7} | wear:internal, internal |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Horloge en wijzerplaat | $v | 2000000+$BUILD_NUMBER | ${GITHUB_SHA::7} | wear:internal |" >> "$GITHUB_STEP_SUMMARY"
           echo "Geüpload is nog niet beschikbaar: controleer Play Console en installeer op een toestel (docs/release.md)." >> "$GITHUB_STEP_SUMMARY"
