@@ -372,6 +372,19 @@ class FamilyStore {
     }
   }
 
+  /// Verbinden met één ander toestel van het gezin en het onthouden. Gooit als
+  /// dat toestel niet te bereiken is; aan wat hier staat verandert dan niets.
+  Future<void> reconnectWith(String nodeId) async {
+    if (nodeId == this.nodeId) throw 'Deze uitnodiging komt van dit toestel zelf.';
+    try {
+      await node.peers.syncWith(nodeId).timeout(const Duration(seconds: 30));
+    } catch (e) {
+      debugPrint('[babywatch] opnieuw verbinden mislukt: $e');
+      throw 'Verbinden lukte niet. Open Babywatch op de telefoon van de uitnodiging en probeer het opnieuw.';
+    }
+    if (!node.peers.known.any((p) => p.nodeId == nodeId)) node.peers.add(nodeId);
+  }
+
   Future<void> syncNow() async {
     try {
       await node.peers.syncNow();
