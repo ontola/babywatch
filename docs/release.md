@@ -186,20 +186,17 @@ en horloge met `ORG_GRADLE_PROJECT_echtId=true`, controleer met
 
 ## Overstappen van de oude handmatige installaties
 
-Toestellen met een handmatig geïnstalleerde `nl.ontola.babywatch` (debugsleutel)
-kunnen niet door Play worden bijgewerkt. Per toestel één keer. Sla geen stap over, anders raak je het gezin op dat toestel kwijt:
+**Nog niet doen.** Toestellen met een handmatig geïnstalleerde
+`nl.ontola.babywatch` (debugsleutel) kunnen niet door Play worden bijgewerkt. De
+app moet er dus eerst af, en een verse installatie krijgt het gezin nu niet terug
+met alleen de geheime sleutel (getest op emulators, 31 december 2026).
 
-0. Controleer eerst dat de Play-versie dezelfde Iroh-versie heeft als de
-   toestellen (`core/Cargo.lock`). Oude en nieuwe versies syncen niet met elkaar.
-1. Doe één toestel tegelijk. De geheime sleutel haalt het gezin alleen terug als
-   een ander toestel van *dezelfde* ouder het gezin heeft en online is. Heeft de
-   ouder geen tweede toestel, dan is een nieuwe uitnodiging van de andere ouder nodig.
-2. Kopieer eerst de geheime sleutel (Instellingen, Atomic Sync, Copy secret key)
-   naar Proton Pass.
-3. Verwijder de app, installeer hem via de opt-in-link uit Play en kies
-   "Inloggen met geheime sleutel". Het gezin komt via sync terug, met dezelfde ouder.
-4. Horloge: app verwijderen, via Play installeren, op de telefoon opnieuw
-   *Horloge koppelen* en de wijzerplaat opnieuw kiezen.
+Hier komen pas stappen per toestel als een verse installatie van de Play-versie
+het gezin aantoonbaar terugkrijgt. Tot die tijd:
+
+- Verwijder de app nergens.
+- Open geen nieuwe uitnodiging op een toestel dat al in het gezin zit: dat
+  vervangt de gegevens op dat toestel.
 
 ## Handmatig bouwen
 
