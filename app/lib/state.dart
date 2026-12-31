@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'atomic/family_store.dart';
+import 'atomic/same_drive.dart';
 import 'camera/cameras.dart';
 import 'camera/cry_watch.dart';
 import 'family/members.dart';
@@ -475,8 +476,29 @@ class BabyState extends ChangeNotifier {
   /// gezin pas na een herstart (de p2p-node hoort bij één store).
   bool get inFamily => settings.hasAtomic && connected;
 
+  /// Is dit een uitnodiging voor het gezin waar deze telefoon al in zit?
+  bool invitesOwnFamily(String link) {
+    final drive = familyDrive;
+    if (!inFamily || drive == null) return false;
+    try {
+      return sameDrive(parseInvite(link: link).drive, drive);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opnieuw verbinden met de telefoon die de uitnodiging maakte, zonder iets
+  /// op deze telefoon te vervangen: wat alleen hier staat, blijft staan.
+  Future<void> reconnectWith(String link) async {
+    final f = family;
+    if (f == null) throw 'Babywatch is nog niet klaar met opstarten.';
+    await f.reconnectWith(parseInvite(link: link).nodeId);
+    await refresh();
+  }
+
   /// De andere ouder neemt de uitnodigingslink aan.
   Future<void> acceptInvite(String parentName, String link) async {
+    if (invitesOwnFamily(link)) return reconnectWith(link);
     if (inFamily) {
       settings
         ..pendingInvite = link

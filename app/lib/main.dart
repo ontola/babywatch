@@ -152,10 +152,14 @@ class _BabywatchAppState extends State<BabywatchApp> {
     }
     final link = uri.toString();
     if (link == _handled || !isInviteLink(link: link)) return;
-    _handled = link;
-    _navigator.currentState?.push(MaterialPageRoute(
+    final screen = _navigator.currentState?.push(MaterialPageRoute<void>(
       builder: (_) => JoinScreen(state: widget.state, link: link),
     ));
+    if (screen == null) return;
+    // Dubbel binnenkomen telt één keer, maar na het sluiten van het scherm
+    // moet dezelfde link gewoon weer werken.
+    _handled = link;
+    unawaited(screen.whenComplete(() => _handled = null));
   }
 
   @override
