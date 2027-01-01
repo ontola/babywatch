@@ -69,6 +69,7 @@ android {
         versionCode = 2000000 + bwBuildNumber
         versionName = bwVersionName
         manifestPlaceholders["appLabel"] = "@string/app_name"
+        manifestPlaceholders["watchfacePackage"] = "nl.ontola.babywatch.watchface"
     }
 
     signingConfigs {
@@ -103,6 +104,7 @@ android {
             .configureEach {
                 applicationIdSuffix = ".debug"
                 manifestPlaceholders["appLabel"] = "Babywatch (debug)"
+                manifestPlaceholders["watchfacePackage"] = "nl.ontola.babywatch.watchface.debug"
             }
     }
 
