@@ -1,6 +1,8 @@
 # Foutmeldingen en feedback
 
-Beide komen aan in het Sentry-project `ontola-eu/babywatch` (opslag in de EU).
+Beide komen aan in het project `babywatch` op onze eigen GlitchTip-server,
+`monitor.ontola.io` (Hetzner, Duitsland). Meldingen blijven daar 90 dagen staan.
+GlitchTip spreekt het protocol van Sentry.
 De code staat in `app/lib/feedback/`. We gebruiken bewust geen Sentry-SDK: die
 verzamelt uit zichzelf toestelgegevens, logregels en schermnamen.
 
@@ -19,12 +21,17 @@ toe, pas dan ook het feedbackscherm, het privacybeleid (`website/i18n/`) en
 Fouten in een timer herhalen zich: dezelfde fout gaat één keer per start weg,
 met hooguit tien fouten per start.
 
+Feedback gaat als gewone melding met tag `soort=feedback` en een eigen
+fingerprint: `Feedback: <eerste regel>` als titel en de volledige tekst in
+`extra.bericht`. Losse feedback (`captureFeedback`) bewaart GlitchTip wel, maar
+toont die nergens en mailt er niet over.
+
 ## Bouwen
 
 Het adres (DSN) staat in de code en is geen geheim: je kunt er alleen
 meldingen heen sturen. `--dart-define=MOBILE_SENTRY_DSN=` zet alles uit.
 Gebruik geen `--obfuscate` of `--split-debug-info`, anders zijn de regels in
-Sentry niet leesbaar.
+GlitchTip niet leesbaar. Debugsymbolen uploaden is daarom niet nodig.
 
 ## Wat er nog buiten valt
 
@@ -32,12 +39,10 @@ Crashes in Kotlin of Rust die de hele app stoppen, en de horloge-app.
 
 ## Gecontroleerd
 
-Op 24 december 2026 zijn een testfout en een testmelding aangekomen, zonder
-fouttekst, IP-adres of land. Sentry zette één testmelding automatisch bij spam:
-kijk bij Feedback dus ook in de map Spam, of zet het spamfilter uit in de
-projectinstellingen.
+Op 1 januari 2027 kwamen een testfout en testmeldingen aan in GlitchTip, met de
+volledige berichttekst en zonder fouttekst. GlitchTip zet er zelf een ingekort
+IP-adres bij (laatste deel op nul). De app kan dat niet tegenhouden.
 
-Op 27 december 2026 is de app overgestapt van `ontola/babywatch` (VS) naar
-`ontola-eu/babywatch` (EU), met opnieuw een geslaagde testfout en testmelding.
-Versies van daarvoor blijven naar het oude project sturen. Kijk daar dus ook
-zolang die nog op toestellen staan.
+Oudere versies sturen nog naar Sentry: `ontola/babywatch` (VS) of, vanaf
+27 december 2026, `ontola-eu/babywatch` (EU). Kijk daar dus ook zolang die nog
+op toestellen staan.

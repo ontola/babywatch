@@ -157,7 +157,7 @@ cargo run -- link   /tmp/bw/horloge /tmp/bw/joep <node-ID>
 
 ## Foutmeldingen en feedback
 
-Feedback en foutmeldingen (standaard uit) gaan naar Sentry, zonder gegevens
+Feedback en foutmeldingen (standaard uit) gaan naar onze eigen GlitchTip, zonder gegevens
 over kind, camera of gezin. Zie [docs/diagnostiek.md](docs/diagnostiek.md).
 
 ## Ontwikkelen

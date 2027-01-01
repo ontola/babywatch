@@ -7,12 +7,13 @@ import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Het adres van ons Sentry-project, met opslag in de EU. Geen geheim: je kunt
-/// er alleen meldingen heen sturen, niets lezen. Leeg
-/// (`--dart-define=MOBILE_SENTRY_DSN=`) zet foutmeldingen en feedback uit.
+/// Het adres van ons project op onze eigen GlitchTip-server, die het protocol
+/// van Sentry spreekt. Geen geheim: je kunt er alleen meldingen heen sturen,
+/// niets lezen. Leeg (`--dart-define=MOBILE_SENTRY_DSN=`) zet foutmeldingen en
+/// feedback uit.
 const _dsn = String.fromEnvironment(
   'MOBILE_SENTRY_DSN',
-  defaultValue: 'https://4e8a39cb95ea4cb02463bf1e54f99232@o4512674942418944.ingest.de.sentry.io/4512674946089041',
+  defaultValue: 'https://c895a296372644e784a24e2ee42c1ddb@monitor.ontola.io/6',
 );
 
 /// Wat er behalve de melding zelf meegaat. Dit is alles; het feedbackscherm
@@ -55,7 +56,7 @@ class ReportContext {
   }
 }
 
-/// Stuurt fouten en feedback naar Sentry, zonder SDK: die verzamelt uit
+/// Stuurt fouten en feedback naar GlitchTip, zonder Sentry-SDK: die verzamelt uit
 /// zichzelf meer dan we willen (toestel, logregels, schermen).
 ///
 /// Fouten gaan alleen weg als de gebruiker dat aanzette, en dan zonder de
@@ -170,14 +171,14 @@ List<Map<String, Object>> safeFrames(StackTrace stack) {
 String errorEnvelope(Object error, StackTrace stack, String id, ReportContext context) {
   final kind = errorKind(error);
   final frames = safeFrames(stack);
-  return _envelope('event', id, context, {
+  return _envelope(id, context, {
     'level': 'error',
     'exception': {
       'values': [
         {
           'type': kind,
           'value': 'Fouttekst weggelaten',
-          // Sentry wil de buitenste aanroep eerst.
+          // Het protocol wil de buitenste aanroep eerst.
           if (frames.isNotEmpty) 'stacktrace': {'frames': frames.reversed.toList()},
         },
       ],
@@ -185,6 +186,9 @@ String errorEnvelope(Object error, StackTrace stack, String id, ReportContext co
   });
 }
 
+/// Feedback gaat als gewone melding: losse feedback van het protocol bewaart
+/// GlitchTip wel, maar toont die nergens en mailt er niet over. De eerste regel
+/// wordt de titel, de volle tekst staat in `extra`; de eigen fingerprint houdt elk bericht apart.
 @visibleForTesting
 String feedbackEnvelope({
   required String message,
@@ -194,26 +198,40 @@ String feedbackEnvelope({
   required String id,
   required ReportContext context,
 }) {
+  final text = message.trim();
+  final first = text.split('\n').first.trim();
   final reply = contact?.trim() ?? '';
-  return _envelope('feedback', id, context, {
-    'level': 'info',
-    'tags': {'os': context.platform, 'scherm': screen},
-    'contexts': {
-      'feedback': {
-        'message': message.trim(),
-        if (reply.isNotEmpty) 'contact_email': reply,
-        'associated_event_id': ?errorId,
-        'source': 'app',
-      },
+  return _envelope(
+    id,
+    context,
+    {
+      'level': 'info',
+      // Eén korte regel: dit wordt de titel en het onderwerp van de mail.
+      'message': 'Feedback: ${first.length > 100 ? '${first.substring(0, 99)}…' : first}',
+      'extra': {'bericht': text},
+      'fingerprint': [id],
     },
-  });
+    tags: {
+      'soort': 'feedback',
+      'versie': context.version,
+      'scherm': screen,
+      'fout': ?errorId,
+    },
+    user: {if (reply.isNotEmpty) 'email': reply},
+  );
 }
 
-String _envelope(String type, String id, ReportContext context, Map<String, Object> event) {
+String _envelope(
+  String id,
+  ReportContext context,
+  Map<String, Object> event, {
+  Map<String, String> tags = const {},
+  Map<String, String> user = const {},
+}) {
   final now = DateTime.now().toUtc().toIso8601String();
   return [
     jsonEncode({'event_id': id, 'sent_at': now}),
-    jsonEncode({'type': type}),
+    jsonEncode({'type': 'event'}),
     jsonEncode({
       'event_id': id,
       'timestamp': now,
@@ -221,15 +239,11 @@ String _envelope(String type, String id, ReportContext context, Map<String, Obje
       'environment': context.environment,
       'release': 'nl.ontola.babywatch@${context.version}+${context.build}',
       'dist': context.build,
-      'tags': {'os': context.platform},
-      // Sentry mag het IP-adres van de verbinding niet bij de melding zetten.
-      'sdk': {
-        'name': 'babywatch',
-        'version': '1.0.0',
-        'settings': {'infer_ip': 'never'},
-      },
-      // Leeg, anders leidt Sentry het land af uit het IP-adres.
-      'user': {'geo': <String, Object>{}},
+      'tags': {'os': context.platform, ...tags},
+      'sdk': {'name': 'babywatch', 'version': '1.0.0'},
+      // Leeg, anders kan de server het land afleiden uit het IP-adres. Het adres
+      // zelf bewaart GlitchTip ingekort; dat kan de app niet tegenhouden.
+      'user': {'geo': <String, Object>{}, ...user},
       ...event,
     }),
     '',
