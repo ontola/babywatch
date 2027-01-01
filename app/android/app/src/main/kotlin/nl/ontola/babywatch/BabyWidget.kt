@@ -23,6 +23,9 @@ import org.json.JSONArray
 class BabyWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         render(context)
+        // Na een update laat Android het startsignaal soms vallen, maar de
+        // widget wordt dan wel bijgewerkt. Draait er niets, dan hier starten.
+        KeepAlive.ensure(context.applicationContext, "widget")
     }
 
     companion object {
@@ -145,5 +148,8 @@ class WidgetPressReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val button = intent.getStringExtra("button") ?: return
         Channels.press(context.applicationContext, button)
+        // Na een tik mag de dienst meestal wel starten, ook als dat vanaf de
+        // achtergrond eerder geweigerd werd.
+        KeepAlive.ensure(context.applicationContext, "widgettik")
     }
 }

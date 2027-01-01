@@ -1,0 +1,198 @@
+name: Google Play interne test
+
+# Bouwt bij elke push naar main (alleen app, kern of horloge) getekende
+# bundles en zet ze op de interne testtrack van Google Play. Testers krijgen
+# de update dan vanzelf via de Play Store.
+#
+# Geheimen staan in de GitHub Environment `play` (alleen vanaf main), niet op
+# repo-niveau. Doet niets zolang ze ontbreken (zie docs/release.md):
+#   PLAY_UPLOAD_KEYSTORE_BASE64  uploadsleutel (.jks), base64
+#   PLAY_UPLOAD_KEY_PROPERTIES   inhoud van key.properties, zonder storeFile-regel
+#   PLAY_SERVICE_ACCOUNT_JSON    serviceaccount met toegang tot de app in Play Console
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [app/**, core/**, wear/**, .github/workflows/play-internal.yml]
+
+concurrency:
+  group: play-internal
+  cancel-in-progress: true
+
+env:
+  # Oplopend en altijd hoger dan de handmatige builds (pubspec +1..+99).
+  BUILD_NUMBER: ${{ github.run_number }}00
+
+jobs:
+  phone:
+    name: Telefoon en tablet
+    runs-on: ubuntu-latest
+    environment: play
+    env:
+      HAS_SECRETS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 != '' && secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+    steps:
+      - name: Geheimen aanwezig?
+        if: env.HAS_SECRETS != 'true'
+        run: echo "::notice::Play-secrets ontbreken, niets te doen." && exit 0
+      - name: Schijfruimte vrijmaken
+        if: env.HAS_SECRETS == 'true'
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v4
+        if: env.HAS_SECRETS == 'true'
+      - name: Uploadsleutel
+        if: env.HAS_SECRETS == 'true'
+        env:
+          KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          KEY_PROPERTIES: ${{ secrets.PLAY_UPLOAD_KEY_PROPERTIES }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          { echo "$KEY_PROPERTIES" | grep -v '^storeFile='; echo "storeFile=$RUNNER_TEMP/upload.jks"; } > key.properties
+      - uses: actions/setup-java@v4
+        if: env.HAS_SECRETS == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: dtolnay/rust-toolchain@stable
+        if: env.HAS_SECRETS == 'true'
+        with:
+          targets: aarch64-linux-android
+      - uses: subosito/flutter-action@v2
+        if: env.HAS_SECRETS == 'true'
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+      # Alleen arm64: Play eist 64-bit en drie Rust-doelen passen niet op de runner.
+      - name: Bundle bouwen
+        if: env.HAS_SECRETS == 'true'
+        run: flutter build appbundle --release --target-platform android-arm64 --build-number "$BUILD_NUMBER"
+        working-directory: app
+      - name: Niet met de debugsleutel getekend
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          for aab in app/build/app/outputs/bundle/release/app-release.aab; do
+            if keytool -printcert -jarfile "$aab" | grep -q "CN=Android Debug"; then
+              echo "::error::$aab is met de debugsleutel getekend"; exit 1
+            fi
+          done
+      # Alleen 64-bit: toestellen met 16 KB-pagina's draaien geen 32-bit code.
+      - name: 16 KB-pagina's controleren
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          set -e
+          for aab in app/build/app/outputs/bundle/release/app-release.aab; do
+            d=$(mktemp -d); unzip -q "$aab" '*.so' -d "$d" || true
+            for so in $(find "$d" \( -path '*/arm64-v8a/*' -o -path '*/x86_64/*' \) -name '*.so'); do
+              for a in $(readelf -lW "$so" | awk '$1=="LOAD" {print $NF}'); do
+                if [ $((a)) -lt 16384 ]; then echo "::error::$so niet 16 KB-uitgelijnd ($a)"; exit 1; fi
+              done
+            done
+          done
+      - uses: r0adkll/upload-google-play@v1
+        if: env.HAS_SECRETS == 'true'
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: nl.ontola.babywatch
+          releaseFiles: app/build/app/outputs/bundle/release/app-release.aab
+          track: internal
+          status: completed
+
+      - name: Releasegegevens
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          v=$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')
+          echo "| Telefoon | $v | $BUILD_NUMBER | ${GITHUB_SHA::7} | internal |" >> "$GITHUB_STEP_SUMMARY"
+          echo "Geüpload is nog niet beschikbaar: controleer Play Console en installeer op een toestel (docs/release.md)." >> "$GITHUB_STEP_SUMMARY"
+  # Na de telefoon, niet tegelijk: Play laat per app maar één wijziging tegelijk
+  # toe, en telefoon en horloge zijn dezelfde app. Loopt ook als de telefoon faalt.
+  wear:
+    name: Horloge en wijzerplaat
+    needs: phone
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    environment: play
+    env:
+      HAS_SECRETS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 != '' && secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+    steps:
+      - name: Geheimen aanwezig?
+        if: env.HAS_SECRETS != 'true'
+        run: echo "::notice::Play-secrets ontbreken, niets te doen." && exit 0
+      - name: Schijfruimte vrijmaken
+        if: env.HAS_SECRETS == 'true'
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v4
+        if: env.HAS_SECRETS == 'true'
+      - name: Uploadsleutel
+        if: env.HAS_SECRETS == 'true'
+        env:
+          KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          KEY_PROPERTIES: ${{ secrets.PLAY_UPLOAD_KEY_PROPERTIES }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          { echo "$KEY_PROPERTIES" | grep -v '^storeFile='; echo "storeFile=$RUNNER_TEMP/upload.jks"; } > key.properties
+      - uses: actions/setup-java@v4
+        if: env.HAS_SECRETS == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: dtolnay/rust-toolchain@stable
+        if: env.HAS_SECRETS == 'true'
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+        if: env.HAS_SECRETS == 'true'
+        with:
+          workspaces: core
+      - name: cargo-ndk
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          cargo install cargo-ndk --locked
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - name: Bundles bouwen
+        if: env.HAS_SECRETS == 'true'
+        run: ./gradlew --no-daemon :app:bundleRelease :watchface:bundleRelease -PbwBuildNumber="$BUILD_NUMBER"
+        working-directory: wear
+      - name: Niet met de debugsleutel getekend
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          for aab in wear/app/build/outputs/bundle/release/app-release.aab wear/watchface/build/outputs/bundle/release/watchface-release.aab; do
+            if keytool -printcert -jarfile "$aab" | grep -q "CN=Android Debug"; then
+              echo "::error::$aab is met de debugsleutel getekend"; exit 1
+            fi
+          done
+      # Alleen 64-bit: toestellen met 16 KB-pagina's draaien geen 32-bit code.
+      - name: 16 KB-pagina's controleren
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          set -e
+          for aab in wear/app/build/outputs/bundle/release/app-release.aab; do
+            d=$(mktemp -d); unzip -q "$aab" '*.so' -d "$d" || true
+            for so in $(find "$d" \( -path '*/arm64-v8a/*' -o -path '*/x86_64/*' \) -name '*.so'); do
+              for a in $(readelf -lW "$so" | awk '$1=="LOAD" {print $NF}'); do
+                if [ $((a)) -lt 16384 ]; then echo "::error::$so niet 16 KB-uitgelijnd ($a)"; exit 1; fi
+              done
+            done
+          done
+      # Zelfde package als de telefoon, maar een eigen Wear OS-track.
+      - uses: r0adkll/upload-google-play@v1
+        if: env.HAS_SECRETS == 'true'
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: nl.ontola.babywatch
+          releaseFiles: wear/app/build/outputs/bundle/release/app-release.aab
+          track: wear:internal  # interne test van de Wear OS-track (API-naam)
+          status: completed
+      - uses: r0adkll/upload-google-play@v1
+        if: env.HAS_SECRETS == 'true'
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: nl.ontola.babywatch.watchface
+          releaseFiles: wear/watchface/build/outputs/bundle/release/watchface-release.aab
+          track: wear:internal
+          status: completed
+      - name: Releasegegevens
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          v=$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')
+          echo "| Horloge en wijzerplaat | $v | 2000000+$BUILD_NUMBER | ${GITHUB_SHA::7} | wear:internal |" >> "$GITHUB_STEP_SUMMARY"
+          echo "Geüpload is nog niet beschikbaar: controleer Play Console en installeer op een toestel (docs/release.md)." >> "$GITHUB_STEP_SUMMARY"

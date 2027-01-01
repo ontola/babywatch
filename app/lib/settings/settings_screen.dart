@@ -8,10 +8,12 @@ import '../feedback/feedback_screen.dart';
 import '../feedback/reporter.dart';
 import '../state.dart';
 import '../ui/atomic_place_logo.dart';
+import '../ui/close_screen.dart';
 import '../ui/theme.dart';
 import '../src/rust/api/babywatch.dart' show isInviteLink;
 import 'atomic_screen.dart';
 import 'join_screen.dart';
+import 'other_drives.dart';
 import 'settings.dart';
 
 /// Gezin koppelen (peer-to-peer, zonder server) en Home Assistant instellen.
@@ -39,7 +41,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     s.birthMs = _birth?.millisecondsSinceEpoch;
     await s.save();
     await widget.state.sendToWatch();
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) closeScreen<void>(context);
   }
 
   Future<void> _run(Future<void> Function() job, String done) async {
@@ -340,6 +342,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 32),
         Text('Privacy', style: Theme.of(context).textTheme.titleMedium),
         if (Reporter.instance.available) CrashReportsSwitch(),
+        if (widget.state.family case final f?) OtherDrivesTile(family: f),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.delete_forever_outlined, color: _danger),

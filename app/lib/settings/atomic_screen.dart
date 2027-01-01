@@ -1,6 +1,6 @@
-import 'package:atomic_flutter/atomic_flutter.dart';
-import 'package:atomic_store_flutter/atomic_store_flutter.dart' show AtomicNodeSettings;
-// atomic_flutter bouwt op het Material uit de Flutter SDK; geef het dat als ouder.
+import 'package:atomic_sync_ui/atomic_sync_ui.dart';
+import 'package:atomic_sync_flutter/atomic_sync_flutter.dart' show AtomicNodeSettings;
+// atomic_sync_ui bouwt op het Material uit de Flutter SDK; geef het dat als ouder.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as sdk;
 import 'package:material_ui/material_ui.dart';
@@ -10,7 +10,7 @@ import '../ui/theme.dart';
 
 /// Het Atomic-menu: dezelfde gedeelde instellingen als in de andere
 /// Atomic-apps (account, dit apparaat, gekoppelde apparaten), uit
-/// `atomic_flutter`, op de node van atomic_store_flutter ([BabyAtomicBackend]).
+/// `atomic_sync_ui`, op de node van atomic_sync_flutter ([BabyAtomicBackend]).
 class AtomicScreen extends StatelessWidget {
   const AtomicScreen({super.key, required this.state});
   final BabyState state;
@@ -39,7 +39,7 @@ class AtomicScreen extends StatelessWidget {
 /// Koppelt de gedeelde Atomic-instellingen aan de Babywatch-kern. Eén gezin
 /// is één drive; meer drives of van gezin wisselen kan hier niet.
 /// Hetzelfde donkere Babywatch-thema, maar dan voor het Material uit de
-/// Flutter SDK waar atomic_flutter op leunt.
+/// Flutter SDK waar atomic_sync_ui op leunt.
 final babySdkTheme = sdk.ThemeData(
   brightness: sdk.Brightness.dark,
   scaffoldBackgroundColor: BabyColors.surface,
@@ -68,7 +68,7 @@ final babySdkTheme = sdk.ThemeData(
   ],
 );
 
-/// Het standaard Atomic-menu op de node van atomic_store_flutter, met wat
+/// Het standaard Atomic-menu op de node van atomic_sync_flutter, met wat
 /// Babywatch anders doet: één gedeelde drive per gezin, en de uitnodiging is
 /// de Babywatch-link (die de app zelf opent).
 class BabyAtomicBackend extends AtomicNodeSettings {

@@ -107,7 +107,7 @@ object Monitor {
                     if (!hasMic()) {
                         result.error("mic", "Geen toegang tot de microfoon", null)
                     } else {
-                        MonitorService.start(app, MonitorService.MODE_MONITOR)
+                        MonitorService.start(app, MonitorService.MODE_MONITOR, call.argument<String>("id") ?: "")
                         result.success(true)
                     }
                 }
@@ -116,7 +116,7 @@ object Monitor {
                     result.success(true)
                 }
                 "startPlayback" -> {
-                    MonitorService.start(app, MonitorService.MODE_LISTEN)
+                    MonitorService.start(app, MonitorService.MODE_LISTEN, call.argument<String>("id") ?: "")
                     Player.start()
                     result.success(true)
                 }
@@ -131,7 +131,7 @@ object Monitor {
                 }
                 "startCameraAudio" -> {
                     MonitorService.cameraName = call.argument<String>("name") ?: "de camera"
-                    MonitorService.start(app, MonitorService.MODE_CAMERA)
+                    MonitorService.start(app, MonitorService.MODE_CAMERA, call.argument<String>("id") ?: "")
                     result.success(true)
                 }
                 "playCameraAudio" -> {
@@ -149,6 +149,12 @@ object Monitor {
                 }
                 "alarm" -> {
                     Alarm.set(app, call.argument<Boolean>("on") ?: false, call.argument<String>("text") ?: "")
+                    result.success(true)
+                }
+                // Wat stopte zonder dat iemand dat vroeg, en weer aan moet.
+                "lost" -> result.success(MonitorGuard.lost(app))
+                "forgetLost" -> {
+                    MonitorGuard.dismiss(app)
                     result.success(true)
                 }
                 "battery" -> result.success(battery())
@@ -371,13 +377,23 @@ class MonitorService : Service() {
         private val modes = mutableSetOf<String>()
         private var current: MonitorService? = null
 
-        fun start(ctx: Context, mode: String) {
+        /** Staat [mode] aan in dit proces? */
+        fun isOn(mode: String) = mode in modes
+
+        fun start(ctx: Context, mode: String, id: String) {
             modes += mode
-            ctx.startForegroundService(Intent(ctx, MonitorService::class.java))
+            try {
+                ctx.startForegroundService(Intent(ctx, MonitorService::class.java))
+            } catch (e: Exception) {
+                modes -= mode
+                throw e
+            }
+            MonitorGuard.started(ctx, mode, id)
         }
 
         fun stop(ctx: Context, mode: String) {
             modes -= mode
+            MonitorGuard.stopped(ctx, mode)
             if (modes.isEmpty()) {
                 ctx.stopService(Intent(ctx, MonitorService::class.java))
             } else if (mode == MODE_MONITOR) {
@@ -557,6 +573,7 @@ class AlarmStopReceiver : android.content.BroadcastReceiver() {
     companion object {
         fun stop(context: Context) {
             Alarm.set(context, false, "")
+            MonitorGuard.dismiss(context)
             Handler(Looper.getMainLooper()).post {
                 runCatching { Monitor.channel?.invokeMethod("alarmStopped", null) }
             }
@@ -584,9 +601,15 @@ object CameraAudio {
     private val main = Handler(Looper.getMainLooper())
     private var player: androidx.media3.exoplayer.ExoPlayer? = null
 
+    private lateinit var app: Context
+
+    /** Er klinkt een alarm omdat de camera stil blijft. */
+    private var alarmed = false
+
     fun play(ctx: Context, url: String) {
         stop()
-        val p = androidx.media3.exoplayer.ExoPlayer.Builder(ctx.applicationContext).build()
+        app = ctx.applicationContext
+        val p = androidx.media3.exoplayer.ExoPlayer.Builder(app).build()
         player = p
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
@@ -613,11 +636,54 @@ object CameraAudio {
         p.setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
         p.prepare()
         p.play()
+        watch(p)
+    }
+
+    /**
+     * Blijft de camera stil zonder fout (een antwoord dat niet komt), dan
+     * probeert de speler zelf niets meer: opnieuw verbinden. Na een minuut
+     * zonder geluid gaat één keer het alarm, want wie slaapt merkt stilte niet.
+     */
+    private fun watch(p: androidx.media3.exoplayer.ExoPlayer) {
+        var silent = 0
+        var total = 0
+        main.postDelayed(object : Runnable {
+            override fun run() {
+                if (player !== p) return
+                if (p.isPlaying) {
+                    silent = 0
+                    total = 0
+                    if (alarmed) {
+                        alarmed = false
+                        Alarm.set(app, false, "")
+                    }
+                } else {
+                    silent++
+                    total++
+                }
+                if (total == 12) {
+                    alarmed = true
+                    Alarm.set(app, true, "Al een minuut geen geluid van ${MonitorService.cameraName}.")
+                }
+                if (silent >= 3) {
+                    silent = 0
+                    android.util.Log.w("BabywatchCamAudio", "geen camerageluid, opnieuw verbinden")
+                    p.stop()
+                    p.prepare()
+                    p.play()
+                }
+                main.postDelayed(this, 5_000)
+            }
+        }, 5_000)
     }
 
     fun stop() {
         val p = player ?: return
         player = null
         p.release()
+        if (alarmed) {
+            alarmed = false
+            Alarm.set(app, false, "")
+        }
     }
 }

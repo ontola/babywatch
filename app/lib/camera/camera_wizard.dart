@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
+import '../ui/close_screen.dart';
 import '../ui/theme.dart';
 import 'crop_editor.dart';
 import 'cameras.dart';
@@ -172,7 +173,7 @@ class _CameraWizardState extends State<CameraWizard> {
     await s.save();
     await widget.state.haChanged();
     if (widget.haOnly) {
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) closeScreen(context, true);
       return;
     }
     final cameras = await listCameras(base, token);
@@ -203,7 +204,7 @@ class _CameraWizardState extends State<CameraWizard> {
     ));
     if (crop == null) return;
     await widget.state.saveCamera(spec.copyWith(crop: crop));
-    if (mounted) Navigator.of(context).pop(true);
+    if (mounted) closeScreen(context, true);
   }
 
   @override

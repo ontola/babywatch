@@ -11,7 +11,9 @@ val pubspecVersion: String = rootProject.file("../app/pubspec.yaml").readLines()
     .first { it.startsWith("version:") }
     .substringAfter("version:").trim()
 extra["bwVersionName"] = pubspecVersion.substringBefore('+')
-extra["bwBuildNumber"] = pubspecVersion.substringAfter('+', "1").toInt()
+// CI (Play-uploads) geeft een oplopend buildnummer mee: -PbwBuildNumber=123.
+extra["bwBuildNumber"] = (findProperty("bwBuildNumber") as String?)?.toInt()
+    ?: pubspecVersion.substringAfter('+', "1").toInt()
 
 val keyProps = Properties().apply {
     val f = rootProject.file("../key.properties")

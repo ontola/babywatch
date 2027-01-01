@@ -17,6 +17,7 @@ class StartupReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
             intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
         ) return
+        MonitorGuard.check(context, "start")
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         if (prefs.getString("flutter.atomicConfig", null).isNullOrEmpty()) return
         Log.i("BabywatchStartup", "${intent.action}: node en sync-dienst starten")

@@ -781,7 +781,7 @@ pub mod p2p {
         let mut node = BabyNode { db, config, device_kind: None };
         start(&node, parent_name).await?;
         let endpoint = peer::endpoint().ok_or("Iroh draait niet")?;
-        atomic_lib::sync::invite::redeem_at(endpoint, node.db(), &invite.node_id, &invite.token)
+        atomic_lib::sync::invite::redeem_at(&endpoint, node.db(), &invite.node_id, &invite.token)
             .await
             .map_err(|e| format!("uitnodiging: {e:?}"))?;
         node.db().set_active_drive(&node.config.drive)?;

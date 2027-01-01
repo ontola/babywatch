@@ -82,7 +82,8 @@ Future<VideoPlayerController> _open(CameraSource camera, _Shared s) async {
     // eigen speler zonder beeld (zie BackgroundAudio).
     final v = VideoPlayerController.networkUrl(uri, formatHint: format);
     s.controller = v;
-    await v.initialize();
+    // Een camera die niet antwoordt geeft geen fout: zelf opgeven.
+    await v.initialize().timeout(const Duration(seconds: 25));
     await v.setVolume(liveMuted.value ? 0 : 1);
     await v.play();
     return v;
@@ -119,6 +120,27 @@ void _volumeAll() {
   }
 }
 
+/// Merkt dat een live stream stilstaat: [limit] keer achter elkaar geen
+/// voortgang. Een speler die loopt maar nooit een tijd meldt, telt niet als
+/// stil, want die zou anders steeds opnieuw verbinden.
+class StallWatch {
+  static const every = Duration(seconds: 5);
+  static const limit = 3;
+
+  Duration? _last;
+  bool _moved = false;
+  int _still = 0;
+
+  bool stalled(Duration position, {required bool running}) {
+    final moved = _last != null && position != _last;
+    _last = position;
+    if (moved) _moved = true;
+    final ok = running && (moved || !_moved);
+    _still = ok ? 0 : _still + 1;
+    return _still >= limit;
+  }
+}
+
 class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
   _Shared? _slot;
   VideoPlayerController? _video;
@@ -126,6 +148,7 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
   bool _playing = false;
   int _generation = 0;
   Timer? _retry;
+  Timer? _watch;
 
   @override
   void initState() {
@@ -169,6 +192,7 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
       if (gen != _generation || !mounted) return;
       _video = v;
       v.addListener(_onVideo);
+      _watchStall(v);
       if (!v.value.isPlaying) await v.play();
       if (gen != _generation || !mounted) return;
       widget.onAspect?.call(v.value.aspectRatio);
@@ -184,6 +208,23 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
         if (mounted) _sync();
       });
     }
+  }
+
+  /// Valt de camera stil zonder fout, dan blijft de speler eeuwig wachten.
+  /// Opnieuw verbinden, anders staat er "Live" zonder beeld en geluid.
+  void _watchStall(VideoPlayerController v) {
+    final stall = StallWatch();
+    _watch?.cancel();
+    _watch = Timer.periodic(StallWatch.every, (_) {
+      final s = v.value;
+      if (!stall.stalled(s.position, running: s.isPlaying && !s.isBuffering)) return;
+      debugPrint('live beeld staat stil, opnieuw verbinden');
+      _stop(broken: true);
+      _retry ??= Timer(const Duration(seconds: 1), () {
+        _retry = null;
+        if (mounted) _sync();
+      });
+    });
   }
 
   void _onVideo() {
@@ -208,6 +249,7 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
 
   void _stop({bool broken = false}) {
     _generation++;
+    _watch?.cancel();
     final v = _video;
     final slot = _slot;
     _video = null;
@@ -241,6 +283,7 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     liveMuted.removeListener(_volumeAll);
     _retry?.cancel();
+    _watch?.cancel();
     _generation++;
     _video?.removeListener(_onVideo);
     _video = null;

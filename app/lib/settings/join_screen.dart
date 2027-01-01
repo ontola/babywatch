@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
+import '../ui/close_screen.dart';
 import '../ui/theme.dart';
 
 /// Geopend vanuit een uitnodigingslink: alleen je naam invullen en meedoen.
@@ -33,7 +34,7 @@ class _JoinScreenState extends State<JoinScreen> {
     });
     try {
       await widget.state.acceptInvite(_name.text.trim(), widget.link);
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) closeScreen(context, true);
     } on RestartNeeded {
       setState(() => _restart = true);
     } catch (e) {
@@ -43,8 +44,51 @@ class _JoinScreenState extends State<JoinScreen> {
     }
   }
 
+  Future<void> _reconnect() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.state.reconnectWith(widget.link);
+      if (mounted) closeScreen(context, true);
+    } catch (e) {
+      setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Deze telefoon zit al in dit gezin: alleen opnieuw verbinden.
+  Widget _ownFamily(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Uitnodiging')),
+        body: ListView(padding: const EdgeInsets.all(24), children: [
+          const Icon(Icons.family_restroom, size: 64, color: BabyColors.sleep),
+          const SizedBox(height: 16),
+          Text('Deze telefoon zit al in dit gezin.',
+              textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          const Text(
+            'Je kunt opnieuw verbinden met de telefoon die de uitnodiging maakte. '
+            'Alles wat op deze telefoon staat, blijft staan.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 24),
+          FilledButton(
+            onPressed: _busy ? null : _reconnect,
+            child: Text(_busy ? 'Verbinden...' : 'Opnieuw verbinden'),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Text(_error!, style: const TextStyle(color: BabyColors.feed)),
+            ),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
+    if (widget.state.invitesOwnFamily(widget.link)) return _ownFamily(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Uitnodiging')),
       body: ListView(padding: const EdgeInsets.all(24), children: [
