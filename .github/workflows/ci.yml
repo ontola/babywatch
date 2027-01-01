@@ -40,7 +40,16 @@ jobs:
         working-directory: app
       - run: flutter analyze
         working-directory: app
-      - run: flutter test
+      - run: flutter test --file-reporter json:${{ runner.temp }}/tests.json
+        working-directory: app
+      # De GitHub-uitvoer noemt een fout die vlak voor het einde binnenkomt niet.
+      - name: Mislukte test uitzoeken
+        if: failure()
+        run: |
+          grep -E '"type":"error"|"result":"(failure|error)"|"type":"done"' "$RUNNER_TEMP/tests.json" || true
+          flutter test -v -r expanded > "$RUNNER_TEMP/verbose.log" 2>&1 || true
+          grep -nE '\[E\]|[Ee]xception|exited|ended with|crash|Shell|did not complete|Some tests|All tests' "$RUNNER_TEMP/verbose.log" | cut -c1-400 | tail -150
+          tail -60 "$RUNNER_TEMP/verbose.log" | cut -c1-400
         working-directory: app
 
   android:
