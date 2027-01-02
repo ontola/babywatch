@@ -1,7 +1,9 @@
 # Foutmeldingen en feedback
 
 Beide komen aan in het project `babywatch` op onze eigen GlitchTip-server,
-`monitor.ontola.io` (Hetzner, Duitsland). Meldingen blijven daar 90 dagen staan.
+`monitor.ontola.io` (Hetzner, Duitsland). Meldingen blijven daar 90 dagen staan,
+de titel van een issue hooguit 97 dagen na de laatste melding. Back-ups kunnen
+verwijderde gegevens nog ongeveer drie weken bevatten.
 GlitchTip spreekt het protocol van Sentry.
 De code staat in `app/lib/feedback/`. We gebruiken bewust geen Sentry-SDK: die
 verzamelt uit zichzelf toestelgegevens, logregels en schermnamen.
@@ -22,9 +24,11 @@ Fouten in een timer herhalen zich: dezelfde fout gaat één keer per start weg,
 met hooguit tien fouten per start.
 
 Feedback gaat als gewone melding met tag `soort=feedback` en een eigen
-fingerprint: `Feedback: <eerste regel>` als titel en de volledige tekst in
-`extra.bericht`. Losse feedback (`captureFeedback`) bewaart GlitchTip wel, maar
-toont die nergens en mailt er niet over.
+fingerprint: `Feedback (<scherm>)` als titel en de volledige tekst in
+`extra.bericht`. Zet nooit tekst van de gebruiker in de titel: die staat in de
+mailmelding, en die loopt via een maildienst in de VS. Losse feedback
+(`captureFeedback`) bewaart GlitchTip wel, maar toont die nergens en mailt er
+niet over.
 
 ## Bouwen
 
@@ -39,7 +43,7 @@ Crashes in Kotlin of Rust die de hele app stoppen, en de horloge-app.
 
 ## Gecontroleerd
 
-Op 1 januari 2027 kwamen een testfout en testmeldingen aan in GlitchTip, met de
+Op 1 en 2 januari 2027 kwamen een testfout en testmeldingen aan in GlitchTip, met de
 volledige berichttekst en zonder fouttekst. GlitchTip zet er zelf een ingekort
 IP-adres bij (laatste deel op nul). De app kan dat niet tegenhouden.
 

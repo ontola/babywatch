@@ -127,10 +127,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  test('een lange eerste regel wordt een korte titel', () {
-    final event = parts(feedbackEnvelope(message: 'a' * 300, screen: 'x', errorId: 'e1', id: 'i', context: phone)).last;
-    expect(event['message'], hasLength('Feedback: '.length + 100));
-    expect(event['extra']['bericht'], 'a' * 300);
+  test('de titel bevat niets van de gebruiker', () {
+    final event = parts(feedbackEnvelope(
+            message: 'geheim', contact: 'ik@example.org', screen: 'Opstarten', errorId: 'e1', id: 'i', context: phone))
+        .last;
+    expect(event['message'], 'Feedback (Opstarten)');
+    expect(event['extra']['bericht'], 'geheim');
     expect(event['tags']['fout'], 'e1');
   });
 
@@ -148,7 +150,7 @@ void main() {
     expect(find.text('Verstuurd. Dank je wel!'), findsOneWidget);
     final [_, item, event] = parts(sent.single);
     expect(item['type'], 'event');
-    expect(event['message'], 'Feedback: De knop doet niets');
+    expect(event['message'], 'Feedback (Instellingen)');
     expect(event['extra'], {'bericht': 'De knop doet niets\nOp het horloge wel'});
     expect(event['fingerprint'], [event['event_id']]);
     expect(event['user'], {'geo': <String, Object>{}}, reason: 'geen adres ingevuld');

@@ -187,8 +187,10 @@ String errorEnvelope(Object error, StackTrace stack, String id, ReportContext co
 }
 
 /// Feedback gaat als gewone melding: losse feedback van het protocol bewaart
-/// GlitchTip wel, maar toont die nergens en mailt er niet over. De eerste regel
-/// wordt de titel, de volle tekst staat in `extra`; de eigen fingerprint houdt elk bericht apart.
+/// GlitchTip wel, maar toont die nergens en mailt er niet over. De titel
+/// komt in een mail die via een dienst in de VS loopt, dus daarin staat niets
+/// van de gebruiker: de tekst gaat in `extra`. De eigen fingerprint houdt elk
+/// bericht apart.
 @visibleForTesting
 String feedbackEnvelope({
   required String message,
@@ -199,15 +201,13 @@ String feedbackEnvelope({
   required ReportContext context,
 }) {
   final text = message.trim();
-  final first = text.split('\n').first.trim();
   final reply = contact?.trim() ?? '';
   return _envelope(
     id,
     context,
     {
       'level': 'info',
-      // Eén korte regel: dit wordt de titel en het onderwerp van de mail.
-      'message': 'Feedback: ${first.length > 100 ? '${first.substring(0, 99)}…' : first}',
+      'message': 'Feedback ($screen)',
       'extra': {'bericht': text},
       'fingerprint': [id],
     },
