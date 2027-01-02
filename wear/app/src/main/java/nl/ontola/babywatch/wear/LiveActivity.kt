@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
-import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.SystemClock
@@ -41,8 +40,8 @@ import okhttp3.WebSocket
  * Hier is het beeld live, met een knop voor het geluid: RTSP rechtstreeks van de Reolink, of de
  * HLS-stream van Home Assistant. Streamt alleen zolang dit scherm open is.
  *
- * Tot het live beeld er is, staat het laatste losse beeld er, grijs en met de
- * leeftijd erbij. "Live" staat er alleen als er net nog een beeld binnenkwam.
+ * Tot het live beeld er is, staat het laatste losse beeld er, donkerder en met
+ * de leeftijd erbij. "Live" staat er alleen als er net nog een beeld binnenkwam.
  */
 class LiveActivity : Activity() {
     private var scope: CoroutineScope? = null
@@ -251,6 +250,11 @@ class LiveScreen(context: Context) : FrameLayout(context) {
     val video = TextureView(context)
     private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val scrim = View(context).apply { setBackgroundColor(0x33000000) }
+    /** Maakt los beeld en video donkerder zolang het niet live is. */
+    private val old = View(context).apply {
+        setBackgroundColor(Freshness.SHADE)
+        visibility = GONE
+    }
     private val status = TextView(context)
     private val message = TextView(context)
     val listen = sideButton(R.drawable.ic_volume_off, "Geluid aan, ook met het scherm uit")
@@ -263,7 +267,6 @@ class LiveScreen(context: Context) : FrameLayout(context) {
     /** Wanneer het beeld dat nu te zien is gemaakt is (0 = geen beeld). */
     private var shownAt = 0L
     private var hadLive = false
-    private var stale: Boolean? = null
 
     init {
         setBackgroundColor(Color.BLACK)
@@ -272,7 +275,7 @@ class LiveScreen(context: Context) : FrameLayout(context) {
             v.gravity = Gravity.CENTER
             v.includeFontPadding = false
         }
-        for (v in listOf(video, image, scrim, status, message, listen, more)) addView(v)
+        for (v in listOf(video, image, scrim, old, status, message, listen, more)) addView(v)
         buttons.values.forEach { addView(it) }
         place()
         message.visibility = GONE
@@ -341,14 +344,14 @@ class LiveScreen(context: Context) : FrameLayout(context) {
         shownAt = System.currentTimeMillis()
         image.visibility = GONE
         message.visibility = GONE
-        setStale(false)
+        old.visibility = GONE
         say(Freshness.LIVE, "Live", null)
     }
 
     /** Nog geen, of geen nieuwe beelden meer. */
     fun waiting(error: String?) {
         val age = shownAt.takeIf { it > 0 }?.let { "beeld ${Freshness.age(it)}" }
-        setStale(true)
+        old.visibility = if (shownAt > 0) VISIBLE else GONE
         when {
             error != null -> say(Freshness.FAILED, "Geen verbinding", age)
             hadLive -> say(Freshness.LOADING, "Beeld hapert", age)
@@ -374,13 +377,6 @@ class LiveScreen(context: Context) : FrameLayout(context) {
             if (detail != null) append("\n").append(detail)
         }
         if (status.text.toString() != s.toString()) status.text = s
-    }
-
-    private fun setStale(on: Boolean) {
-        if (stale == on) return
-        stale = on
-        image.colorFilter = if (on) Freshness.gray else null
-        video.setLayerPaint(if (on) Paint().apply { colorFilter = Freshness.gray } else null)
     }
 
     /** Toont dezelfde vierkante uitsnede als de wijzerplaat, schermvullend. */

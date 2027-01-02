@@ -25,7 +25,7 @@ class CameraStatus {
   final String label;
   final Color color;
 
-  /// Het getoonde beeld is oud: toon het grijs ([StaleFilter]).
+  /// Het getoonde beeld is oud: toon dat ook ([StaleFilter]).
   final bool stale;
 
   static String ageText(Duration d) => switch (d) {
@@ -36,23 +36,20 @@ class CameraStatus {
   };
 }
 
-/// Maakt een oud beeld grijs en wat donkerder.
+/// Maakt een oud beeld donkerder. Niet grijs, want 's nachts is het
+/// camerabeeld zelf al zwart-wit (infrarood).
 class StaleFilter extends StatelessWidget {
   const StaleFilter({super.key, required this.stale, required this.child});
 
   final bool stale;
   final Widget child;
 
-  static const _r = 0.2126 * 0.7, _g = 0.7152 * 0.7, _b = 0.0722 * 0.7;
-  static const _gray = ColorFilter.matrix([
-    _r, _g, _b, 0, 0, //
-    _r, _g, _b, 0, 0,
-    _r, _g, _b, 0, 0,
-    0, 0, 0, 1, 0,
-  ]);
-
   @override
-  Widget build(BuildContext context) => stale ? ColorFiltered(colorFilter: _gray, child: child) : child;
+  Widget build(BuildContext context) => DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(color: stale ? Colors.black54 : null),
+    child: child,
+  );
 }
 
 /// Plaatje met een gekleurde stip: groen is live, oranje laadt, rood lukt niet.

@@ -160,7 +160,7 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
             }
         }
 
-        /** Het nieuwste bewaarde beeld met de tijd erop; grijs als het oud is of verversen niet lukte. */
+        /** Het nieuwste bewaarde beeld met de tijd erop; donkerder als het oud is of verversen niet lukte. */
         private fun stamped(context: Context, why: String?): Bitmap? {
             val f = newestSaved(context) ?: return null
             val src = BitmapFactory.decodeFile(f.path) ?: return null
@@ -172,10 +172,8 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
             val out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
             val old = why != null || Freshness.isOld(at)
-            c.drawBitmap(
-                src, null, android.graphics.Rect(0, 0, SIZE, SIZE),
-                Paint(Paint.FILTER_BITMAP_FLAG).apply { if (old) colorFilter = Freshness.gray },
-            )
+            c.drawBitmap(src, null, android.graphics.Rect(0, 0, SIZE, SIZE), Paint(Paint.FILTER_BITMAP_FLAG))
+            if (old) c.drawColor(Freshness.SHADE)
             val today = android.text.format.DateUtils.isToday(at)
             val time = java.text.SimpleDateFormat(if (today) "HH:mm" else "d MMM HH:mm", java.util.Locale("nl")).format(java.util.Date(at))
             // Onder de knoppen van de wijzerplaat; de reden tussen datum en knoppen.

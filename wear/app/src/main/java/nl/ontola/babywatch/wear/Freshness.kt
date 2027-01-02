@@ -1,15 +1,13 @@
 package nl.ontola.babywatch.wear
 
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 
 /**
  * Hoe vers is het camerabeeld? Overal op het horloge dezelfde regel, zodat je
  * een oud beeld nooit voor live aanziet: er staat altijd bij hoe oud het is,
- * en een oud beeld is grijs.
+ * en een oud beeld is donkerder.
  */
 object Freshness {
-    /** Ouder dan dit: grijs tekenen. Ruim boven de 5 minuten van de wijzerplaat. */
+    /** Ouder dan dit: als oud tekenen. Ruim boven de 5 minuten van de wijzerplaat. */
     const val OLD_MS = 6 * 60_000L
 
     const val LIVE = 0xFF4ADE80.toInt()
@@ -29,12 +27,9 @@ object Freshness {
         }
     }
 
-    val gray: ColorMatrixColorFilter by lazy {
-        ColorMatrixColorFilter(
-            ColorMatrix().apply {
-                setSaturation(0f)
-                postConcat(ColorMatrix().apply { setScale(0.7f, 0.7f, 0.7f, 1f) })
-            },
-        )
-    }
+    /**
+     * Ligt over een oud beeld: donkerder. Niet grijs, want 's nachts is het
+     * camerabeeld zelf al zwart-wit (infrarood).
+     */
+    const val SHADE = 0x80000000.toInt()
 }

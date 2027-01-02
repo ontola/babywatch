@@ -119,7 +119,7 @@ class BabyTileService : TileService() {
         return if (old && screenOn && ConfigStore.of(ctx).hasCamera) fetchJob(ctx) else null
     }
 
-    /** Verandert als het beeld verandert, of als het te oud wordt en grijs moet. */
+    /** Verandert als het beeld verandert, of als het te oud wordt. */
     private fun version(frame: java.io.File?): String {
         val at = frame?.lastModified() ?: 0
         return "v3-$at" + if (Freshness.isOld(at)) OLD else ""
@@ -168,16 +168,15 @@ class BabyTileService : TileService() {
             }.also { fetching = it }
         }
 
-        /** JPEG voor de tegel van het nieuwste beeld op schijf; grijs als het oud is. */
+        /** JPEG voor de tegel van het nieuwste beeld op schijf; donkerder als het oud is. */
         private fun encoded(ctx: Context, old: Boolean): Triple<ByteArray, Int, Int>? {
             val f = CameraComplicationService.newestSaved(ctx) ?: return null
             val bmp = BitmapFactory.decodeFile(f.path) ?: return null
             val size = CameraComplicationService.SIZE
             val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            Canvas(out).drawBitmap(
-                bmp, null, Rect(0, 0, size, size),
-                Paint(Paint.FILTER_BITMAP_FLAG).apply { if (old) colorFilter = Freshness.gray },
-            )
+            val c = Canvas(out)
+            c.drawBitmap(bmp, null, Rect(0, 0, size, size), Paint(Paint.FILTER_BITMAP_FLAG))
+            if (old) c.drawColor(Freshness.SHADE)
             val jpeg = ByteArrayOutputStream()
             out.compress(Bitmap.CompressFormat.JPEG, 80, jpeg)
             return Triple(jpeg.toByteArray(), size, size)
