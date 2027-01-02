@@ -123,6 +123,8 @@ class LiveActivity : Activity() {
         Listening.unwatch(onListening)
         Core.visible.decrementAndGet()
         SyncReceiver.send(this, "live dicht", sync = false)
+        // De app kan een nieuwer beeld bewaard hebben dan de tegel laat zien.
+        BabyTileService.requestUpdate(applicationContext)
         scope?.cancel()
         scope = null
         socket?.cancel()

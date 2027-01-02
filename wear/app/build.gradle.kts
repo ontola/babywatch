@@ -177,14 +177,17 @@ abstract class SkipBadRtspMessage : AsmClassVisitorFactory<InstrumentationParame
         }
 }
 
-// Laat RtspMediaTrack de fmtp-regel via MissingFmtp lezen: de lichte stream van
-// de Reolink heeft die regel niet, en dan weigert media3 beeld en geluid.
+// De lichte stream van de Reolink heeft geen fmtp-regel, en dan weigert media3
+// beeld en geluid. Zet op twee plekken in media3 een aanroep naar MissingFmtp:
+// waar de regel gelezen wordt, en waar de H.264-video binnenkomt.
 abstract class FillMissingFmtp : AsmClassVisitorFactory<InstrumentationParameters.None> {
     override fun isInstrumentable(classData: ClassData) =
-        classData.className == "androidx.media3.exoplayer.rtsp.RtspMediaTrack"
+        classData.className == "androidx.media3.exoplayer.rtsp.RtspMediaTrack" ||
+            classData.className == "androidx.media3.exoplayer.rtsp.reader.RtpH264Reader"
 
     override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor =
         object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+            private val helper = "androidx/media3/exoplayer/rtsp/MissingFmtp"
             private var found = false
 
             override fun visitMethod(
@@ -195,21 +198,22 @@ abstract class FillMissingFmtp : AsmClassVisitorFactory<InstrumentationParameter
                 override fun visitMethodInsn(
                     opcode: Int, owner: String, method: String, desc: String, isInterface: Boolean,
                 ) {
-                    if (method != "getFmtpParametersAsMap") {
-                        super.visitMethodInsn(opcode, owner, method, desc, isInterface)
-                        return
+                    val replacement = when {
+                        method == "getFmtpParametersAsMap" -> "parameters"
+                        method == "track" && owner.endsWith("/ExtractorOutput") -> "track"
+                        else -> return super.visitMethodInsn(opcode, owner, method, desc, isInterface)
                     }
                     found = true
+                    // Zelfde aanroep, met het object zelf als eerste argument.
                     super.visitMethodInsn(
-                        Opcodes.INVOKESTATIC, "androidx/media3/exoplayer/rtsp/MissingFmtp", "parameters",
-                        "(L$owner;)Lcom/google/common/collect/ImmutableMap;", false,
+                        Opcodes.INVOKESTATIC, helper, replacement, "(L$owner;" + desc.drop(1), false,
                     )
                 }
             }
 
             // Heet de methode anders na een update van media3, dan stopt de build.
             override fun visitEnd() {
-                check(found) { "media3: RtspMediaTrack leest de fmtp-regel niet meer via getFmtpParametersAsMap" }
+                check(found) { "media3: geen plek voor MissingFmtp in ${classContext.currentClassData.className}" }
                 super.visitEnd()
             }
         }

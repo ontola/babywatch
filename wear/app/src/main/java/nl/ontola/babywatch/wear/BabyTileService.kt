@@ -95,7 +95,9 @@ class BabyTileService : TileService() {
         )
         return TileBuilders.Tile.Builder()
             .setResourcesVersion(version(frame))
-            .setFreshnessIntervalMillis(5 * 60_000)
+            // Het systeem ververst pas als de tegel (bijna) in beeld is. Korter dan
+            // een minuut mag niet; langer, en je ziet bij openen een oud beeld.
+            .setFreshnessIntervalMillis(60_000)
             .setTileTimeline(
                 TimelineBuilders.Timeline.fromLayoutElement(
                     TileLayout(packageName, requestParams.deviceConfiguration).layout(faces, camera),
@@ -157,14 +159,14 @@ class BabyTileService : TileService() {
         @Volatile private var loadingSince: Long? = null
 
         /**
-         * Eén ophaalpoging tegelijk en hooguit één per minuut, zodat vaak
+         * Eén ophaalpoging tegelijk en hooguit ongeveer één per minuut, zodat vaak
          * opzij vegen de batterij niet leeg trekt. Lukt het, dan tekenen
          * wijzerplaat en tegel het nieuwe beeld.
          */
         @Synchronized
         private fun fetchJob(ctx: Context): Job? {
             fetching?.takeIf { it.isActive }?.let { return it }
-            if (System.currentTimeMillis() - fetchedAt < 60_000) return null
+            if (System.currentTimeMillis() - fetchedAt < 50_000) return null
             fetchedAt = System.currentTimeMillis()
             loadingSince = fetchedAt
             val app = ctx.applicationContext
@@ -186,12 +188,12 @@ class BabyTileService : TileService() {
         }
 
         /**
-         * Haalt een vers beeld op als het bewaarde ouder is dan een minuut en het
+         * Haalt een vers beeld op als het bewaarde ouder is dan bijna een minuut en het
          * scherm aan staat. Geeft null als dat niet hoeft of net al geprobeerd is.
          */
         private fun refreshCamera(ctx: Context): Job? {
             val saved = CameraComplicationService.newestSaved(ctx)
-            val old = saved == null || System.currentTimeMillis() - saved.lastModified() > 60_000
+            val old = saved == null || System.currentTimeMillis() - saved.lastModified() > 50_000
             val screenOn = ctx.getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: false
             return if (old && screenOn && ConfigStore.of(ctx).hasCamera) fetchJob(ctx) else null
         }
