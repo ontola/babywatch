@@ -6,9 +6,11 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.concurrent.futures.SuspendToFutureAdapter
 import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.protolayout.TimelineBuilders
+import androidx.wear.tiles.EventBuilders
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
@@ -41,6 +43,32 @@ class BabyTileService : TileService() {
                 Core.drawing.decrementAndGet()
             }
         }
+
+    /**
+     * De tegel komt in beeld. Het systeem vraagt dan niet vanzelf een nieuwe
+     * tegel, dus zonder dit bleef het beeld van de vorige keer staan.
+     */
+    @Deprecated("Oudere horloges melden het openen alleen zo")
+    override fun onTileEnterEvent(requestParams: EventBuilders.TileEnterEvent) {
+        scope.launch { entered(applicationContext) }
+    }
+
+    /** Hetzelfde op nieuwere horloges, soms later en met meer meldingen tegelijk. */
+    override fun onRecentInteractionEventsAsync(
+        events: List<EventBuilders.TileInteractionEvent>,
+    ): ListenableFuture<Void> = CallbackToFutureAdapter.getFuture { done ->
+        val last = events.maxByOrNull { it.timestamp }
+        val open = last?.eventType == EventBuilders.TileInteractionEvent.ENTER
+        scope.launch {
+            try {
+                // Zo lang blijft de dienst bestaan; het systeem geeft 10 seconden.
+                if (open) withTimeoutOrNull(9_000) { entered(applicationContext)?.join() }
+            } finally {
+                done.set(null)
+            }
+        }
+        "tegel geopend"
+    }
 
     private suspend fun tile(requestParams: RequestBuilders.TileRequest): TileBuilders.Tile {
         val ctx = applicationContext
@@ -108,17 +136,6 @@ class BabyTileService : TileService() {
         b.build()
     }
 
-    /**
-     * Haalt een vers beeld op als het bewaarde ouder is dan een minuut en het
-     * scherm aan staat. Geeft null als dat niet hoeft of net al geprobeerd is.
-     */
-    private fun refreshCamera(ctx: Context): Job? {
-        val saved = CameraComplicationService.newestSaved(ctx)
-        val old = saved == null || System.currentTimeMillis() - saved.lastModified() > 60_000
-        val screenOn = ctx.getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: false
-        return if (old && screenOn && ConfigStore.of(ctx).hasCamera) fetchJob(ctx) else null
-    }
-
     /** Verandert als het beeld verandert, of als het te oud wordt. */
     private fun version(frame: java.io.File?): String {
         val at = frame?.lastModified() ?: 0
@@ -167,6 +184,20 @@ class BabyTileService : TileService() {
                 }
             }.also { fetching = it }
         }
+
+        /**
+         * Haalt een vers beeld op als het bewaarde ouder is dan een minuut en het
+         * scherm aan staat. Geeft null als dat niet hoeft of net al geprobeerd is.
+         */
+        private fun refreshCamera(ctx: Context): Job? {
+            val saved = CameraComplicationService.newestSaved(ctx)
+            val old = saved == null || System.currentTimeMillis() - saved.lastModified() > 60_000
+            val screenOn = ctx.getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: false
+            return if (old && screenOn && ConfigStore.of(ctx).hasCamera) fetchJob(ctx) else null
+        }
+
+        /** Begint met ophalen als dat nodig is, en laat de tegel dat meteen zien. */
+        private fun entered(ctx: Context): Job? = refreshCamera(ctx)?.also { requestUpdate(ctx) }
 
         /** JPEG voor de tegel van het nieuwste beeld op schijf; donkerder als het oud is. */
         private fun encoded(ctx: Context, old: Boolean): Triple<ByteArray, Int, Int>? {

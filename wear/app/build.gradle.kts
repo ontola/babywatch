@@ -177,9 +177,48 @@ abstract class SkipBadRtspMessage : AsmClassVisitorFactory<InstrumentationParame
         }
 }
 
+// Laat RtspMediaTrack de fmtp-regel via MissingFmtp lezen: de lichte stream van
+// de Reolink heeft die regel niet, en dan weigert media3 beeld en geluid.
+abstract class FillMissingFmtp : AsmClassVisitorFactory<InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: ClassData) =
+        classData.className == "androidx.media3.exoplayer.rtsp.RtspMediaTrack"
+
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor =
+        object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+            private var found = false
+
+            override fun visitMethod(
+                access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?,
+            ): MethodVisitor = object : MethodVisitor(
+                Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions),
+            ) {
+                override fun visitMethodInsn(
+                    opcode: Int, owner: String, method: String, desc: String, isInterface: Boolean,
+                ) {
+                    if (method != "getFmtpParametersAsMap") {
+                        super.visitMethodInsn(opcode, owner, method, desc, isInterface)
+                        return
+                    }
+                    found = true
+                    super.visitMethodInsn(
+                        Opcodes.INVOKESTATIC, "androidx/media3/exoplayer/rtsp/MissingFmtp", "parameters",
+                        "(L$owner;)Lcom/google/common/collect/ImmutableMap;", false,
+                    )
+                }
+            }
+
+            // Heet de methode anders na een update van media3, dan stopt de build.
+            override fun visitEnd() {
+                check(found) { "media3: RtspMediaTrack leest de fmtp-regel niet meer via getFmtpParametersAsMap" }
+                super.visitEnd()
+            }
+        }
+}
+
 androidComponents {
     onVariants { variant ->
         variant.instrumentation.transformClassesWith(SkipBadRtspMessage::class.java, InstrumentationScope.ALL) {}
+        variant.instrumentation.transformClassesWith(FillMissingFmtp::class.java, InstrumentationScope.ALL) {}
         variant.instrumentation.setAsmFramesComputationMode(
             FramesComputationMode.COMPUTE_FRAMES_FOR_INSTRUMENTED_METHODS,
         )
