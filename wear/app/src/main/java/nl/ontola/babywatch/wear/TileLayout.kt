@@ -225,6 +225,7 @@ class TileLayout(private val packageName: String, device: DeviceParameters) {
         private fun since(at: Long): DynamicDuration = DynamicInstant.withSecondsPrecision(Instant.ofEpochMilli(at))
             .durationUntil(DynamicInstant.platformTimeWithSecondsPrecision())
 
+        /** [longest] bepaalt de breedte: neem hem ruim, want wat niet past valt weg. */
         private fun live(now: String, text: DynamicString, longest: String, align: Int) = Text.Builder()
             .setText(StringProp.Builder(now).setDynamicValue(text).build())
             .setLayoutConstraintsForDynamicText(
@@ -257,7 +258,7 @@ class TileLayout(private val packageName: String, device: DeviceParameters) {
                         .elseUse(d.toIntHours().format().concat(DynamicString.constant(" uur oud"))),
                 )
             val fresh = System.currentTimeMillis() - at < 60_000
-            return live(if (fresh) "Nieuw beeld" else Freshness.age(at), text, "Nieuw beeld", LayoutElementBuilders.TEXT_ALIGN_CENTER)
+            return live(if (fresh) "Nieuw beeld" else Freshness.age(at), text, "Nieuw beeld ..", LayoutElementBuilders.TEXT_ALIGN_CENTER)
         }
 
         private fun ageColor(at: Long): ColorProp = ColorProp.Builder(WHITE)
@@ -269,9 +270,9 @@ class TileLayout(private val packageName: String, device: DeviceParameters) {
 
         private fun loadingText(from: Long): Text.Builder {
             val text = DynamicString.onCondition(since(from).toIntSeconds().lt(LOADING_MAX_S))
-                .use(DynamicString.constant("Nieuw laden…"))
+                .use(DynamicString.constant("Beeld laden…"))
                 .elseUse(DynamicString.constant("Niet ververst"))
-            return live("Nieuw laden…", text, "Niet ververst", LayoutElementBuilders.TEXT_ALIGN_CENTER)
+            return live("Beeld laden…", text, "Beeld laden… ..", LayoutElementBuilders.TEXT_ALIGN_CENTER)
         }
     }
 }
