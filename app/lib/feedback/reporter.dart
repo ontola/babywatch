@@ -241,8 +241,8 @@ String _envelope(
       'dist': context.build,
       'tags': {'os': context.platform, ...tags},
       'sdk': {'name': 'babywatch', 'version': '1.0.0'},
-      // Leeg, anders kan de server het land afleiden uit het IP-adres. Het adres
-      // zelf bewaart GlitchTip ingekort; dat kan de app niet tegenhouden.
+      // Leeg, anders kan de server het land afleiden uit het IP-adres. Dat het
+      // adres zelf niet wordt bewaard, regelt de server.
       'user': {'geo': <String, Object>{}, ...user},
       ...event,
     }),

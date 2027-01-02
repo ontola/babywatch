@@ -44,8 +44,9 @@ Crashes in Kotlin of Rust die de hele app stoppen, en de horloge-app.
 ## Gecontroleerd
 
 Op 1 en 2 januari 2027 kwamen een testfout en testmeldingen aan in GlitchTip, met de
-volledige berichttekst en zonder fouttekst. GlitchTip zet er zelf een ingekort
-IP-adres bij (laatste deel op nul). De app kan dat niet tegenhouden.
+volledige berichttekst en zonder fouttekst. Sinds 2 januari
+geeft de server GlitchTip geen IP-adres meer door; een testmelding daarna had er
+geen. Oudere meldingen hebben nog een ingekort adres (laatste deel op nul).
 
 Oudere versies sturen nog naar Sentry: `ontola/babywatch` (VS) of, vanaf
 27 december 2026, `ontola-eu/babywatch` (EU). Kijk daar dus ook zolang die nog
