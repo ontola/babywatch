@@ -59,8 +59,9 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
 
         /** Beelden die de telefoon pusht gelden zo lang als vers. */
         private const val PUSHED_FRESH_MS = 60_000L
-        /** Lukt zelf ophalen niet, dan mag een ouder gepusht beeld nog. */
-        private const val PUSHED_MAX_MS = 30 * 60_000L
+
+        /** Net opgehaald door de tegel of de app: niet meteen nog eens. */
+        private const val OWN_FRESH_MS = 15_000L
 
         private fun pushedFile(context: Context) = java.io.File(context.filesDir, "frame.jpg")
 
@@ -72,12 +73,6 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
             pushedFile(context).setLastModified(if (at > 0) at else System.currentTimeMillis())
         }
 
-        private fun pushed(context: Context, maxAge: Long): Bitmap? {
-            val f = pushedFile(context)
-            if (!f.exists() || System.currentTimeMillis() - f.lastModified() > maxAge) return null
-            return BitmapFactory.decodeFile(f.path)
-        }
-
         private fun lastFile(context: Context) = java.io.File(context.filesDir, "last.jpg")
 
         /**
@@ -87,35 +82,31 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
         fun newestSaved(context: Context): java.io.File? =
             listOf(pushedFile(context), lastFile(context)).filter { it.exists() }.maxByOrNull { it.lastModified() }
 
-        /** Het nieuwste beeld: net gepusht door de telefoon, anders zelf ophalen. */
-        fun latest(context: Context): Bitmap? =
-            pushed(context, PUSHED_FRESH_MS) ?: snapshot(context) ?: pushed(context, PUSHED_MAX_MS)
-
         /**
          * Altijd iets om te tonen: een vers beeld, anders het laatste beeld
-         * dat er ooit was met de reden erop, anders alleen de reden.
+         * dat er ooit was met de reden erop, anders alleen de reden. De
+         * wijzerplaat houdt dit beeld minutenlang vast, dus er staat altijd bij
+         * hoe laat het gemaakt is.
          */
         fun background(context: Context): Bitmap {
             val store = ConfigStore.of(context)
             if (!store.hasCamera) {
-                return stale(context, "Geen camera ingesteld") ?: message("Geen camera ingesteld", "Kies een camera in de app op je telefoon")
+                return stamped(context, "Geen camera ingesteld") ?: message("Geen camera ingesteld", "Kies een camera in de app op je telefoon")
             }
             // Scherm uit (ambient): geen wifi en netwerk wakker maken voor een
             // beeld dat niemand ziet. Het laatste beeld blijft staan; een
             // beeld dat de telefoon bij beweging of huilen pusht komt wel door.
             val screenOn = context.getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: true
-            if (!screenOn) {
-                pushed(context, PUSHED_FRESH_MS)?.let { return it }
-                val last = listOf(pushedFile(context), lastFile(context)).filter { it.exists() }
-                    .maxByOrNull { it.lastModified() }
-                last?.let { f -> BitmapFactory.decodeFile(f.path) }?.let { return it }
-            }
-            latest(context)?.let { return it }
-            val why = lastError ?: "Camera niet bereikbaar"
-            return stale(context, why) ?: message(why, "Zit het horloge op de wifi thuis?")
+            if (!screenOn) stamped(context, null)?.let { return it }
+            fun fresh(f: java.io.File, ms: Long) = f.exists() && System.currentTimeMillis() - f.lastModified() < ms
+            val recent = fresh(pushedFile(context), PUSHED_FRESH_MS) || fresh(lastFile(context), OWN_FRESH_MS)
+            val why = if (recent || snapshot(context) != null) null else lastError ?: "Camera niet bereikbaar"
+            return stamped(context, why) ?: message(why ?: "Camera niet bereikbaar", "Zit het horloge op de wifi thuis?")
         }
 
-        @Volatile private var lastError: String? = null
+        /** Waarom het laatste beeld niet lukte; null als het lukte. */
+        @Volatile var lastError: String? = null
+            private set
 
         /** Vierkante, ingezoomde snapshot (met rode rand als de baby huilt), of null. */
         fun snapshot(context: Context): Bitmap? {
@@ -169,23 +160,37 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
             }
         }
 
-        /** Het nieuwste oude beeld (gepusht of zelf opgehaald), gedimd en met tijd en reden. */
-        private fun stale(context: Context, why: String): Bitmap? {
-            val f = listOf(pushedFile(context), lastFile(context)).filter { it.exists() }.maxByOrNull { it.lastModified() }
-                ?: return null
+        /** Het nieuwste bewaarde beeld met de tijd erop; grijs als het oud is of verversen niet lukte. */
+        private fun stamped(context: Context, why: String?): Bitmap? {
+            val f = newestSaved(context) ?: return null
             val src = BitmapFactory.decodeFile(f.path) ?: return null
-            val out = Bitmap.createScaledBitmap(src, SIZE, SIZE, true).copy(Bitmap.Config.ARGB_8888, true)
+            return stamp(src, f.lastModified(), why)
+        }
+
+        /** Een vaste tijd en geen leeftijd: die zou op de wijzerplaat niet doortellen. */
+        fun stamp(src: Bitmap, at: Long, why: String?): Bitmap {
+            val out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
-            c.drawColor(Color.argb(110, 0, 0, 0))
-            val mins = ((System.currentTimeMillis() - f.lastModified()) / 60_000).coerceAtLeast(0)
-            val age = when {
-                mins < 1 -> "net"
-                mins < 60 -> "$mins min geleden"
-                mins < 48 * 60 -> "${mins / 60} uur geleden"
-                else -> "${mins / (24 * 60)} dagen geleden"
-            }
-            caption(c, why, "Beeld van $age", SIZE * 0.78f)
+            val old = why != null || Freshness.isOld(at)
+            c.drawBitmap(
+                src, null, android.graphics.Rect(0, 0, SIZE, SIZE),
+                Paint(Paint.FILTER_BITMAP_FLAG).apply { if (old) colorFilter = Freshness.gray },
+            )
+            val today = android.text.format.DateUtils.isToday(at)
+            val time = java.text.SimpleDateFormat(if (today) "HH:mm" else "d MMM HH:mm", java.util.Locale("nl")).format(java.util.Date(at))
+            // Onder de knoppen van de wijzerplaat; de reden tussen datum en knoppen.
+            val small = text(SIZE * 0.043f, bold = false)
+            c.drawText("Beeld van $time", SIZE / 2f, SIZE * 0.92f, small)
+            if (why != null) c.drawText(why, SIZE / 2f, SIZE * 0.54f, text(SIZE * 0.05f, bold = true))
             return out
+        }
+
+        private fun text(size: Float, bold: Boolean) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = size
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = bold
+            setShadowLayer(4f, 0f, 1f, Color.BLACK)
         }
 
         /** Alleen tekst op een donkere achtergrond. */
@@ -198,18 +203,8 @@ class CameraComplicationService : SuspendingComplicationDataSourceService() {
         }
 
         private fun caption(c: Canvas, title: String, detail: String, y: Float) {
-            val big = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                textSize = SIZE * 0.06f
-                textAlign = Paint.Align.CENTER
-                isFakeBoldText = true
-                setShadowLayer(4f, 0f, 1f, Color.BLACK)
-            }
-            val small = Paint(big).apply {
-                textSize = SIZE * 0.045f
-                isFakeBoldText = false
-                color = Color.parseColor("#FFDDDDDD")
-            }
+            val big = text(SIZE * 0.06f, bold = true)
+            val small = text(SIZE * 0.045f, bold = false).apply { color = Color.parseColor("#FFDDDDDD") }
             c.drawText(title, SIZE / 2f, y, big)
             c.drawText(detail, SIZE / 2f, y + SIZE * 0.065f, small)
         }

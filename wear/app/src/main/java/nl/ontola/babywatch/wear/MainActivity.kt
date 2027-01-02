@@ -19,8 +19,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * De watchface is het echte scherm. Deze app draait de sync op de achtergrond
- * en levert de complicaties; het eigen scherm is alleen een status:
+ * Startpunt van de app. Is het horloge gekoppeld, dan opent meteen
+ * [LiveActivity]: het camerabeeld met de drie knoppen, zoals de wijzerplaat.
+ * Anders, of via de knop met de puntjes daar, toont dit scherm de status:
  * live verbonden met de telefoon of wanneer de laatste sync lukte, en hoe je de wijzerplaat kiest.
  */
 class MainActivity : Activity() {
@@ -41,6 +42,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!intent.getBooleanExtra(EXTRA_STATUS, false) && ConfigStore.of(this).isSetUp) {
+            startActivity(android.content.Intent(this, LiveActivity::class.java))
+            finish()
+            return
+        }
         title = text(18f, Color.WHITE, bold = true)
         detail = text(13f, Color.parseColor("#9AA3AF"))
         hint = text(12f, Color.parseColor("#6B7280")).apply {
@@ -157,5 +163,10 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+
+    companion object {
+        /** Toon de status, ook als het horloge gekoppeld is. */
+        const val EXTRA_STATUS = "status"
     }
 }

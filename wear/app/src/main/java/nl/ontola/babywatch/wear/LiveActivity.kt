@@ -1,81 +1,111 @@
 package nl.ontola.babywatch.wear
 
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.TextureView
+import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.WebSocket
 
 /**
- * Live beeld en geluid van de babycamera: RTSP rechtstreeks van de Reolink,
- * of de HLS-stream van Home Assistant. Ingezoomd op
- * dezelfde uitsnede als de watchface. Streamt alleen zolang dit scherm open
- * is; daarna gaat de watchface weer terug naar losse beelden.
+ * Het hoofdscherm op het horloge, ingedeeld als de wijzerplaat: het
+ * camerabeeld schermvullend op de achtergrond en onderin de drie knoppen.
+ * Hier is het beeld live, met geluid: RTSP rechtstreeks van de Reolink, of de
+ * HLS-stream van Home Assistant. Streamt alleen zolang dit scherm open is.
+ *
+ * Tot het live beeld er is, staat het laatste losse beeld er, grijs en met de
+ * leeftijd erbij. "Live" staat er alleen als er net nog een beeld binnenkwam.
  */
 class LiveActivity : Activity() {
+    private var scope: CoroutineScope? = null
     private var player: ExoPlayer? = null
     private var socket: WebSocket? = null
-    private lateinit var video: TextureView
-    private lateinit var status: TextView
+    private var retry: Job? = null
+    private lateinit var screen: LiveScreen
+    private lateinit var crop: FloatArray
+
+    /** Laatste beeld uit de stream; gezet vanaf de afspeeldraad. */
+    @Volatile private var lastFrame = 0L
+    private var startedAt = 0L
+    private var liveAt = 0L
+    private var failures = 0
+    private var error: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        video = TextureView(this)
-        status = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            gravity = Gravity.CENTER
-            text = "Live beeld laden…"
+        screen = LiveScreen(this)
+        setContentView(screen)
+        screen.onTap = ::tap
+        screen.more.setOnClickListener {
+            startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_STATUS, true))
         }
-        // Blijven luisteren met het scherm uit: het geluid gaat naar de
-        // luisterdienst, dit scherm sluit.
-        val d = resources.displayMetrics.density
-        val listen = TextView(this).apply {
-            text = "Blijf luisteren"
-            textSize = 13f
-            setTextColor(Color.BLACK)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setPadding((14 * d).toInt(), (6 * d).toInt(), (14 * d).toInt(), (6 * d).toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 100 * d
-                setColor(Color.parseColor("#F5A04A"))
-            }
-            setOnClickListener {
-                ListenService.listen(this@LiveActivity, ListenSource.Camera)
-                finish()
-            }
-        }
-        setContentView(FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(video, FrameLayout.LayoutParams(-1, -1))
-            addView(status, FrameLayout.LayoutParams(-1, -1))
-            addView(listen, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = (14 * d).toInt()
-            })
-        })
     }
 
     override fun onStart() {
         super.onStart()
         Core.visible.incrementAndGet()
         val store = ConfigStore.of(this)
-        val live = store.liveUrl
-        when {
-            live != null -> play(live, store.crop)
-            store.hasHa && !store.cameraEntity.isNullOrEmpty() -> requestStream(store)
-            else -> status.text = "Geen camera ingesteld"
+        crop = store.crop
+        val s = MainScope().also { scope = it }
+        SyncReceiver.ifStale(this, "app open", 30_000L)
+        s.launch {
+            while (isActive) {
+                screen.faces(withContext(Dispatchers.IO) { Core.faces(applicationContext) })
+                delay(5_000)
+            }
+        }
+        val stream = store.liveUrl != null || (store.hasHa && !store.cameraEntity.isNullOrEmpty())
+        // Blijven luisteren met het scherm uit: het geluid gaat naar de
+        // luisterdienst, dit scherm sluit. Zonder camera: een babyfoon kiezen.
+        screen.listen.setOnClickListener {
+            if (stream) {
+                ListenService.listen(this, ListenSource.Camera)
+                android.widget.Toast.makeText(this, R.string.keeps_listening, android.widget.Toast.LENGTH_SHORT).show()
+                finish()
+            } else {
+                startActivity(Intent(this, ListenActivity::class.java))
+            }
+        }
+        if (!stream) {
+            screen.noCamera()
+            return
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        liveAt = SystemClock.elapsedRealtime()
+        s.launch { still(store) }
+        connect()
+        s.launch {
+            while (isActive) {
+                watch()
+                delay(500)
+            }
         }
     }
 
@@ -83,6 +113,8 @@ class LiveActivity : Activity() {
         super.onStop()
         Core.visible.decrementAndGet()
         SyncReceiver.send(this, "live dicht", sync = false)
+        scope?.cancel()
+        scope = null
         socket?.cancel()
         socket = null
         player?.release()
@@ -91,41 +123,251 @@ class LiveActivity : Activity() {
         finish()
     }
 
-    private fun requestStream(store: ConfigStore) {
-        socket = HaStream.request(store) { url, error ->
-            runOnUiThread { if (url != null) play(url, store.crop) else status.text = error }
+    /** Tik op een knop: meteen tonen, opslaan en versturen gaat daarna vanzelf. */
+    private fun tap(button: uniffi.babywatch_core.WatchButton) {
+        LogReceiver.tapFromTile(applicationContext, button)
+        Core.quickFaces(applicationContext)?.let { screen.faces(it) }
+        BabyTileService.requestUpdate(applicationContext)
+    }
+
+    /** Het bewaarde beeld meteen, en een vers los beeld als dat sneller is dan de stream. */
+    private suspend fun still(store: ConfigStore) {
+        suspend fun show() = withContext(Dispatchers.IO) {
+            CameraComplicationService.newestSaved(applicationContext)?.let { f ->
+                BitmapFactory.decodeFile(f.path)?.let { it to f.lastModified() }
+            }
+        }?.also { (bmp, at) -> screen.still(bmp, at) }
+        val at = show()?.second ?: 0L
+        if (store.hasCamera && System.currentTimeMillis() - at > 20_000) {
+            val fresh = withContext(Dispatchers.IO) { CameraComplicationService.snapshot(applicationContext) }
+            if (fresh != null) show()
         }
     }
 
-    private fun play(url: String, crop: FloatArray) {
-        if (isFinishing) return
+    private fun connect() {
+        retry = null
+        startedAt = SystemClock.elapsedRealtime()
+        lastFrame = 0L
+        val store = ConfigStore.of(this)
+        val live = store.liveUrl
+        if (live != null) {
+            play(live)
+            return
+        }
+        socket?.cancel()
+        var mine: WebSocket? = null
+        mine = HaStream.request(store) { url, err ->
+            runOnUiThread {
+                // Een antwoord op een eerdere poging telt niet meer.
+                if (scope == null || socket !== mine) return@runOnUiThread
+                if (url != null) play(url) else failed(err ?: "Camera niet bereikbaar")
+            }
+        }
+        socket = mine
+    }
+
+    /** Opnieuw verbinden, steeds met wat meer tijd ertussen. */
+    private fun failed(why: String) {
+        if (retry != null) return
+        error = why
+        failures++
+        player?.stop()
+        retry = scope?.launch {
+            delay((2_000L shl (failures - 1).coerceAtMost(4)).coerceAtMost(30_000L))
+            connect()
+        }
+    }
+
+    private fun play(url: String) {
         Log.i(TAG, "live: ${url.replace(Regex("//[^@/]*@"), "//")}")
-        val p = ExoPlayer.Builder(this).build()
-        player = p
-        p.setVideoTextureView(video)
+        // Bij opnieuw verbinden dezelfde speler: dan blijft het laatste beeld staan.
+        val p = player ?: ExoPlayer.Builder(this).build().also { new ->
+            player = new
+            new.setVideoTextureView(screen.video)
+            new.setVideoFrameMetadataListener { _, _, _, _ -> lastFrame = SystemClock.elapsedRealtime() }
+            new.addListener(object : Player.Listener {
+                override fun onVideoSizeChanged(size: VideoSize) = screen.zoom(size.width, size.height, crop)
+
+                override fun onRenderedFirstFrame() {
+                    lastFrame = SystemClock.elapsedRealtime()
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    Log.w(TAG, "afspelen mislukt", error)
+                    failed("Camera niet bereikbaar")
+                }
+            })
+        }
         // Luistert het horloge al naar de camera: niet dubbel afspelen.
-        if (Listening.source == ListenSource.Camera) p.volume = 0f
-        p.addListener(object : Player.Listener {
-            override fun onVideoSizeChanged(size: VideoSize) = zoom(size, crop)
-
-            override fun onRenderedFirstFrame() {
-                status.text = ""
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                Log.w(TAG, "afspelen mislukt", error)
-                status.text = "Live beeld haperde"
-            }
-        })
+        p.volume = if (Listening.source == ListenSource.Camera) 0f else 1f
         p.setMediaItem(MediaItem.fromUri(url))
         p.prepare()
         p.play()
     }
 
-    /** Toont dezelfde vierkante uitsnede als de watchface, schermvullend. */
-    private fun zoom(size: VideoSize, crop: FloatArray) {
-        val w = size.width.toFloat()
-        val h = size.height.toFloat()
+    /** Kijkt of er echt beelden binnenkomen; een speler die hapert meldt dat zelf niet. */
+    private fun watch() {
+        val now = SystemClock.elapsedRealtime()
+        val frame = lastFrame
+        if (frame > 0 && now - frame < STALL_MS && retry == null) {
+            failures = 0
+            error = null
+            liveAt = now
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            screen.live()
+            return
+        }
+        screen.waiting(error)
+        val silent = now - maxOf(frame, startedAt)
+        if (retry == null && silent > (if (frame > 0) RECONNECT_MS else CONNECT_MS)) failed("Camera antwoordt niet")
+        // Lukt het maar niet, dan het scherm weer gewoon uit laten gaan.
+        if (now - liveAt > GIVE_UP_MS) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    companion object {
+        private const val TAG = "BabywatchLive"
+        private const val STALL_MS = 3_000L
+        private const val RECONNECT_MS = 8_000L
+        private const val CONNECT_MS = 20_000L
+        private const val GIVE_UP_MS = 60_000L
+    }
+}
+
+/** De indeling van [LiveActivity], los van de speler. Maten zijn die van de wijzerplaat (450 breed). */
+class LiveScreen(context: Context) : FrameLayout(context) {
+    val video = TextureView(context)
+    private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val scrim = View(context).apply { setBackgroundColor(0x33000000) }
+    private val status = TextView(context)
+    private val message = TextView(context)
+    val listen = sideButton(R.drawable.ic_headphones, "Blijf luisteren")
+    val more = sideButton(R.drawable.ic_more, "Verbinding en instellingen")
+    private val buttons = SmartButtonView.ORDER.associateWith { b ->
+        SmartButtonView(context, b).apply { setOnClickListener { onTap(b) } }
+    }
+    var onTap: (uniffi.babywatch_core.WatchButton) -> Unit = {}
+
+    /** Wanneer het beeld dat nu te zien is gemaakt is (0 = geen beeld). */
+    private var shownAt = 0L
+    private var hadLive = false
+    private var stale: Boolean? = null
+
+    init {
+        setBackgroundColor(Color.BLACK)
+        for (v in listOf(status, message)) {
+            v.setTextColor(Color.WHITE)
+            v.gravity = Gravity.CENTER
+            v.includeFontPadding = false
+        }
+        for (v in listOf(video, image, scrim, status, message, listen, more)) addView(v)
+        buttons.values.forEach { addView(it) }
+        place()
+        message.visibility = GONE
+        status.visibility = GONE
+    }
+
+    private fun sideButton(icon: Int, label: String) = ImageView(context).apply {
+        setImageResource(icon)
+        contentDescription = label
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0x99000000.toInt())
+        }
+    }
+
+    /** Plaatst alles op het scherm; x en y zijn het midden, zoals op de wijzerplaat van 450 breed. */
+    private fun place() {
+        val w = resources.displayMetrics.widthPixels
+        val h = resources.displayMetrics.heightPixels
+        val u = minOf(w, h) / 450f
+        fun at(v: View, cx: Float, cy: Float, size: Float) {
+            v.layoutParams = LayoutParams((size * u).toInt(), (size * u).toInt()).apply {
+                leftMargin = (w / 2 + (cx - 225 - size / 2) * u).toInt()
+                topMargin = (h / 2 + (cy - 225 - size / 2) * u).toInt()
+            }
+        }
+        SmartButtonView.ORDER.forEachIndexed { i, b -> at(buttons.getValue(b), 107f + i * 118f, 328f, 112f) }
+        at(listen, 52f, 205f, 72f)
+        at(more, 398f, 205f, 72f)
+        for (v in listOf(listen, more)) (18 * u).toInt().let { v.setPadding(it, it, it, it) }
+        status.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 23 * u)
+        status.setPadding((16 * u).toInt(), (7 * u).toInt(), (16 * u).toInt(), (7 * u).toInt())
+        status.background = GradientDrawable().apply {
+            cornerRadius = 30 * u
+            setColor(0xA6000000.toInt())
+        }
+        status.layoutParams = LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = (26 * u).toInt()
+        }
+        message.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 25 * u)
+        message.layoutParams = LayoutParams((250 * u).toInt(), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = (150 * u).toInt()
+        }
+    }
+
+    fun faces(faces: List<uniffi.babywatch_core.WatchFace>) {
+        for ((b, v) in buttons) v.face = faces.firstOrNull { it.button == b } ?: v.face
+    }
+
+    /** Een los beeld, tot de stream er is. */
+    fun still(bmp: android.graphics.Bitmap, at: Long) {
+        if (hadLive) return
+        shownAt = at
+        image.setImageBitmap(bmp)
+    }
+
+    /** Er komen beelden binnen. */
+    fun live() {
+        hadLive = true
+        shownAt = System.currentTimeMillis()
+        image.visibility = GONE
+        message.visibility = GONE
+        setStale(false)
+        say(Freshness.LIVE, "Live", null)
+    }
+
+    /** Nog geen, of geen nieuwe beelden meer. */
+    fun waiting(error: String?) {
+        val age = shownAt.takeIf { it > 0 }?.let { "beeld ${Freshness.age(it)}" }
+        setStale(true)
+        when {
+            error != null -> say(Freshness.FAILED, "Geen verbinding", age)
+            hadLive -> say(Freshness.LOADING, "Beeld hapert", age)
+            else -> say(Freshness.LOADING, "Live laden…", age)
+        }
+        message.text = error
+        message.visibility = if (shownAt == 0L && error != null) VISIBLE else GONE
+    }
+
+    fun noCamera() {
+        status.visibility = GONE
+        message.text = "Nog geen camera gekoppeld"
+        message.visibility = VISIBLE
+    }
+
+    private fun say(color: Int, text: String, detail: String?) {
+        status.visibility = VISIBLE
+        val s = android.text.SpannableStringBuilder("● ").apply {
+            setSpan(android.text.style.ForegroundColorSpan(color), 0, 1, 0)
+            val from = length
+            append(text)
+            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), from, length, 0)
+            if (detail != null) append("\n").append(detail)
+        }
+        if (status.text.toString() != s.toString()) status.text = s
+    }
+
+    private fun setStale(on: Boolean) {
+        if (stale == on) return
+        stale = on
+        image.colorFilter = if (on) Freshness.gray else null
+        video.setLayerPaint(if (on) Paint().apply { colorFilter = Freshness.gray } else null)
+    }
+
+    /** Toont dezelfde vierkante uitsnede als de wijzerplaat, schermvullend. */
+    fun zoom(width: Int, height: Int, crop: FloatArray) {
+        val w = width.toFloat()
+        val h = height.toFloat()
         val s = video.width.toFloat()
         if (w <= 0 || h <= 0 || s <= 0) return
         val (fx, fy, fw, fh) = crop.toList()
@@ -136,9 +378,5 @@ class LiveActivity : Activity() {
             setScale(w / side, h / side)
             postTranslate(-left * s / side, -top * s / side)
         })
-    }
-
-    companion object {
-        private const val TAG = "BabywatchLive"
     }
 }

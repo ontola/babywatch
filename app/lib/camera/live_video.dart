@@ -131,6 +131,9 @@ class StallWatch {
   bool _moved = false;
   int _still = 0;
 
+  /// Bij de laatste meting stond het beeld stil: niet meer "Live" noemen.
+  bool get still => _still > 0;
+
   bool stalled(Duration position, {required bool running}) {
     final moved = _last != null && position != _last;
     _last = position;
@@ -149,6 +152,7 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
   int _generation = 0;
   Timer? _retry;
   Timer? _watch;
+  StallWatch? _stall;
 
   @override
   void initState() {
@@ -213,11 +217,14 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
   /// Valt de camera stil zonder fout, dan blijft de speler eeuwig wachten.
   /// Opnieuw verbinden, anders staat er "Live" zonder beeld en geluid.
   void _watchStall(VideoPlayerController v) {
-    final stall = StallWatch();
+    final stall = _stall = StallWatch();
     _watch?.cancel();
     _watch = Timer.periodic(StallWatch.every, (_) {
       final s = v.value;
-      if (!stall.stalled(s.position, running: s.isPlaying && !s.isBuffering)) return;
+      if (!stall.stalled(s.position, running: s.isPlaying && !s.isBuffering)) {
+        _onVideo();
+        return;
+      }
       debugPrint('live beeld staat stil, opnieuw verbinden');
       _stop(broken: true);
       _retry ??= Timer(const Duration(seconds: 1), () {
@@ -239,7 +246,7 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
       });
       return;
     }
-    final playing = v.value.isInitialized && v.value.isPlaying && !v.value.isBuffering;
+    final playing = v.value.isInitialized && v.value.isPlaying && !v.value.isBuffering && !(_stall?.still ?? false);
     if (playing != _playing) {
       _playing = playing;
       _report(playing);
@@ -250,6 +257,7 @@ class _LiveVideoState extends State<LiveVideo> with WidgetsBindingObserver {
   void _stop({bool broken = false}) {
     _generation++;
     _watch?.cancel();
+    _stall = null;
     final v = _video;
     final slot = _slot;
     _video = null;
