@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state.dart';
 import '../ui/theme.dart';
 import 'camera_fullscreen.dart';
+import 'camera_status.dart';
 import 'cameras.dart';
 import 'reolink.dart';
 import 'camera_overview.dart';
@@ -36,6 +37,7 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
   CameraSource? _camera;
   String? _cameraKey;
   Uint8List? _frame;
+  DateTime? _frameAt;
   double _aspect = 16 / 9;
   String? _error;
   Timer? _timer;
@@ -70,13 +72,17 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
     if (key != _cameraKey) {
       _cameraKey = key;
       _frame = null;
+      _frameAt = null;
       _error = null;
       _camera = cam;
     }
     final run = _camera != null && _visible && !_covered && !_live;
     if (run && _timer == null) {
       _tick();
-      _timer = Timer.periodic(const Duration(seconds: 2), (_) => _tick());
+      _timer = Timer.periodic(const Duration(seconds: 2), (_) {
+        setState(() {}); // De leeftijd van het beeld loopt door.
+        _tick();
+      });
     } else if (!run) {
       _timer?.cancel();
       _timer = null;
@@ -89,7 +95,7 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
     try {
       final f = await cam.snapshot();
       final a = _frame == null ? await imageAspect(f) : _aspect;
-      if (mounted && cam == _camera) setState(() => (_frame = f, _error = null, _aspect = a));
+      if (mounted && cam == _camera) setState(() => (_frame = f, _frameAt = DateTime.now(), _error = null, _aspect = a));
     } catch (e) {
       if (mounted && cam == _camera) setState(() => _error = friendlyCameraError(e));
     }
@@ -131,6 +137,7 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
     // Ingezoomd op het bedje: dezelfde vierkante uitsnede als op het horloge.
     final cropRect = _camera!.spec.crop;
     final crop = cropRect.squareIn(_aspect);
+    final status = CameraStatus.of(live: _live, frameAt: _frameAt, error: _error);
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: widget.size),
@@ -144,6 +151,7 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
                 state: widget.state,
                 camera: _camera!.spec,
                 initialFrame: _frame,
+                initialFrameAt: _frameAt,
                 initialAspect: _frame == null ? null : _aspect,
               ),
             ),
@@ -162,7 +170,10 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
                       _sync();
                     }),
                     placeholder: _frame != null
-                        ? CroppedImage(image: MemoryImage(_frame!), crop: crop)
+                        ? StaleFilter(
+                            stale: status.stale,
+                            child: CroppedImage(image: MemoryImage(_frame!), crop: crop),
+                          )
                         : Center(
                             child: Padding(
                               padding: const EdgeInsets.all(16),
@@ -177,20 +188,12 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
                   Positioned(
                     left: 8,
                     top: 8,
+                    right: 16 + overlaySize,
                     // Even hoog als de knoppen, zodat ze op één lijn staan.
-                    child: SizedBox(
-                      height: overlaySize,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _Chip(
-                            color: crying
-                                ? Colors.redAccent
-                                : (_live || _error == null ? Colors.green : BabyColors.muted),
-                            label: crying ? 'Huilt' : (_live || _error == null ? 'Live' : 'Geen verbinding'),
-                          ),
-                        ],
-                      ),
+                    height: overlaySize,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: CameraStatusChip(status: status, crying: crying),
                     ),
                   ),
                   Positioned(right: 8, bottom: 8, child: MuteButton(camera: _camera!)),
@@ -208,32 +211,6 @@ class _CameraCardState extends State<CameraCard> with WidgetsBindingObserver {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({required this.color, required this.label});
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
-        ],
       ),
     );
   }

@@ -84,6 +84,8 @@ class MonitorHub extends ChangeNotifier {
     final f = state.family;
     final node = state.nodeId;
     if (f == null || node == null) return 'Begin of open eerst een gezin.';
+    // Net gestopt: de microfoon moet eerst helemaal uit zijn.
+    await _stopping;
     if (own != null) return null;
     final m = BabyMonitor(f.node, name: name);
     own = m;
@@ -99,15 +101,18 @@ class MonitorHub extends ChangeNotifier {
     final m = own;
     if (m == null) return;
     own = null;
-    await m.stop();
-    m.dispose();
+    notifyListeners(); // De kaart is meteen weg.
+    final stop = _stopping = m.stop().catchError((_) {});
     final node = state.nodeId;
     if (node != null) {
       unawaited(_put(MonitorSpec(node: node, name: m.name, active: false, at: nowMs()))
           .catchError((_) {}));
     }
-    notifyListeners();
+    await stop;
+    m.dispose();
   }
+
+  Future<void>? _stopping;
 
   /// Verbinding met [spec], gemaakt als die er nog niet is.
   MonitorListener listenTo(MonitorSpec spec) {
@@ -131,9 +136,9 @@ class MonitorHub extends ChangeNotifier {
   Future<void> stopListening(String node) async {
     final l = listeners.remove(node);
     if (l == null) return;
+    notifyListeners();
     await l.stop();
     l.dispose();
-    notifyListeners();
   }
 
   /// Eén babyfoon uit de lijst halen (bv. een geleende telefoon).

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state.dart';
 import '../ui/theme.dart';
 import 'camera_fullscreen.dart';
+import 'camera_status.dart';
 import 'crop_editor.dart';
 import 'camera_wizard.dart';
 import 'cameras.dart';
@@ -162,6 +163,7 @@ class _CameraTile extends StatefulWidget {
 
 class _CameraTileState extends State<_CameraTile> {
   Uint8List? _frame;
+  DateTime? _frameAt;
   String? _error;
   Timer? _timer;
 
@@ -171,7 +173,9 @@ class _CameraTileState extends State<_CameraTile> {
     _load();
     // Alleen als je kijkt: de engine draait ook op de achtergrond door.
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (BabyState.inView) _load();
+      if (!BabyState.inView || !mounted) return;
+      if (_frame != null) setState(() {}); // De leeftijd van het beeld loopt door.
+      _load();
     });
   }
 
@@ -180,6 +184,7 @@ class _CameraTileState extends State<_CameraTile> {
     super.didUpdateWidget(old);
     if (old.source?.key != widget.source?.key) {
       _frame = null;
+      _frameAt = null;
       _error = null;
       _load();
     }
@@ -196,7 +201,7 @@ class _CameraTileState extends State<_CameraTile> {
     if (s == null) return;
     try {
       final f = await s.snapshot();
-      if (mounted && s.key == widget.source?.key) setState(() => (_frame = f, _error = null));
+      if (mounted && s.key == widget.source?.key) setState(() => (_frame = f, _frameAt = DateTime.now(), _error = null));
     } catch (e) {
       if (mounted) setState(() => _error = friendlyCameraError(e));
     }
@@ -216,6 +221,7 @@ class _CameraTileState extends State<_CameraTile> {
   Widget build(BuildContext context) {
     final c = widget.camera;
     final source = widget.source;
+    final status = CameraStatus.of(live: false, frameAt: _frameAt, error: _error);
     return Card(
       clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.only(bottom: 12),
@@ -225,7 +231,26 @@ class _CameraTileState extends State<_CameraTile> {
           AspectRatio(
             aspectRatio: 16 / 9,
             child: _frame != null
-                ? Image.memory(_frame!, fit: BoxFit.cover, gaplessPlayback: true)
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      StaleFilter(
+                        stale: status.stale,
+                        child: Image.memory(_frame!, fit: BoxFit.cover, gaplessPlayback: true),
+                      ),
+                      // Hier staan losse beelden; alleen iets zeggen als ze oud zijn.
+                      if (status.stale)
+                        Positioned(
+                          left: 8,
+                          top: 8,
+                          right: 8,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: CameraStatusChip(status: status),
+                          ),
+                        ),
+                    ],
+                  )
                 : ColoredBox(
                     color: Colors.black26,
                     child: Center(

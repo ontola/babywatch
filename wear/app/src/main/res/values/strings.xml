@@ -19,5 +19,6 @@
     <string name="pick_face">Houd je wijzerplaat ingedrukt en kies Babywatch.</string>
     <string name="already_awake">Was al wakker gemeld</string>
     <string name="already_asleep">Was al slapend gemeld</string>
+    <string name="keeps_listening">Geluid loopt door met het scherm uit</string>
     <string name="listen">Meeluisteren</string>
 </resources>

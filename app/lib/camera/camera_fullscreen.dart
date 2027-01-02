@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
+import 'camera_status.dart';
 import 'cameras.dart';
 import 'crop.dart';
 import 'crop_editor.dart';
@@ -17,13 +18,14 @@ import 'reolink.dart';
 /// kan verder dan schermvullend, tot het hele beeld met zwarte randen. Tik om de
 /// knoppen te tonen of te verbergen.
 class CameraFullscreen extends StatefulWidget {
-  const CameraFullscreen({super.key, required this.state, required this.camera, this.initialFrame, this.initialAspect});
+  const CameraFullscreen({super.key, required this.state, required this.camera, this.initialFrame, this.initialFrameAt, this.initialAspect});
 
   final BabyState state;
   final CameraSpec camera;
 
   /// Het laatste losse beeld van het kleine camerabeeld, om meteen te tonen.
   final Uint8List? initialFrame;
+  final DateTime? initialFrameAt;
   final double? initialAspect;
 
   @override
@@ -34,6 +36,9 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
   late CameraSpec _spec = widget.camera;
   late CameraSource _camera = widget.state.sourceOf(widget.camera)!;
   late Uint8List? _frame = widget.initialFrame;
+  late DateTime? _frameAt = widget.initialFrameAt;
+  Timer? _stills;
+  bool _fetching = false;
   String? _error;
   // Liep het live beeld al (op het hoofdscherm), dan neemt dit scherm die
   // stream over en is er niets te laden.
@@ -62,12 +67,28 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
     KeepAwake.attach();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _hideSoon();
-    if (!_live) _still();
+    _syncStills();
+  }
+
+  /// Zolang er geen live beeld is: elke twee seconden een los beeld.
+  void _syncStills() {
+    if (_live) {
+      _stills?.cancel();
+      _stills = null;
+    } else if (_stills == null) {
+      unawaited(_still());
+      _stills = Timer.periodic(const Duration(seconds: 2), (_) {
+        if (!mounted || !BabyState.inView) return;
+        setState(() {}); // De leeftijd van het beeld loopt door.
+        unawaited(_still());
+      });
+    }
   }
 
   @override
   void dispose() {
     _hide?.cancel();
+    _stills?.cancel();
     KeepAwake.detach();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     liveMuted.removeListener(_onMute);
@@ -77,14 +98,21 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
     super.dispose();
   }
 
-  /// Eén los beeld om te tonen tot het live beeld loopt.
+  /// Een los beeld om te tonen tot het live beeld loopt.
   Future<void> _still() async {
+    if (_fetching) return;
+    _fetching = true;
+    final cam = _camera;
     try {
-      final f = await _camera.snapshot();
+      final f = await cam.snapshot();
       final a = await imageAspect(f);
-      if (mounted) setState(() => (_frame = f, _error = null, _aspect = a));
+      if (mounted && cam == _camera) {
+        setState(() => (_frame = f, _frameAt = DateTime.now(), _error = null, _aspect = a));
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = friendlyCameraError(e));
+      if (mounted && cam == _camera) setState(() => _error = friendlyCameraError(e));
+    } finally {
+      _fetching = false;
     }
   }
 
@@ -121,13 +149,14 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
       _spec = spec;
       _camera = src;
       _frame = null;
+      _frameAt = null;
       _error = null;
       _live = livePlaying(src);
       _view = null;
     });
     // Luister je mee, dan naar de nieuwe camera.
     if (BackgroundAudio.camera.value != null) unawaited(BackgroundAudio.start(src));
-    if (!_live) unawaited(_still());
+    _syncStills();
   }
 
   void _hideSoon() {
@@ -166,6 +195,7 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
         builder: (context, _) => LayoutBuilder(
           builder: (context, c) {
             final crying = widget.state.crying == true;
+            final status = CameraStatus.of(live: _live, frameAt: _frameAt, error: _error);
             final size = c.biggest;
             final viewAspect = size.width / size.height;
             // Standaard de baby, schermvullend; knijpen zoomt verder in of
@@ -180,11 +210,13 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
               onAspect: (a) => setState(() => _aspect = a),
               onPlaying: (live) {
                 setState(() => _live = live);
-                // Viel de overgenomen stream weg voor er een los beeld was?
-                if (!live && _frame == null) _still();
+                _syncStills();
               },
               placeholder: _frame != null
-                  ? CroppedImage(image: MemoryImage(_frame!), crop: crop(_aspect))
+                  ? StaleFilter(
+                      stale: status.stale,
+                      child: CroppedImage(image: MemoryImage(_frame!), crop: crop(_aspect)),
+                    )
                   : Center(
                       child: Text(_error ?? 'Camera laden...', style: const TextStyle(color: Colors.white70)),
                     ),
@@ -213,6 +245,18 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
                   },
                   child: video,
                 ),
+                // Blijft staan als de knoppen verdwijnen: zonder dit lijkt een
+                // oud beeld live.
+                if (!_live)
+                  SafeArea(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16 + overlaySize, 16, 0),
+                        child: CameraStatusChip(status: status, crying: crying),
+                      ),
+                    ),
+                  ),
                 IgnorePointer(
                   ignoring: !_controls,
                   child: AnimatedOpacity(
@@ -233,7 +277,7 @@ class _CameraFullscreenState extends State<CameraFullscreen> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    crying ? '${_spec.name}: huilt' : (_live ? _spec.name : '${_spec.name}: laden...'),
+                                    crying ? '${_spec.name}: huilt' : _spec.name,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: crying ? Colors.redAccent : Colors.white,

@@ -103,7 +103,7 @@ class _MonitorHubScreenState extends State<MonitorHubScreen> {
                 const SizedBox(height: 8),
                 FilledButton.icon(
                   onPressed: MonitorPlatform.supported ? _startOwn : null,
-                  icon: const Icon(Icons.mic_none),
+                  icon: const Icon(Icons.mic),
                   label: const Text('Deze telefoon als babyfoon gebruiken'),
                 ),
               ],
@@ -139,7 +139,7 @@ class _MonitorHubScreenState extends State<MonitorHubScreen> {
       _ => 'Verbinden...',
     };
     return _Card(
-      icon: l?.listening == true ? Icons.volume_up : Icons.child_care,
+      icon: l?.listening == true ? Icons.volume_up : Icons.mic,
       title: m.name,
       body: body,
       action: l == null ? 'Volgen' : 'Openen',
@@ -355,8 +355,8 @@ class MonitorListenScreen extends StatelessWidget {
                 height: 64,
                 child: FilledButton.icon(
                   onPressed: () => l.setListening(!l.listening),
-                  icon: Icon(l.listening ? Icons.volume_off : Icons.volume_up),
-                  label: Text(l.listening ? 'Geluid uit' : 'Meeluisteren', style: const TextStyle(fontSize: 18)),
+                  icon: Icon(l.listening ? Icons.volume_up : Icons.volume_off),
+                  label: Text(l.listening ? 'Je luistert mee, tik om te stoppen' : 'Meeluisteren', style: TextStyle(fontSize: l.listening ? 16 : 18)),
                 ),
               ),
               const SizedBox(height: 8),
@@ -566,7 +566,7 @@ class _LiveMonitorCard extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
                 child: Row(children: [
-                  Icon(Icons.mic_none, color: color),
+                  Icon(Icons.mic, color: color),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -596,7 +596,7 @@ class _LiveMonitorCard extends StatelessWidget {
                       tooltip: l?.listening == true ? 'Geluid uit' : 'Meeluisteren',
                       iconSize: 28,
                       onPressed: l == null ? null : () => l.setListening(!l.listening),
-                      icon: Icon(l?.listening == true ? Icons.volume_up : Icons.headphones),
+                      icon: Icon(l?.listening == true ? Icons.volume_up : Icons.volume_off),
                     ),
                 ]),
               ),
