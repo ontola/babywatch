@@ -55,26 +55,37 @@ class BabyMonitor extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Zet alles meteen uit. Het afmelden bij wie meeluistert loopt daarna nog
+  /// even door; wie op stoppen drukt, hoeft daar niet op te wachten.
   Future<void> stop() async {
     if (!running) return;
     running = false;
     _beat?.cancel();
-    await _mic?.cancel();
-    await _incoming?.cancel();
     node.apps.unlisten(monitorChannel);
-    // Eerst afmelden, zodat wie meeluistert geen alarm krijgt.
-    await Future.wait([
-      for (final l in _listeners)
-        l.stream.sendMessage(data: encodeBye()).timeout(const Duration(seconds: 2)).catchError((_) {}),
-    ]);
-    for (final l in _listeners) {
-      l.close();
-    }
+    // Nooit wachten op het opzeggen van een stream uit Rust: dat is pas klaar
+    // als er nog iets binnenkomt, en hier komt er niets meer.
+    unawaited(_incoming?.cancel());
+    final gone = List.of(_listeners);
     _listeners.clear();
+    for (final l in gone) {
+      unawaited(_sayBye(l));
+    }
     notifyListeners();
+    await _mic?.cancel();
+  }
+
+  /// Afmelden, zodat wie meeluistert geen alarm krijgt, en dan ophangen.
+  static Future<void> _sayBye(_Listener l) async {
+    try {
+      await l.stream.sendMessage(data: encodeBye()).timeout(const Duration(seconds: 2));
+      // Ophangen gooit weg wat nog onderweg is.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    } catch (_) {}
+    l.close();
   }
 
   void _accept(AppStream s) {
+    if (!running) return s.close();
     final l = _Listener(s);
     _listeners.add(l);
     l.sub = s.messages().listen((m) {
@@ -96,6 +107,7 @@ class BabyMonitor extends ChangeNotifier {
   }
 
   void _frame(MicFrame f) {
+    if (!running) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     final changed = detector.add(f.db, now);
     _levelSum += f.db;

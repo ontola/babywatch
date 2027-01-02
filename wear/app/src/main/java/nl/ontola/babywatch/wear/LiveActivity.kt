@@ -18,6 +18,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -37,7 +38,7 @@ import okhttp3.WebSocket
 /**
  * Het hoofdscherm op het horloge, ingedeeld als de wijzerplaat: het
  * camerabeeld schermvullend op de achtergrond en onderin de drie knoppen.
- * Hier is het beeld live, met geluid: RTSP rechtstreeks van de Reolink, of de
+ * Hier is het beeld live, met een knop voor het geluid: RTSP rechtstreeks van de Reolink, of de
  * HLS-stream van Home Assistant. Streamt alleen zolang dit scherm open is.
  *
  * Tot het live beeld er is, staat het laatste losse beeld er, grijs en met de
@@ -57,6 +58,8 @@ class LiveActivity : Activity() {
     private var liveAt = 0L
     private var failures = 0
     private var error: String? = null
+    private val onListening: () -> Unit = { if (hasStream) screen.sound(Listening.source == ListenSource.Camera) }
+    private var hasStream = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,21 +85,28 @@ class LiveActivity : Activity() {
             }
         }
         val stream = store.liveUrl != null || (store.hasHa && !store.cameraEntity.isNullOrEmpty())
-        // Blijven luisteren met het scherm uit: het geluid gaat naar de
-        // luisterdienst, dit scherm sluit. Zonder camera: een babyfoon kiezen.
+        hasStream = stream
+        // Zelfde knop als op de telefoon: geluid aan is ook doorluisteren met
+        // het scherm uit (de luisterdienst), en standaard is het uit. Zonder
+        // camera: een babyfoon kiezen.
         screen.listen.setOnClickListener {
-            if (stream) {
-                ListenService.listen(this, ListenSource.Camera)
-                android.widget.Toast.makeText(this, R.string.keeps_listening, android.widget.Toast.LENGTH_SHORT).show()
-                finish()
-            } else {
-                startActivity(Intent(this, ListenActivity::class.java))
+            when {
+                !stream -> startActivity(Intent(this, ListenActivity::class.java))
+                Listening.source == ListenSource.Camera -> ListenService.stop(this)
+                else -> {
+                    ListenService.listen(this, ListenSource.Camera)
+                    android.widget.Toast.makeText(this, R.string.keeps_listening, android.widget.Toast.LENGTH_SHORT).show()
+                }
             }
         }
+        Listening.watch(onListening)
         if (!stream) {
             screen.noCamera()
+            screen.listen.setImageResource(R.drawable.ic_mic)
+            screen.listen.contentDescription = "Babyfoon kiezen"
             return
         }
+        onListening()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         liveAt = SystemClock.elapsedRealtime()
         s.launch { still(store) }
@@ -111,6 +121,7 @@ class LiveActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        Listening.unwatch(onListening)
         Core.visible.decrementAndGet()
         SyncReceiver.send(this, "live dicht", sync = false)
         scope?.cancel()
@@ -183,6 +194,10 @@ class LiveActivity : Activity() {
         // Bij opnieuw verbinden dezelfde speler: dan blijft het laatste beeld staan.
         val p = player ?: ExoPlayer.Builder(this).build().also { new ->
             player = new
+            // Het geluid komt van de luisterdienst; hier alleen het beeld ophalen.
+            new.trackSelectionParameters = new.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                .build()
             new.setVideoTextureView(screen.video)
             new.setVideoFrameMetadataListener { _, _, _, _ -> lastFrame = SystemClock.elapsedRealtime() }
             new.addListener(object : Player.Listener {
@@ -198,8 +213,6 @@ class LiveActivity : Activity() {
                 }
             })
         }
-        // Luistert het horloge al naar de camera: niet dubbel afspelen.
-        p.volume = if (Listening.source == ListenSource.Camera) 0f else 1f
         p.setMediaItem(MediaItem.fromUri(url))
         p.prepare()
         p.play()
@@ -240,7 +253,7 @@ class LiveScreen(context: Context) : FrameLayout(context) {
     private val scrim = View(context).apply { setBackgroundColor(0x33000000) }
     private val status = TextView(context)
     private val message = TextView(context)
-    val listen = sideButton(R.drawable.ic_headphones, "Blijf luisteren")
+    val listen = sideButton(R.drawable.ic_volume_off, "Geluid aan, ook met het scherm uit")
     val more = sideButton(R.drawable.ic_more, "Verbinding en instellingen")
     private val buttons = SmartButtonView.ORDER.associateWith { b ->
         SmartButtonView(context, b).apply { setOnClickListener { onTap(b) } }
@@ -307,6 +320,12 @@ class LiveScreen(context: Context) : FrameLayout(context) {
 
     fun faces(faces: List<uniffi.babywatch_core.WatchFace>) {
         for ((b, v) in buttons) v.face = faces.firstOrNull { it.button == b } ?: v.face
+    }
+
+    /** Dezelfde iconen als de telefoon: wat er nu is, niet wat een tik doet. */
+    fun sound(on: Boolean) {
+        listen.setImageResource(if (on) R.drawable.ic_volume_up else R.drawable.ic_volume_off)
+        listen.contentDescription = if (on) "Geluid uit" else "Geluid aan, ook met het scherm uit"
     }
 
     /** Een los beeld, tot de stream er is. */

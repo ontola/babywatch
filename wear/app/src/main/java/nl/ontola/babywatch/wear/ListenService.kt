@@ -437,7 +437,7 @@ class ListenService : Service() {
         )
         val text = Listening.label()
         val b = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_moon)
+            .setSmallIcon(R.drawable.ic_volume_up)
             .setContentTitle("Meeluisteren")
             .setContentText(text)
             .setContentIntent(open)
@@ -452,7 +452,7 @@ class ListenService : Service() {
         }
         // Een icoontje op de wijzerplaat; tik brengt je terug naar het scherm.
         OngoingActivity.Builder(this, NOTIFICATION_ID, b)
-            .setStaticIcon(R.drawable.ic_moon)
+            .setStaticIcon(R.drawable.ic_volume_up)
             .setTouchIntent(open)
             .setStatus(Status.Builder().addTemplate(text.ifEmpty { "Meeluisteren" }).build())
             .build()

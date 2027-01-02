@@ -74,18 +74,14 @@ class MonitorListener extends ChangeNotifier {
   Future<void> setListening(bool on) async {
     if (listening == on) return;
     listening = on;
+    // Eerst de knop, dan de rest: het netwerk kan traag zijn.
+    notifyListeners();
     if (on) {
       await MonitorPlatform.startPlayback(spec.node);
     } else {
       await MonitorPlatform.stopPlayback();
     }
-    final s = _stream;
-    if (s != null) {
-      try {
-        await s.sendMessage(data: encodeListen(on));
-      } catch (_) {}
-    }
-    notifyListeners();
+    unawaited(_stream?.sendMessage(data: encodeListen(on)).catchError((_) {}));
   }
 
   /// Alarm uit tot de babyfoon terug is en weer wegvalt.
@@ -121,6 +117,7 @@ class MonitorListener extends ChangeNotifier {
       unawaited(s.closed().then((_) => _disconnected()));
       if (listening) await s.sendMessage(data: encodeListen(true));
     } catch (e) {
+      if (_stopped) return;
       error = e.toString();
       notifyListeners();
       _retry();
@@ -160,11 +157,13 @@ class MonitorListener extends ChangeNotifier {
   Future<void> _close() async {
     final s = _stream;
     _stream = null;
-    await _messages?.cancel();
-    await _audio?.cancel();
+    // Eerst ophangen. Op het opzeggen niet wachten: dat is pas klaar als er
+    // nog iets binnenkomt, en zonder meeluisteren komt er geen geluid meer.
     try {
       s?.close();
     } catch (_) {}
+    unawaited(_messages?.cancel());
+    unawaited(_audio?.cancel());
   }
 
   void _beat(Heartbeat hb) {
