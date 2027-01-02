@@ -126,11 +126,12 @@ ontwikkelaar of een derde gaan. Sync gaat end-to-end versleuteld tussen de
 eigen apparaten van de gebruiker; dat valt onder de uitzondering voor
 end-to-end versleutelde overdracht. Ontola ontvangt alleen feedback die de
 gebruiker zelf verstuurt en, als de gebruiker dat aanzet, foutmeldingen
-(zie [diagnostiek.md](diagnostiek.md)). Beide gaan via Sentry in de EU.
+(zie [diagnostiek.md](diagnostiek.md)). Beide gaan naar onze eigen
+GlitchTip-server bij Hetzner in Duitsland.
 
 | Vraag | Antwoord |
 | --- | --- |
-| Verzamelt of deelt de app gegevens van de vereiste typen? | Ja, verzamelt; deelt niet (Sentry is verwerker) |
+| Verzamelt of deelt de app gegevens van de vereiste typen? | Ja, verzamelt; deelt niet (eigen server; Hetzner is verwerker) |
 | Crashlogboeken | Verzameld, optioneel (staat standaard uit), doel: app-functionaliteit |
 | E-mailadres | Verzameld, optioneel (veld bij feedback), doel: communicatie met de gebruiker |
 | Andere door gebruikers gemaakte content | Verzameld, optioneel (feedbackbericht), doel: app-functionaliteit |

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:babywatch/feedback/feedback_screen.dart';
 import 'package:babywatch/feedback/reporter.dart';
@@ -66,7 +67,7 @@ void main() {
     expect(head['event_id'], 'a' * 32);
     expect(item['type'], 'event');
     expect(event['release'], 'nl.ontola.babywatch@1.0.0+3');
-    expect(event['sdk']['settings']['infer_ip'], 'never');
+    expect(event['user'], {'geo': <String, Object>{}});
     final exception = event['exception']['values'].single;
     expect(exception['type'], 'StateError');
     expect(exception['stacktrace']['frames'].map((f) => f['lineno']), [12, 42]);
@@ -126,6 +127,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  test('de titel bevat niets van de gebruiker', () {
+    final event = parts(feedbackEnvelope(
+            message: 'geheim', contact: 'ik@example.org', screen: 'Opstarten', errorId: 'e1', id: 'i', context: phone))
+        .last;
+    expect(event['message'], 'Feedback (Opstarten)');
+    expect(event['extra']['bericht'], 'geheim');
+    expect(event['tags']['fout'], 'e1');
+  });
+
   testWidgets('feedback toont en verstuurt alleen de genoemde context', (tester) async {
     await open(tester);
     expect(find.textContaining('Versie: 1.0.0 (3)'), findsOneWidget);
@@ -133,19 +143,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent, isEmpty, reason: 'leeg bericht');
 
-    await tester.enterText(find.byType(TextField).first, ' De knop doet niets ');
+    await tester.enterText(find.byType(TextField).first, ' De knop doet niets\nOp het horloge wel ');
     await tester.pump();
     await tester.tap(find.text('Versturen'));
     await tester.pumpAndSettle();
     expect(find.text('Verstuurd. Dank je wel!'), findsOneWidget);
     final [_, item, event] = parts(sent.single);
-    expect(item['type'], 'feedback');
-    expect(event['contexts'], {
-      'feedback': {'message': 'De knop doet niets', 'source': 'app'},
-    });
-    expect((event['tags'] as Map).keys, ['os', 'scherm']);
+    expect(item['type'], 'event');
+    expect(event['message'], 'Feedback (Instellingen)');
+    expect(event['extra'], {'bericht': 'De knop doet niets\nOp het horloge wel'});
+    expect(event['fingerprint'], [event['event_id']]);
+    expect(event['user'], {'geo': <String, Object>{}}, reason: 'geen adres ingevuld');
+    expect(event['tags'], {'os': Platform.operatingSystem, 'soort': 'feedback', 'versie': '1.0.0', 'scherm': 'Instellingen'});
     expect(event.keys.toSet(), {
-      'event_id', 'timestamp', 'platform', 'environment', 'release', 'dist', 'tags', 'sdk', 'user', 'level', 'contexts', //
+      'event_id', 'timestamp', 'platform', 'environment', 'release', 'dist', 'tags', 'sdk', 'user', 'level', 'message', 'extra', 'fingerprint', //
     });
   });
 
@@ -159,7 +170,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Versturen lukte niet'), findsOneWidget);
     expect(find.text('Hallo'), findsOneWidget);
-    expect(sent.single, contains('ik@example.org'));
+    expect(parts(sent.single).last['user']['email'], 'ik@example.org');
   });
 
   testWidgets('de schakelaar staat standaard uit', (tester) async {
